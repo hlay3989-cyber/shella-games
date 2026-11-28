@@ -87,13 +87,6 @@ export async function leaveRoom(code, uid) {
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
   try { await onDisconnect(myRef).cancel(); } catch (e) {}
   try { await remove(myRef); } catch (e) {}
-  
-  try {
-    const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
-    if (!playersSnap.exists()) {
-      await remove(ref(rtdb, `rooms/${code}`));
-    }
-  } catch (e) {}
 }
 
 export async function subscribeRoom(code, callback) {
@@ -112,7 +105,7 @@ export async function subscribeToPublicRooms(callback) {
   const { auth, rtdb } = await initFirebase();
   if (!auth.currentUser) return () => {};
 
-  const { ref, onValue, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, onValue } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
 
   const roomsRef = ref(rtdb, 'rooms');
   return onValue(roomsRef, (snap) => {
@@ -121,16 +114,11 @@ export async function subscribeToPublicRooms(callback) {
     
     for (const [code, room] of Object.entries(data)) {
       const players = room.players ? Object.values(room.players) : [];
-      const createdAt = room.meta?.createdAt || 0;
       
-      if (players.length === 0 && (Date.now() - createdAt > 10000)) {
-        remove(ref(rtdb, `rooms/${code}`));
-        continue;
-      }
-
-      if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
+      // بنعرض بس الغرف اللي فيها لاعبين (مش بنمسح حاجة عشان منعملش زحمة)
+      if (players.length > 0 && room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
         publicRooms.push({
-          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.length, createdAt: createdAt
+          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.length, createdAt: room.meta.createdAt || 0
         });
       }
     }
@@ -139,7 +127,6 @@ export async function subscribeToPublicRooms(callback) {
   });
 }
 
-// دالة نقل القيادة اللي كانت ناقصة (رجعناها)
 export async function transferLeadershipIfNeeded(code, currentHostUid) {
   const { rtdb } = await initFirebase();
   const { ref, get, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
@@ -164,4 +151,4 @@ export async function transferLeadershipIfNeeded(code, currentHostUid) {
     hostName: candidates[0].name
   });
   return newHostUid;
-}
+    }
