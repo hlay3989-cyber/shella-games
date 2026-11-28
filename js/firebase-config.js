@@ -10,6 +10,8 @@ import { getDatabase } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase
 const firebaseConfig = {
   apiKey: "AIzaSyCi5Aol9Tv9GYiKjd03jEcvFFUkgX63kfs",
   authDomain: "shella-games.firebaseapp.com",
+  // السطر ده هو اللي كان ناقص ومخلي الموقع يعلق:
+  databaseURL: "https://shella-games-default-rtdb.europe-west1.firebasedatabase.app",
   projectId: "shella-games",
   storageBucket: "shella-games.firebasestorage.app",
   messagingSenderId: "644916983622",
