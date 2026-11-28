@@ -62,7 +62,6 @@ async function main() {
   initTheme();
   initSound();
   
-  // بنحاول نسجل دخول (بحد أقصى 5 ثواني وبعدها بيكمل)
   await login();
   
   initProfileButton();
@@ -72,11 +71,9 @@ async function main() {
   registerRoute('room', renderRoom);
   registerRoute('howto', renderHowto);
   
-  // بنخفي شاشة التحميل ونظهر الموقع
   document.getElementById('app-loading').hidden = true;
   document.getElementById('app').hidden = false;
   
-  // نشغل الراوتر
   await initRouter();
 }
 
