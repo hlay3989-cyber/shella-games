@@ -39,46 +39,40 @@ export async function login() {
     const { signInAnonymously, onAuthStateChanged } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
 
     return new Promise((resolve) => {
-      let isDone = false;
-      const finish = (user) => { 
-        if (!isDone) { isDone = true; authReadyResolve(user); resolve(user); } 
-      };
-      const timeoutId = setTimeout(() => finish(null), 5000);
-
-      onAuthStateChanged(auth, async (user) => {
-        // شيلنا شرط isDone عشان دايماً نحفظ المستخدم في الخلفية
-        try {
-          if (user) {
-            currentUser = user;
-            await syncProfileFromServer();
-            clearTimeout(timeoutId);
-            finish(user);
-          } else {
-            const cred = await signInAnonymously(auth);
-            currentUser = cred.user;
-            await syncProfileFromServer();
-            clearTimeout(timeoutId);
-            finish(cred.user);
+      const unsub = onAuthStateChanged(auth, async (user) => {
+        if (user) {
+          currentUser = user;
+          await syncProfileFromServer();
+          authReadyResolve(user); // بلغنا الموقع إن الحساب جاهز
+          unsub();
+          resolve(user);
+        } else {
+          try {
+            await signInAnonymously(auth);
+            // onAuthStateChanged هيتشغل تاني لوحده بعد الدخول المجهول
+          } catch (e) {
+            console.warn('فشل تسجيل الدخول:', e);
+            authReadyResolve(null);
+            unsub();
+            resolve(null);
           }
-        } catch (e) { 
-          clearTimeout(timeoutId); 
-          finish(null); 
         }
       });
     });
-  } catch (e) { authReadyResolve(null); return null; }
+  } catch (e) { 
+    authReadyResolve(null); 
+    return null; 
+  }
 }
 
 export async function linkWithGoogle() {
-  const { auth } = await initFirebase();
+  await waitForAuth(); // بنستنى لحد ما الحساب يبقى جاهز
+  const { auth, db } = await initFirebase();
   const { GoogleAuthProvider, linkWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
+  const { doc, getDoc } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
   
-  // بنجيب المستخدم من الذاكرة أو من Firebase نفسه لو الذاكرة لسه فاضية
   const user = auth.currentUser || currentUser;
-  
-  if (!user) {
-    throw new Error('لسه بنجهز حسابك.. استنى ثانية وجرب تاني.');
-  }
+  if (!user) throw new Error('لازم تكون مسجل دخول الأول');
   
   try {
     const provider = new GoogleAuthProvider();
@@ -87,6 +81,7 @@ export async function linkWithGoogle() {
     return true;
   } catch (e) {
     if (e.code === 'auth/credential-already-in-use') {
+      // هنرجع بيانات الحساب القديم عشان نعرضها
       throw new Error('ACCOUNT_EXISTS');
     }
     throw e;
@@ -124,16 +119,13 @@ export async function loginWithGoogleAndMerge() {
           await setDoc(newUserRef, newData);
         }
         await deleteDoc(doc(db, 'users', oldUser.uid));
-      } catch (err) {
-        console.warn('فشل دمج النقاط:', err);
-      }
+      } catch (err) {}
     }
     
     currentUser = newUser;
     await syncProfileFromServer();
     return true;
   } catch (e) {
-    console.error(e);
     throw e;
   }
 }
@@ -210,22 +202,25 @@ export function hasProfile() { return !!currentProfile && typeof currentProfile.
 export function getUid() { return currentProfile ? currentProfile.uid : (currentUser ? currentUser.uid : null); }
 
 export async function saveProfile(data) {
-  let uid = getUid();
-  currentProfile = { ...(currentProfile || {}), ...data, uid: uid || 'local_' + Date.now() };
+  await waitForAuth(); // بنستنى الحساب
+  const { db, auth } = await initFirebase();
+  const user = auth.currentUser;
+  if (!user) throw new Error('مفيش اتصال.. جرب تحدث الصفحة');
+
+  let uid = user.uid;
+  currentProfile = { ...(currentProfile || {}), ...data, uid };
   saveToLocal(currentProfile);
   notifyProfileChange();
+  
   try {
-    const { db, auth } = await initFirebase();
     const { doc, setDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
-    const user = auth.currentUser || currentUser;
-    
-    if (user) {
-      const ref = doc(db, 'users', user.uid);
-      let isNew = !currentProfile.createdAt;
-      const payload = { name: String(data.name || '').trim().slice(0, 16), avatarId: Number(data.avatarId) || 1, color: String(data.color || '#7c5cff'), photo: data.photo || null, updatedAt: serverTimestamp() };
-      if (isNew) { payload.createdAt = serverTimestamp(); payload.lifetimeScore = 0; }
-      await setDoc(ref, payload, { merge: true });
-    }
-  } catch (e) {}
+    const ref = doc(db, 'users', user.uid);
+    let isNew = !currentProfile.createdAt;
+    const payload = { name: String(data.name || '').trim().slice(0, 16), avatarId: Number(data.avatarId) || 1, color: String(data.color || '#7c5cff'), photo: data.photo || null, updatedAt: serverTimestamp() };
+    if (isNew) { payload.createdAt = serverTimestamp(); payload.lifetimeScore = 0; }
+    await setDoc(ref, payload, { merge: true });
+  } catch (e) {
+    console.warn('تم الحفظ محلياً بس، السيرفر فيه مشكلة:', e);
+  }
   return currentProfile;
     }
