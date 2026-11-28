@@ -3,18 +3,70 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-  <title>ألعاب شيلا - اختبار</title>
+  <meta name="theme-color" content="#0a0a0f">
+  <title>ألعاب شيلا</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/theme.css">
+  <link rel="stylesheet" href="./css/style.css">
 </head>
-<body style="background:#0a0a0f; color:white; font-family:sans-serif; text-align:center; padding:50px 20px;">
-  
-  <h1 style="color:#7c5cff; font-size:32px;">ألعاب شيلا</h1>
-  <div id="status" style="font-size:20px; margin-top:20px; color:#ff5c8a;">
-    الكود شغال.. بنجرب نفتح الموقع...
+<body>
+  <div id="app-loading" class="loading-screen">
+    <div class="loading-logo">ألعاب شيلا</div>
+    <div class="spinner"></div>
+    <p class="loading-text">بنجهزلك الشلة...</p>
   </div>
+  
+  <div id="app" class="app" hidden>
+    <header class="app-header">
+      <div class="header-brand">
+        <span class="brand-mark">🎲</span>
+        <span class="brand-name">ألعاب شيلا</span>
+      </div>
+      <div class="header-actions">
+        <button id="sound-toggle" class="icon-btn" type="button" title="الصوت" aria-label="تشغيل/كتم الأصوات">🔊</button>
+        <button id="theme-toggle" class="icon-btn" type="button" title="الوضع الليلي/النهاري" aria-label="تبديل الوضع">🌙</button>
+        <button id="profile-btn" class="avatar-btn" type="button" title="بروفايلك" aria-label="البروفايل">؟</button>
+      </div>
+    </header>
+    <main id="screen" class="screen" role="main"></main>
+  </div>
+  
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modals"></div>
 
   <script>
-    // اختبار فوري: لو الكود ده اشتغل، هتظهر رسالة تحت
-    document.getElementById('status').innerHTML = '<span style="color:#4ade80; font-weight:bold;">✅ الكود شغال تمام!</span><br><br>لو شايف الرسالة دي، يبقى المتصفح كان بيعاند ومخبي النسخة القديمة.';
+    function showError(title, msg) {
+      const loading = document.getElementById('app-loading');
+      if (loading && !loading.hidden) {
+        loading.innerHTML = `<div style="color:#ef4444; padding:20px; text-align:center; font-family:sans-serif; direction:rtl; line-height:1.6; max-width:100%;">
+          <h2 style="margin-bottom:10px; font-size:20px;">${title}</h2>
+          <p style="font-size:14px; margin-bottom:20px; background:#2a1a1a; padding:15px; border-radius:8px; word-break:break-word; text-align:left; direction:ltr;">${msg}</p>
+        </div>`;
+      }
+    }
+    window.addEventListener('error', function(e) {
+      showError('خطأ في التشغيل', e.message || 'خطأ غير معروف');
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      const msg = e.reason ? (e.reason.message || e.reason) : 'خطأ غير معروف في الوعود';
+      showError('خطأ في التشغيل', msg);
+    });
+  </script>
+
+  <script type="module">
+    // صمام أمان: لو الموقع علق لأي سبب، هيفتح بعد 4 ثواني غصب عنه
+    setTimeout(() => {
+      document.getElementById('app-loading').hidden = true;
+      document.getElementById('app').hidden = false;
+    }, 4000);
+
+    import('./js/app.js?v=300').catch(err => {
+      showError('فشل تحميل الملفات الأساسية', err.message);
+      document.getElementById('app-loading').hidden = true;
+      document.getElementById('app').hidden = false;
+    });
   </script>
 </body>
 </html>
