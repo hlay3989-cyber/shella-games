@@ -1,4 +1,4 @@
-import { getProfile, saveProfile, hasProfile, linkWithGoogle, isGoogleLinked } from '../core/session.js';
+import { getProfile, saveProfile, hasProfile } from '../core/session.js';
 import { navigate } from '../core/router.js';
 import { showToast, AVATAR_COLORS, generateAvatarSVG } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
@@ -6,7 +6,6 @@ import { Sound, vibrate } from '../core/sound.js';
 export async function renderProfile(root) {
   const isFirstTime = !hasProfile();
   const current = getProfile() || {};
-  const linked = isGoogleLinked();
   
   const selected = {
     name: current.name || '',
@@ -16,8 +15,8 @@ export async function renderProfile(root) {
   };
   
   root.innerHTML = `
-    <h1 class="page-title">${isFirstTime ? 'يلا نعرّف نفسك' : 'بروفايلك'}</h1>
-    <p class="page-subtitle">${isFirstTime ? 'اختار اسمك وصورتك عشان أصحابك يعرفوك' : 'تقدر تعدّل بياناتك في أي وقت'}</p>
+    <h1 class="page-title">${isFirstTime ? 'يلا نعرّف نفسك' : 'البروفايل'}</h1>
+    <p class="page-subtitle">${isFirstTime ? 'اختار اسمك وصورتك عشان أصحابك يعرفوك' : 'عدل بياناتك الشخصية'}</p>
     
     <div class="card center">
       <div id="avatar-preview" style="margin:0 auto 16px;width:96px;height:96px;"></div>
@@ -48,24 +47,6 @@ export async function renderProfile(root) {
       </div>
       <div class="hint">هنقصّها مربع ونصغّرها تلقائياً</div>
     </div>
-
-    ${!isFirstTime ? `
-    <div class="card" style="border: 1px solid ${linked ? '#4ade80' : '#4285F4'};">
-      <h3 style="margin-bottom: 8px; font-size: 16px; color: ${linked ? '#4ade80' : 'inherit'};">
-        ${linked ? '✅ حسابك مربوط بجوجل' : '🔒 احتفظ بنقاطك للأبد'}
-      </h3>
-      <p class="small muted" style="margin-bottom: 12px;">
-        ${linked 
-          ? 'نقاطك واسمك محفوظين للأبد، وتقدر تدخل من أي موبايل بنفس الحساب.' 
-          : 'اربط حسابك بجوجل عشان تقدر تدخل من أي موبايل وتحتفظ بنقاطك واسمك.'}
-      </p>
-      ${!linked ? `
-      <button class="btn btn-secondary btn-block" id="btn-link-google" style="border-color: #4285F4; color: #4285F4;">
-        ربط بحساب جوجل
-      </button>
-      ` : ''}
-    </div>
-    ` : ''}
     
     <button class="btn btn-primary btn-lg btn-block mt-lg" id="btn-save">${isFirstTime ? 'يلا نبدأ!' : 'حفظ التعديلات'}</button>
     ${!isFirstTime ? '<button class="btn btn-secondary btn-block mt-sm" id="btn-back">رجوع</button>' : ''}
@@ -113,10 +94,7 @@ export async function renderProfile(root) {
         selected.color = color;
         colorGridEl.querySelectorAll('.color-option').forEach(el => el.classList.remove('selected'));
         btn.classList.add('selected');
-        if (!selected.photo) {
-          renderAvatarGrid();
-          updatePreview();
-        }
+        if (!selected.photo) { renderAvatarGrid(); updatePreview(); }
         Sound.click();
       });
       colorGridEl.appendChild(btn);
@@ -138,9 +116,7 @@ export async function renderProfile(root) {
       selected.photo = dataUrl;
       updatePreview();
       showToast('تم تجهيز الصورة', 'success');
-    } catch (err) {
-      showToast('الصورة دي مش شغالة', 'error');
-    }
+    } catch (err) { showToast('الصورة دي مش شغالة', 'error'); }
   });
   
   const removeBtn = root.querySelector('#btn-remove-photo');
@@ -156,39 +132,17 @@ export async function renderProfile(root) {
   root.querySelector('#btn-save').addEventListener('click', async () => {
     const name = nameInput.value.trim();
     if (name.length < 1) { showToast('اكتب اسمك الأول', 'error'); return; }
-    
     try {
       await saveProfile({ name, avatarId: selected.avatarId, color: selected.color, photo: selected.photo });
       vibrate(30);
       Sound.success();
       showToast(isFirstTime ? 'أهلاً بيك!' : 'تم الحفظ', 'success');
       navigate('home', {}, { replace: true });
-    } catch (e) {
-      showToast('مقدرناش نحفظ، جرّب تاني', 'error');
-    }
+    } catch (e) { showToast('مقدرناش نحفظ، جرّب تاني', 'error'); }
   });
   
   const backBtn = root.querySelector('#btn-back');
   if (backBtn) backBtn.addEventListener('click', () => navigate('home'));
-
-  const googleBtn = root.querySelector('#btn-link-google');
-  if (googleBtn) {
-    googleBtn.addEventListener('click', async () => {
-      try {
-        googleBtn.textContent = 'جاري الربط...';
-        googleBtn.disabled = true;
-        await linkWithGoogle();
-        showToast('تم ربط الحساب بنجاح!', 'success');
-        Sound.win();
-        // إعادة رسم الشاشة عشان تتحول للأخضر
-        renderProfile(root);
-      } catch (e) {
-        showToast(e.message || 'فشل الربط، جرب تاني', 'error');
-        googleBtn.textContent = 'ربط بحساب جوجل';
-        googleBtn.disabled = false;
-      }
-    });
-  }
 }
 
 function resizeImage(file, maxSize = 128, quality = 0.7) {
@@ -217,4 +171,4 @@ function resizeImage(file, maxSize = 128, quality = 0.7) {
 
 function escapeAttr(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      }
+        }
