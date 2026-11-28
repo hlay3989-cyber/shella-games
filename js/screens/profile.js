@@ -1,8 +1,4 @@
-// =============================================
-// شاشة البروفايل (أول مرة + تعديل)
-// =============================================
-
-import { getProfile, saveProfile, hasProfile } from '../core/session.js';
+import { getProfile, saveProfile, hasProfile, linkWithGoogle } from '../core/session.js';
 import { navigate } from '../core/router.js';
 import { showToast, AVATAR_COLORS, generateAvatarSVG } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
@@ -51,6 +47,16 @@ export async function renderProfile(root) {
       </div>
       <div class="hint">هنقصّها مربع ونصغّرها تلقائياً</div>
     </div>
+
+    ${!isFirstTime ? `
+    <div class="card" style="border: 1px solid #4285F4;">
+      <h3 style="margin-bottom: 8px; font-size: 16px;">🔒 احتفظ بنقاطك للأبد</h3>
+      <p class="small muted" style="margin-bottom: 12px;">اربط حسابك بجوجل عشان تقدر تدخل من أي موبايل وتحتفظ بنقاطك واسمك.</p>
+      <button class="btn btn-secondary btn-block" id="btn-link-google" style="border-color: #4285F4; color: #4285F4;">
+        ربط بحساب جوجل
+      </button>
+    </div>
+    ` : ''}
     
     <button class="btn btn-primary btn-lg btn-block mt-lg" id="btn-save">${isFirstTime ? 'يلا نبدأ!' : 'حفظ التعديلات'}</button>
     ${!isFirstTime ? '<button class="btn btn-secondary btn-block mt-sm" id="btn-back">رجوع</button>' : ''}
@@ -62,7 +68,6 @@ export async function renderProfile(root) {
   const nameInput = root.querySelector('#name-input');
   const photoInput = root.querySelector('#photo-input');
   
-  // رسم المعاينة
   function updatePreview() {
     if (selected.photo) {
       previewEl.innerHTML = `<div class="avatar avatar-lg"><img src="${selected.photo}" alt=""></div>`;
@@ -71,7 +76,6 @@ export async function renderProfile(root) {
     }
   }
   
-  // رسم شبكة الصور
   function renderAvatarGrid() {
     avatarGridEl.innerHTML = '';
     for (let i = 0; i < 24; i++) {
@@ -90,7 +94,6 @@ export async function renderProfile(root) {
     }
   }
   
-  // رسم شبكة الألوان
   function renderColorGrid() {
     colorGridEl.innerHTML = '';
     AVATAR_COLORS.forEach(color => {
@@ -101,7 +104,6 @@ export async function renderProfile(root) {
         selected.color = color;
         colorGridEl.querySelectorAll('.color-option').forEach(el => el.classList.remove('selected'));
         btn.classList.add('selected');
-        // لو مفيش صورة مرفوعة، غيّر لون الصورة المعروضة
         if (!selected.photo) {
           renderAvatarGrid();
           updatePreview();
@@ -116,26 +118,19 @@ export async function renderProfile(root) {
   renderColorGrid();
   updatePreview();
   
-  // صورة
   root.querySelector('#btn-photo').addEventListener('click', () => photoInput.click());
   
   photoInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    
-    if (!file.type.startsWith('image/')) {
-      showToast('اختار صورة بس', 'error');
-      return;
-    }
-    
+    if (!file.type.startsWith('image/')) { showToast('اختار صورة بس', 'error'); return; }
     try {
       const dataUrl = await resizeImage(file, 128, 0.7);
       selected.photo = dataUrl;
       updatePreview();
       showToast('تم تجهيز الصورة', 'success');
     } catch (err) {
-      console.error(err);
-      showToast('الصورة دي مش شغالة، جرّب صورة تانية', 'error');
+      showToast('الصورة دي مش شغالة', 'error');
     }
   });
   
@@ -149,11 +144,9 @@ export async function renderProfile(root) {
     });
   }
   
-  // حفظ
   root.querySelector('#btn-save').addEventListener('click', async () => {
     const name = nameInput.value.trim();
     if (name.length < 1) { showToast('اكتب اسمك الأول', 'error'); return; }
-    if (name.length > 16) { showToast('الاسم طويل، 16 حرف بالكتير', 'error'); return; }
     
     try {
       await saveProfile({ name, avatarId: selected.avatarId, color: selected.color, photo: selected.photo });
@@ -162,16 +155,32 @@ export async function renderProfile(root) {
       showToast(isFirstTime ? 'أهلاً بيك!' : 'تم الحفظ', 'success');
       navigate('home', {}, { replace: true });
     } catch (e) {
-      console.error(e);
       showToast('مقدرناش نحفظ، جرّب تاني', 'error');
     }
   });
   
   const backBtn = root.querySelector('#btn-back');
   if (backBtn) backBtn.addEventListener('click', () => navigate('home'));
+
+  const googleBtn = root.querySelector('#btn-link-google');
+  if (googleBtn) {
+    googleBtn.addEventListener('click', async () => {
+      try {
+        googleBtn.textContent = 'جاري الربط...';
+        googleBtn.disabled = true;
+        await linkWithGoogle();
+        showToast('تم ربط الحساب بنجاح! نقاطك محفوظة للأبد.', 'success');
+        Sound.win();
+      } catch (e) {
+        showToast(e.message || 'فشل الربط، جرب تاني', 'error');
+      } finally {
+        googleBtn.textContent = 'ربط بحساب جوجل';
+        googleBtn.disabled = false;
+      }
+    });
+  }
 }
 
-// تصغير الصورة وتقصّها مربع وتحويلها لـ Base64
 function resizeImage(file, maxSize = 128, quality = 0.7) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -182,7 +191,6 @@ function resizeImage(file, maxSize = 128, quality = 0.7) {
         const size = Math.min(img.width, img.height);
         const startX = (img.width - size) / 2;
         const startY = (img.height - size) / 2;
-        
         canvas.width = maxSize;
         canvas.height = maxSize;
         const ctx = canvas.getContext('2d');
@@ -199,4 +207,4 @@ function resizeImage(file, maxSize = 128, quality = 0.7) {
 
 function escapeAttr(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+                                        }
