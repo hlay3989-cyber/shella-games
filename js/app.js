@@ -1,11 +1,11 @@
-import { login, onProfileChange, hasProfile } from './core/session.js';
+import { login, onProfileChange } from './core/session.js';
 import { initRouter, registerRoute } from './core/router.js';
 import { renderAvatar } from './core/ui.js';
 import { Sound } from './core/sound.js';
 
 import { renderHome } from './screens/home.js';
 import { renderProfile } from './screens/profile.js';
-import { renderAccount } from './screens/account.js'; // الشاشة الجديدة
+import { renderAccount } from './screens/account.js';
 import { renderRoom } from './screens/room.js';
 import { renderHowto } from './screens/howto.js';
 
@@ -52,7 +52,18 @@ function initProfileButton() {
   });
   btn.addEventListener('click', async () => {
     const { navigate } = await import('./core/router.js');
-    navigate('account'); // زرار فوق خليه يروح للحساب
+    navigate('account');
+  });
+}
+
+// زرار ألعاب شيلا اللي فوق
+function initHeaderLogo() {
+  const logo = document.querySelector('.header-brand');
+  if (!logo) return;
+  logo.style.cursor = 'pointer';
+  logo.addEventListener('click', async () => {
+    const { navigate } = await import('./core/router.js');
+    navigate('home');
   });
 }
 
@@ -60,10 +71,11 @@ async function main() {
   initTheme();
   initSound();
   initProfileButton();
+  initHeaderLogo();
   
   registerRoute('home', renderHome);
   registerRoute('profile', renderProfile);
-  registerRoute('account', renderAccount); // تفعيل الشاشة الجديدة
+  registerRoute('account', renderAccount);
   registerRoute('room', renderRoom);
   registerRoute('howto', renderHowto);
 
