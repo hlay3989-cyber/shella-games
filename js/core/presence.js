@@ -35,12 +35,10 @@ export async function createRoom(profile) {
   }
   if (!code) throw new Error('معرفناش نعمل كود، جرّب تاني');
   
-  // 1. نعمل الميتا بتاعت الغرفة
   await set(ref(rtdb, `rooms/${code}/meta`), {
     code, hostUid: uid, hostName: profile.name, createdAt: Date.now(), status: 'lobby', votes: {}
   });
   
-  // 2. ندخل القائد جواها فوراً
   await joinRoom(code, profile);
   return code;
 }
@@ -64,7 +62,6 @@ export async function joinRoom(code, profile) {
 
   if (players[uid]) {
     await update(myRef, { online: true, lastSeen: Date.now() });
-    // لو قفل الصفحة فجأة، اللاعب يتمسح خالص عشان الغرفة تفضلش عالقة
     onDisconnect(myRef).remove(); 
     return code;
   }
@@ -77,7 +74,7 @@ export async function joinRoom(code, profile) {
   };
   
   await set(myRef, newPlayer);
-  onDisconnect(myRef).remove(); // مسح اللاعب لو النت قطع
+  onDisconnect(myRef).remove(); 
   
   return code;
 }
@@ -91,7 +88,6 @@ export async function leaveRoom(code, uid) {
   try { await onDisconnect(myRef).cancel(); } catch (e) {}
   try { await remove(myRef); } catch (e) {}
   
-  // لو الغرفة فضيت، بنمسحها كلها
   try {
     const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
     if (!playersSnap.exists()) {
@@ -127,8 +123,6 @@ export async function subscribeToPublicRooms(callback) {
       const players = room.players ? Object.values(room.players) : [];
       const createdAt = room.meta?.createdAt || 0;
       
-      // التعديل الجذري هنا: نمسح الغرفة فقط لو فاضية وبقالها أكتر من 10 ثواني
-      // عشان ندي فرصة للاعب إنه يدخلها أول ما يعملها
       if (players.length === 0 && (Date.now() - createdAt > 10000)) {
         remove(ref(rtdb, `rooms/${code}`));
         continue;
@@ -143,4 +137,31 @@ export async function subscribeToPublicRooms(callback) {
     publicRooms.sort((a, b) => b.createdAt - a.createdAt);
     callback(publicRooms);
   });
-                    }
+}
+
+// دالة نقل القيادة اللي كانت ناقصة (رجعناها)
+export async function transferLeadershipIfNeeded(code, currentHostUid) {
+  const { rtdb } = await initFirebase();
+  const { ref, get, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+
+  const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
+  if (!playersSnap.exists()) return null;
+  
+  const players = playersSnap.val();
+  const host = players[currentHostUid];
+  
+  if (host && host.online) return currentHostUid;
+  
+  const candidates = Object.values(players)
+    .filter(p => p.uid !== currentHostUid && p.online && !p.isBot)
+    .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    
+  if (candidates.length === 0) return null;
+  
+  const newHostUid = candidates[0].uid;
+  await update(ref(rtdb, `rooms/${code}/meta`), { 
+    hostUid: newHostUid,
+    hostName: candidates[0].name
+  });
+  return newHostUid;
+}
