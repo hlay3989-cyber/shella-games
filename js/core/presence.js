@@ -1,9 +1,4 @@
-// =============================================
-// الحضور Presence على Realtime Database
-// =============================================
-
-import { rtdb } from '../firebase-config.js';
-import { ref, set, get, update, remove, onValue, onDisconnect, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+import { initFirebase } from '../firebase-config.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 7;
@@ -22,6 +17,9 @@ export function isValidRoomCode(code) {
 }
 
 export async function createRoom(profile) {
+  const { rtdb } = await initFirebase();
+  const { ref, set, get } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  
   const uid = profile.uid;
   if (!uid) throw new Error('مش مسجل دخول');
   
@@ -49,6 +47,9 @@ export async function createRoom(profile) {
 }
 
 export async function joinRoom(code, profile) {
+  const { rtdb } = await initFirebase();
+  const { ref, get, runTransaction, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+
   const uid = profile.uid;
   if (!uid) throw new Error('مش مسجل دخول');
   
@@ -99,8 +100,10 @@ export async function joinRoom(code, profile) {
 
 export async function leaveRoom(code, uid) {
   if (!code || !uid) return;
+  const { rtdb } = await initFirebase();
+  const { ref, remove, get, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
-  
   try { await onDisconnect(myRef).cancel(); } catch (e) {}
   try { await remove(myRef); } catch (e) {}
   
@@ -112,8 +115,10 @@ export async function leaveRoom(code, uid) {
   } catch (e) {}
 }
 
-// الاستماع للغرفة (اللاعبين + الميتا)
-export function subscribeRoom(code, callback) {
+export async function subscribeRoom(code, callback) {
+  const { rtdb } = await initFirebase();
+  const { ref, onValue } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+
   const roomRef = ref(rtdb, `rooms/${code}`);
   return onValue(roomRef, (snap) => {
     const data = snap.val();
@@ -121,17 +126,18 @@ export function subscribeRoom(code, callback) {
   });
 }
 
-// نقل القيادة لو القائد خرج
 export async function transferLeadershipIfNeeded(code, currentHostUid) {
+  const { rtdb } = await initFirebase();
+  const { ref, get, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+
   const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
   if (!playersSnap.exists()) return null;
   
   const players = playersSnap.val();
   const host = players[currentHostUid];
   
-  if (host && host.online) return currentHostUid; // القائد لسه موجود
+  if (host && host.online) return currentHostUid;
   
-  // البحث عن أقدم لاعب متصل
   const candidates = Object.values(players)
     .filter(p => p.uid !== currentHostUid && p.online)
     .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
@@ -141,4 +147,4 @@ export async function transferLeadershipIfNeeded(code, currentHostUid) {
   const newHostUid = candidates[0].uid;
   await update(ref(rtdb, `rooms/${code}/meta`), { hostUid: newHostUid });
   return newHostUid;
-    }
+        }
