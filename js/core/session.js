@@ -28,11 +28,10 @@ export function login() {
       }
     };
 
-    // لو Firebase مردش في 5 ثواني، بنكمل عادي جداً
     const timeoutId = setTimeout(() => {
-      console.warn('تسجيل الدخول اتأخر.. هنكمل عادي');
+      console.warn('Firebase معلق.. بنكمل كضيف');
       finish(null);
-    }, 5000);
+    }, 4000);
 
     onAuthStateChanged(auth, async (user) => {
       if (isDone) return;
@@ -63,7 +62,7 @@ async function loadProfile() {
   try {
     const snap = await Promise.race([
       getDoc(ref),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))
     ]);
     
     if (snap.exists()) {
