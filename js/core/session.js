@@ -14,9 +14,7 @@ const listeners = new Set();
 let authReadyResolve;
 const authReadyPromise = new Promise(resolve => { authReadyResolve = resolve; });
 
-export function waitForAuth() {
-  return authReadyPromise;
-}
+export function waitForAuth() { return authReadyPromise; }
 
 export function onProfileChange(cb) {
   listeners.add(cb);
@@ -25,9 +23,7 @@ export function onProfileChange(cb) {
 }
 
 function notifyProfileChange() {
-  listeners.forEach(cb => {
-    try { cb(currentProfile); } catch (e) { console.error(e); }
-  });
+  listeners.forEach(cb => { try { cb(currentProfile); } catch (e) { console.error(e); } });
 }
 
 function saveToLocal(profile) {
@@ -45,11 +41,7 @@ export async function login() {
     return new Promise((resolve) => {
       let isDone = false;
       const finish = (user) => { 
-        if (!isDone) { 
-          isDone = true; 
-          authReadyResolve(user); 
-          resolve(user); 
-        } 
+        if (!isDone) { isDone = true; authReadyResolve(user); resolve(user); } 
       };
       const timeoutId = setTimeout(() => finish(null), 5000);
 
@@ -68,40 +60,74 @@ export async function login() {
             clearTimeout(timeoutId);
             finish(cred.user);
           }
-        } catch (e) {
-          clearTimeout(timeoutId);
-          finish(null);
-        }
+        } catch (e) { clearTimeout(timeoutId); finish(null); }
       });
     });
+  } catch (e) { authReadyResolve(null); return null; }
+}
+
+// دالة حذف الحساب نهائياً
+export async function deleteAccount() {
+  if (!currentUser) throw new Error('مفيش مستخدم عشان نحذفه');
+  
+  const { db, auth } = await initFirebase();
+  const { doc, deleteDoc } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+  const { deleteUser } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
+
+  try {
+    // 1. مسح البيانات من Firestore
+    await deleteDoc(doc(db, 'users', currentUser.uid));
+    // 2. مسح الحساب نفسه من Authentication
+    await deleteUser(currentUser);
+    // 3. مسح الكاش المحلي
+    currentUser = null;
+    currentProfile = null;
+    saveToLocal(null);
+    notifyProfileChange();
+    return true;
   } catch (e) {
-    console.warn("Firebase init failed:", e);
-    authReadyResolve(null);
-    return null;
+    if (e.code === 'auth/requires-recent-login') {
+      throw new Error('لأسباب أمنية، سجل خروج ودخل تاني، وبعدين حاول تحذف الحساب.');
+    }
+    throw e;
   }
 }
 
-// دالة جديدة: بتقولنا هل الحساب مربوط بجوجل ولا لأ؟
+export async function logout() {
+  try {
+    const { auth } = await initFirebase();
+    const { signOut } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
+    await signOut(auth);
+    currentUser = null;
+    currentProfile = null;
+    saveToLocal(null);
+    notifyProfileChange();
+    return true;
+  } catch (e) { return false; }
+}
+
 export function isGoogleLinked() {
   if (!currentUser) return false;
   return currentUser.providerData.some(provider => provider.providerId === 'google.com');
 }
 
+export function getUserEmail() {
+  if (!currentUser) return null;
+  const googleProvider = currentUser.providerData.find(p => p.providerId === 'google.com');
+  return googleProvider ? googleProvider.email : null;
+}
+
 export async function linkWithGoogle() {
   const { auth } = await initFirebase();
   const { GoogleAuthProvider, linkWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
-  
   if (!currentUser) throw new Error('لازم تكون مسجل دخول الأول');
-  
   try {
     const provider = new GoogleAuthProvider();
     const result = await linkWithPopup(currentUser, provider);
-    currentUser = result.user; // بنحدث اليوزر عشان نعرف إنه بقى مربوط
+    currentUser = result.user;
     return true;
   } catch (e) {
-    if (e.code === 'auth/credential-already-in-use') {
-      throw new Error('حساب جوجل ده مربوط بحساب تاني.');
-    }
+    if (e.code === 'auth/credential-already-in-use') throw new Error('حساب جوجل ده مربوط بحساب تاني.');
     throw e;
   }
 }
@@ -111,21 +137,16 @@ async function syncProfileFromServer() {
   try {
     const { db } = await initFirebase();
     const { doc, getDoc } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
-    
-    const ref = doc(db, 'users', currentUser.uid);
     const snap = await Promise.race([
-      getDoc(ref),
+      getDoc(doc(db, 'users', currentUser.uid)),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))
     ]);
-    
     if (snap.exists()) {
       currentProfile = { uid: currentUser.uid, ...snap.data() };
       saveToLocal(currentProfile);
       notifyProfileChange();
     }
-  } catch (e) {
-    console.warn('Firestore load failed:', e.message);
-  }
+  } catch (e) {}
 }
 
 export function getProfile() { return currentProfile; }
@@ -137,29 +158,16 @@ export async function saveProfile(data) {
   currentProfile = { ...(currentProfile || {}), ...data, uid: uid || 'local_' + Date.now() };
   saveToLocal(currentProfile);
   notifyProfileChange();
-
   try {
     const { db } = await initFirebase();
     const { doc, setDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
-    
     if (currentUser) {
       const ref = doc(db, 'users', currentUser.uid);
       let isNew = !currentProfile.createdAt;
-      const payload = {
-        name: String(data.name || '').trim().slice(0, 16),
-        avatarId: Number(data.avatarId) || 1,
-        color: String(data.color || '#7c5cff'),
-        photo: data.photo || null,
-        updatedAt: serverTimestamp()
-      };
-      if (isNew) {
-        payload.createdAt = serverTimestamp();
-        payload.lifetimeScore = 0;
-      }
+      const payload = { name: String(data.name || '').trim().slice(0, 16), avatarId: Number(data.avatarId) || 1, color: String(data.color || '#7c5cff'), photo: data.photo || null, updatedAt: serverTimestamp() };
+      if (isNew) { payload.createdAt = serverTimestamp(); payload.lifetimeScore = 0; }
       await setDoc(ref, payload, { merge: true });
     }
-  } catch (e) {
-    console.warn('تم الحفظ في الموبايل بس، السيرفر فيه مشكلة:', e);
-  }
+  } catch (e) {}
   return currentProfile;
-  }
+    }
