@@ -24,7 +24,13 @@ function notifyProfileChange() {
 
 export function login() {
   return new Promise((resolve, reject) => {
+    // مؤقت 10 ثواني عشان لو النت واقف ميعلقش
+    let timeoutId = setTimeout(() => {
+      reject(new Error('انتهت مهلة الاتصال بـ Firebase. اتأكد من النت أو من إعدادات Firebase.'));
+    }, 10000);
+
     const unsub = onAuthStateChanged(auth, async (user) => {
+      clearTimeout(timeoutId);
       unsub();
       try {
         if (user) {
@@ -83,4 +89,4 @@ export async function saveProfile(data) {
   currentProfile = { ...(currentProfile || {}), ...payload, uid: currentUser.uid };
   notifyProfileChange();
   return currentProfile;
-            }
+}
