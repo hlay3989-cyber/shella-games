@@ -19,28 +19,26 @@ export function isValidRoomCode(code) {
 
 export async function createRoom(profile) {
   await waitForAuth();
-  const { rtdb } = await initFirebase();
+  const { auth, rtdb } = await initFirebase();
   const { ref, set, get } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
   
-  const uid = profile.uid;
-  if (!uid) throw new Error('مش مسجل دخول');
+  const user = auth.currentUser;
+  if (!user) throw new Error('مش مسجل دخول');
+  const uid = user.uid;
   
   let code = null;
   for (let attempt = 0; attempt < 5; attempt++) {
     const candidate = generateRoomCode();
     const metaRef = ref(rtdb, `rooms/${candidate}/meta`);
     const snap = await get(metaRef);
-    if (!snap.exists()) {
-      code = candidate;
-      break;
-    }
+    if (!snap.exists()) { code = candidate; break; }
   }
   if (!code) throw new Error('معرفناش نعمل كود، جرّب تاني');
   
   await set(ref(rtdb, `rooms/${code}/meta`), {
     code,
     hostUid: uid,
-    hostName: profile.name, // ضفنا اسم القائد عشان يظهر في القايمة
+    hostName: profile.name,
     createdAt: Date.now(),
     status: 'lobby',
     votes: {}
@@ -52,11 +50,12 @@ export async function createRoom(profile) {
 
 export async function joinRoom(code, profile) {
   await waitForAuth();
-  const { rtdb } = await initFirebase();
+  const { auth, rtdb } = await initFirebase();
   const { ref, get, set, update, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
 
-  const uid = profile.uid;
-  if (!uid) throw new Error('مش مسجل دخول');
+  const user = auth.currentUser;
+  if (!user) throw new Error('مش مسجل دخول');
+  const uid = user.uid;
   
   const metaSnap = await get(ref(rtdb, `rooms/${code}/meta`));
   if (!metaSnap.exists()) throw new Error('ROOM_NOT_FOUND');
@@ -73,9 +72,7 @@ export async function joinRoom(code, profile) {
     return code;
   }
   
-  if (Object.keys(players).length >= MAX_PLAYERS) {
-    throw new Error('ROOM_FULL');
-  }
+  if (Object.keys(players).length >= MAX_PLAYERS) throw new Error('ROOM_FULL');
   
   const newPlayer = {
     uid,
@@ -103,13 +100,6 @@ export async function leaveRoom(code, uid) {
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
   try { await onDisconnect(myRef).cancel(); } catch (e) {}
   try { await remove(myRef); } catch (e) {}
-  
-  try {
-    const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
-    if (!playersSnap.exists()) {
-      await remove(ref(rtdb, `rooms/${code}/meta`));
-    }
-  } catch (e) {}
 }
 
 export async function subscribeRoom(code, callback) {
@@ -123,11 +113,12 @@ export async function subscribeRoom(code, callback) {
   });
 }
 
-// دالة جديدة: بتراقب الغرف الشغالة وترجع قايمة بيها
 export async function subscribeToPublicRooms(callback) {
   await waitForAuth();
-  const { rtdb } = await initFirebase();
-  const { ref, onValue } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { auth, rtdb } = await initFirebase();
+  if (!auth.currentUser) return () => {};
+
+  const { ref, onValue, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
 
   const roomsRef = ref(rtdb, 'rooms');
   return onValue(roomsRef, (snap) => {
@@ -135,49 +126,24 @@ export async function subscribeToPublicRooms(callback) {
     const publicRooms = [];
     
     for (const [code, room] of Object.entries(data)) {
-      // بنعرض بس الغرف اللي في اللوبي (مبدأتش لعب)
-      if (room.meta && room.meta.status === 'lobby') {
-        const players = room.players ? Object.values(room.players) : [];
-        // بنعرض الغرف اللي فيها لاعبين
-        if (players.length > 0 && players.length < MAX_PLAYERS) {
-          publicRooms.push({
-            code,
-            hostName: room.meta.hostName || 'لاعب',
-            playerCount: players.length,
-            createdAt: room.meta.createdAt || 0
-          });
-        }
+      const players = room.players ? Object.values(room.players) : [];
+      
+      // لو الغرفة فاضية خالص، بنمسحها فوراً
+      if (players.length === 0) {
+        remove(ref(rtdb, `rooms/${code}`));
+        continue;
+      }
+
+      if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
+        publicRooms.push({
+          code,
+          hostName: room.meta.hostName || 'لاعب',
+          playerCount: players.length,
+          createdAt: room.meta.createdAt || 0
+        });
       }
     }
-    
-    // بنرتبهم من الأحدث للأقدم
     publicRooms.sort((a, b) => b.createdAt - a.createdAt);
     callback(publicRooms);
   });
-}
-
-export async function transferLeadershipIfNeeded(code, currentHostUid) {
-  const { rtdb } = await initFirebase();
-  const { ref, get, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-
-  const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
-  if (!playersSnap.exists()) return null;
-  
-  const players = playersSnap.val();
-  const host = players[currentHostUid];
-  
-  if (host && host.online) return currentHostUid;
-  
-  const candidates = Object.values(players)
-    .filter(p => p.uid !== currentHostUid && p.online && !p.isBot)
-    .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
-    
-  if (candidates.length === 0) return null;
-  
-  const newHostUid = candidates[0].uid;
-  await update(ref(rtdb, `rooms/${code}/meta`), { 
-    hostUid: newHostUid,
-    hostName: candidates[0].name
-  });
-  return newHostUid;
-      }
+    }
