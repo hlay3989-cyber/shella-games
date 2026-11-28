@@ -3,6 +3,7 @@ import { createRoom, joinRoom, isValidRoomCode, subscribeToPublicRooms } from '.
 import { navigate } from '../core/router.js';
 import { showToast } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
+import { initFirebase } from '../firebase-config.js';
 
 let unsubRooms = null;
 
@@ -96,8 +97,7 @@ export async function renderHome(root) {
   root.querySelector('#btn-howto').addEventListener('click', () => navigate('howto'));
   root.querySelector('#btn-profile').addEventListener('click', () => navigate('profile'));
 
-  // بنشغل الاستماع للغرف من غير ما نوقف الشاشة (مش مستنيينه)
-  subscribeToPublicRooms((rooms) => {
+  unsubRooms = await subscribeToPublicRooms((rooms) => {
     const container = root.querySelector('#public-rooms-container');
     if (!container) return;
 
@@ -111,20 +111,27 @@ export async function renderHome(root) {
     }
 
     container.innerHTML = rooms.map(r => `
-      <div class="list-item" style="margin-bottom: 8px;">
+      <div class="list-item" style="margin-bottom: 8px; ${r.isEmpty ? 'opacity: 0.7;' : ''}">
         <div style="font-size: 24px; background: var(--surface-hover); padding: 8px; border-radius: 8px;">
-          🎮
+          ${r.isEmpty ? '🗑️' : '🎮'}
         </div>
         <div class="list-item-content">
-          <div class="list-item-title">غرفة ${r.hostName}</div>
-          <div class="list-item-desc">${r.playerCount} لاعبين - كود: <span style="font-family: monospace; font-weight: bold; color: var(--primary);">${r.code}</span></div>
+          <div class="list-item-title">غرفة ${r.hostName} ${r.isEmpty ? '<span style="color:var(--danger); font-size:10px;">(فاضية)</span>' : ''}</div>
+          <div class="list-item-desc">${r.isEmpty ? 'هتتمسح قريباً' : r.playerCount + ' لاعبين'} - كود: <span style="font-family: monospace; font-weight: bold; color: var(--primary);">${r.code}</span></div>
         </div>
-        <button class="btn btn-primary btn-sm join-public-btn" data-code="${r.code}" style="min-height: 36px; padding: 8px 16px;">
-          دخول
-        </button>
+        ${r.isEmpty ? `
+          <button class="btn btn-danger btn-sm delete-room-btn" data-code="${r.code}" style="min-height: 36px; padding: 8px 16px;">
+            حذف
+          </button>
+        ` : `
+          <button class="btn btn-primary btn-sm join-public-btn" data-code="${r.code}" style="min-height: 36px; padding: 8px 16px;">
+            دخول
+          </button>
+        `}
       </div>
     `).join('');
 
+    // زراير الدخول للغرف الشغالة
     container.querySelectorAll('.join-public-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const code = btn.dataset.code;
@@ -142,8 +149,25 @@ export async function renderHome(root) {
         }
       });
     });
-  }).then(unsub => {
-    unsubRooms = unsub;
+
+    // زراير حذف الغرف الفاضية
+    container.querySelectorAll('.delete-room-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const code = btn.dataset.code;
+        btn.textContent = '...';
+        btn.disabled = true;
+        try {
+          const { rtdb } = await initFirebase();
+          const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+          await remove(ref(rtdb, `rooms/${code}`));
+          showToast('تم حذف الغرفة', 'success');
+        } catch(e) {
+          showToast('فشل الحذف', 'error');
+          btn.textContent = 'حذف';
+          btn.disabled = false;
+        }
+      });
+    });
   });
 }
 
@@ -199,4 +223,4 @@ function showJoinModal() {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-                         }
+}
