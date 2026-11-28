@@ -4,6 +4,28 @@ import { waitForAuth } from './session.js';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 7;
 
+let deletionQueue = [];
+let isDeleting = false;
+
+// دالة بتمسح الغرف واحدة ورا التانية (عشان منعملش زحمة)
+async function processDeletionQueue(rtdb) {
+  if (isDeleting || deletionQueue.length === 0) return;
+  isDeleting = true;
+  const code = deletionQueue.shift();
+  
+  try {
+    const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await remove(ref(rtdb, `rooms/${code}`));
+    console.log(`تم مسح الغرفة: ${code}`);
+  } catch (e) {
+    console.warn('فشل مسح غرفة:', code, e);
+  }
+  
+  isDeleting = false;
+  // نستنى ثانيتين قبل مسح الغرفة اللي بعدها
+  setTimeout(() => processDeletionQueue(rtdb), 2000);
+}
+
 export function generateRoomCode() {
   let code = '';
   for (let i = 0; i < 4; i++) {
@@ -114,15 +136,28 @@ export async function subscribeToPublicRooms(callback) {
     
     for (const [code, room] of Object.entries(data)) {
       const players = room.players ? Object.values(room.players) : [];
+      const createdAt = room.meta?.createdAt || 0;
       
-      // بنعرض بس الغرف اللي فيها لاعبين (مش بنمسح حاجة عشان منعملش زحمة)
-      if (players.length > 0 && room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
+      // لو الغرفة فاضية وبقالها 15 ثانية، بنحطها في طابور المسح
+      if (players.length === 0 && (Date.now() - createdAt > 15000)) {
+        if (!deletionQueue.includes(code)) {
+          deletionQueue.push(code);
+        }
+        continue; // مش هنعرضها في القايمة
+      }
+
+      // بنعرض الغرف اللي فيها لاعبين
+      if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS && players.length > 0) {
         publicRooms.push({
-          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.length, createdAt: room.meta.createdAt || 0
+          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.length, createdAt: createdAt
         });
       }
     }
     publicRooms.sort((a, b) => b.createdAt - a.createdAt);
+    
+    // بنبدأ طابور المسح
+    processDeletionQueue(rtdb);
+    
     callback(publicRooms);
   });
 }
@@ -151,4 +186,4 @@ export async function transferLeadershipIfNeeded(code, currentHostUid) {
     hostName: candidates[0].name
   });
   return newHostUid;
-    }
+}
