@@ -1,4 +1,4 @@
-import { login, onProfileChange } from './core/session.js';
+import { login, onProfileChange, hasProfile } from './core/session.js';
 import { initRouter, registerRoute } from './core/router.js';
 import { renderAvatar } from './core/ui.js';
 import { Sound } from './core/sound.js';
@@ -68,7 +68,6 @@ async function main() {
   registerRoute('room', renderRoom);
   registerRoute('howto', renderHowto);
 
-  // إخفاء شاشة التحميل وإظهار الموقع فوراً
   const loadingEl = document.getElementById('app-loading');
   const appEl = document.getElementById('app');
   if (loadingEl) loadingEl.style.display = 'none';
@@ -76,7 +75,6 @@ async function main() {
   
   await initRouter();
 
-  // تسجيل الدخول في الخلفية
   login().then(() => {
     console.log('Firebase اتصل بنجاح');
   }).catch(e => {
