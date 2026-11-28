@@ -1,4 +1,5 @@
 import { initFirebase } from '../firebase-config.js';
+import { waitForAuth } from './session.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 7;
@@ -17,6 +18,7 @@ export function isValidRoomCode(code) {
 }
 
 export async function createRoom(profile) {
+  await waitForAuth(); // بنستنى تسجيل الدخول
   const { rtdb } = await initFirebase();
   const { ref, set, get } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
   
@@ -35,6 +37,7 @@ export async function createRoom(profile) {
   }
   if (!code) throw new Error('معرفناش نعمل كود، جرّب تاني');
   
+  // 1. كتابة الميتا
   await set(ref(rtdb, `rooms/${code}/meta`), {
     code,
     hostUid: uid,
@@ -42,57 +45,57 @@ export async function createRoom(profile) {
     status: 'lobby'
   });
   
+  // 2. إضافة القائد (بيستخدم دالة joinRoom اللي تحت)
   await joinRoom(code, profile);
   return code;
 }
 
 export async function joinRoom(code, profile) {
+  await waitForAuth(); // بنستنى تسجيل الدخول
   const { rtdb } = await initFirebase();
-  const { ref, get, runTransaction, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, get, set, update, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
 
   const uid = profile.uid;
   if (!uid) throw new Error('مش مسجل دخول');
   
+  // 1. نتأكد إن الغرفة موجودة الأول
   const metaSnap = await get(ref(rtdb, `rooms/${code}/meta`));
   if (!metaSnap.exists()) throw new Error('ROOM_NOT_FOUND');
   
+  // 2. نقرا اللاعبين الحاليين (عشان نتأكد من العدد)
   const playersRef = ref(rtdb, `rooms/${code}/players`);
-  let failureReason = null;
-  
-  const result = await runTransaction(playersRef, (current) => {
-    const players = current || {};
-    
-    if (players[uid]) {
-      return {
-        ...players,
-        [uid]: { ...players[uid], online: true, lastSeen: Date.now() }
-      };
-    }
-    
-    if (Object.keys(players).length >= MAX_PLAYERS) {
-      failureReason = 'ROOM_FULL';
-      return;
-    }
-    
-    return {
-      ...players,
-      [uid]: {
-        uid,
-        name: profile.name,
-        avatarId: profile.avatarId,
-        color: profile.color,
-        photo: profile.photo || null,
-        joinedAt: Date.now(),
-        online: true,
-        lastSeen: Date.now()
-      }
-    };
-  });
-  
-  if (failureReason) throw new Error(failureReason);
-  if (!result.committed) throw new Error('JOIN_FAILED');
+  const playersSnap = await get(playersRef);
+  const players = playersSnap.val() || {};
   
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
+
+  // 3. لو اللاعب موجود أصلاً (بيحدث اتصاله بس)
+  if (players[uid]) {
+    await update(myRef, { online: true, lastSeen: Date.now() });
+    onDisconnect(myRef).update({ online: false, lastSeen: Date.now() });
+    return code;
+  }
+  
+  // 4. لو الغرفة مليانة
+  if (Object.keys(players).length >= MAX_PLAYERS) {
+    throw new Error('ROOM_FULL');
+  }
+  
+  // 5. نضيف اللاعب الجديد
+  const newPlayer = {
+    uid,
+    name: profile.name,
+    avatarId: profile.avatarId,
+    color: profile.color,
+    photo: profile.photo || null,
+    joinedAt: Date.now(),
+    online: true,
+    lastSeen: Date.now()
+  };
+  
+  await set(myRef, newPlayer);
+  
+  // 6. نجهز الـ onDisconnect
   onDisconnect(myRef).update({ online: false, lastSeen: Date.now() });
   
   return code;
@@ -147,4 +150,4 @@ export async function transferLeadershipIfNeeded(code, currentHostUid) {
   const newHostUid = candidates[0].uid;
   await update(ref(rtdb, `rooms/${code}/meta`), { hostUid: newHostUid });
   return newHostUid;
-        }
+                              }
