@@ -56,7 +56,6 @@ function initProfileButton() {
   });
 }
 
-// زرار ألعاب شيلا اللي فوق
 function initHeaderLogo() {
   const logo = document.querySelector('.header-brand');
   if (!logo) return;
@@ -84,11 +83,13 @@ async function main() {
   if (loadingEl) loadingEl.style.display = 'none';
   if (appEl) appEl.removeAttribute('hidden');
   
-  await initRouter();
-
+  // 1. بنشغل تسجيل الدخول في الخلفية (من غير ما نستناه)
   login().then(() => {
     console.log('Firebase اتصل بنجاح');
   }).catch(e => { console.warn('Firebase مشكلة:', e); });
+
+  // 2. بنفتح الشاشة فوراً
+  await initRouter();
 }
 
 main();
