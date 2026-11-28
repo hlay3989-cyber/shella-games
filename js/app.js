@@ -14,7 +14,11 @@ import { renderHowto } from './screens/howto.js';
 
 // الثيم
 function initTheme() {
-  const saved = localStorage.getItem('shella_theme') || 'dark';
+  let saved = 'dark';
+  try {
+    saved = localStorage.getItem('shella_theme') || 'dark';
+  } catch (e) { console.warn('localStorage blocked'); }
+  
   document.documentElement.setAttribute('data-theme', saved);
   
   const btn = document.getElementById('theme-toggle');
@@ -25,7 +29,7 @@ function initTheme() {
     const cur = document.documentElement.getAttribute('data-theme');
     const next = cur === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
-    localStorage.setItem('shella_theme', next);
+    try { localStorage.setItem('shella_theme', next); } catch (e) {}
     btn.textContent = next === 'dark' ? '🌙' : '☀️';
     Sound.click();
   });
@@ -71,35 +75,38 @@ function initProfileButton() {
 // التشغيل الرئيسي
 async function main() {
   try {
-    // 1. الثيم والصوت (شغالين قبل أي حاجة)
+    console.log('1. بدء التشغيل');
     initTheme();
     initSound();
+    console.log('2. الثيم والصوت شغالين');
     
-    // 2. تسجيل الدخول
+    console.log('3. جاري تسجيل الدخول...');
     await login();
+    console.log('4. تم تسجيل الدخول');
     
-    // 3. زرار البروفايل
     initProfileButton();
     
-    // 4. تسجيل الشاشات
     registerRoute('home', renderHome);
     registerRoute('profile', renderProfile);
     registerRoute('room', renderRoom);
     registerRoute('howto', renderHowto);
+    console.log('5. تم تسجيل الشاشات');
     
-    // 5. تهيئة الراوتر
     await initRouter();
+    console.log('6. الراوتر اشتغل');
     
-    // 6. إظهار التطبيق
     document.getElementById('app-loading').hidden = true;
     document.getElementById('app').hidden = false;
+    console.log('7. الموقع اشتغل بنجاح');
   } catch (e) {
     console.error('Boot error:', e);
-    document.getElementById('app-loading').innerHTML = `
-      <div class="error-box" style="max-width:320px">
-        حصل خطأ في التحميل. اتأكد من النت وحدّث الصفحة.
-      </div>
-    `;
+    const loading = document.getElementById('app-loading');
+    if (loading) {
+      loading.innerHTML = `<div style="color:#ef4444; padding:20px; text-align:center; font-family:sans-serif; direction:rtl;">
+        <h2 style="margin-bottom:10px;">خطأ في البداية</h2>
+        <p style="background:#2a1a1a; padding:10px; border-radius:8px; word-break:break-word;">${e.message || 'خطأ غير معروف'}</p>
+      </div>`;
+    }
   }
 }
 
