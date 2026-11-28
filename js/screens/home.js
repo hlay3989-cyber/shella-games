@@ -1,14 +1,19 @@
 import { getProfile, hasProfile } from '../core/session.js';
-import { createRoom, joinRoom, isValidRoomCode } from '../core/presence.js';
+import { createRoom, joinRoom, isValidRoomCode, subscribeToPublicRooms } from '../core/presence.js';
 import { navigate } from '../core/router.js';
 import { showToast } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
+
+let unsubRooms = null; // عشان نقفل الاستماع للغرف لما نخرج
 
 export async function renderHome(root) {
   if (!hasProfile()) {
     navigate('profile', {}, { replace: true });
     return;
   }
+  
+  // لو كان فيه استماع قديم بنقفله
+  if (unsubRooms) { unsubRooms(); unsubRooms = null; }
   
   root.innerHTML = `
     <h1 class="page-title">أهلاً يا ${escapeHtml(getProfile().name)} 👋</h1>
@@ -26,6 +31,15 @@ export async function renderHome(root) {
         <div class="menu-card-title">ادخل غرفة</div>
         <div class="menu-card-desc">معاك كود الغرفة؟ ادخل العب مع أصحابك</div>
       </button>
+    </div>
+
+    <!-- قسم الغرف الشغالة -->
+    <div class="section mt-lg">
+      <h2 class="section-title">🔥 غرف شغالة دلوقتي</h2>
+      <div id="public-rooms-container">
+        <div class="skeleton" style="height:70px; margin-bottom:8px;"></div>
+        <div class="skeleton" style="height:70px;"></div>
+      </div>
     </div>
     
     <div class="section mt-lg">
@@ -54,6 +68,7 @@ export async function renderHome(root) {
     </div>
   `;
   
+  // ربط الأزرار
   root.querySelector('#btn-create').addEventListener('click', async () => {
     Sound.click();
     vibrate(20);
@@ -63,12 +78,8 @@ export async function renderHome(root) {
       showToast('اتعملت الغرفة!', 'success');
       navigate('room', { code });
     } catch (e) {
-      console.error("Room creation error:", e);
-      let msg = 'مقدرناش نعمل غرفة';
-      if (String(e.message).includes('permission_denied')) msg = 'مشكلة في الصلاحيات';
-      else if (e.message === 'ROOM_FULL') msg = 'الغرفة مليانة';
-      else if (e.message) msg = e.message;
-      showToast(msg, 'error');
+      console.error(e);
+      showToast(e.message || 'مقدرناش نعمل غرفة', 'error');
     }
   });
   
@@ -80,6 +91,54 @@ export async function renderHome(root) {
   root.querySelector('#btn-account').addEventListener('click', () => navigate('account'));
   root.querySelector('#btn-howto').addEventListener('click', () => navigate('howto'));
   root.querySelector('#btn-profile').addEventListener('click', () => navigate('profile'));
+
+  // تحميل الغرف الشغالة
+  unsubRooms = await subscribeToPublicRooms((rooms) => {
+    const container = root.querySelector('#public-rooms-container');
+    if (!container) return;
+
+    if (rooms.length === 0) {
+      container.innerHTML = `
+        <div class="card center" style="padding: 24px;">
+          <p class="muted">مفيش غرف شغالة دلوقتي.. كن أول واحد يعمل غرفة!</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = rooms.map(r => `
+      <div class="list-item" style="margin-bottom: 8px;">
+        <div style="font-size: 24px; background: var(--surface-hover); padding: 8px; border-radius: 8px;">
+          🎮
+        </div>
+        <div class="list-item-content">
+          <div class="list-item-title">غرفة ${r.hostName}</div>
+          <div class="list-item-desc">${r.playerCount} لاعبين - كود: <span style="font-family: monospace; font-weight: bold; color: var(--primary);">${r.code}</span></div>
+        </div>
+        <button class="btn btn-primary btn-sm join-public-btn" data-code="${r.code}" style="min-height: 36px; padding: 8px 16px;">
+          دخول
+        </button>
+      </div>
+    `).join('');
+
+    // ربط زراير الدخول السريع
+    container.querySelectorAll('.join-public-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const code = btn.dataset.code;
+        try {
+          btn.textContent = 'بيدخل...';
+          btn.disabled = true;
+          await joinRoom(code, getProfile());
+          showToast('دخلت الغرفة!', 'success');
+          navigate('room', { code });
+        } catch (e) {
+          showToast(e.message || 'الغرفة اتقفلت أو مليانة', 'error');
+          btn.textContent = 'دخول';
+          btn.disabled = false;
+        }
+      });
+    });
+  });
 }
 
 function showJoinModal() {
