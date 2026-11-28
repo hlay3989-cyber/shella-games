@@ -23,7 +23,7 @@ export async function createRoom(profile) {
   const { ref, set, get } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
   
   const user = auth.currentUser;
-  if (!user) throw new Error('مش مسجل دخول');
+  if (!user) throw new Error('لسه بنجهز حسابك.. استنى ثانية وجرب تاني');
   const uid = user.uid;
   
   let code = null;
@@ -35,15 +35,12 @@ export async function createRoom(profile) {
   }
   if (!code) throw new Error('معرفناش نعمل كود، جرّب تاني');
   
+  // 1. نعمل الميتا بتاعت الغرفة
   await set(ref(rtdb, `rooms/${code}/meta`), {
-    code,
-    hostUid: uid,
-    hostName: profile.name,
-    createdAt: Date.now(),
-    status: 'lobby',
-    votes: {}
+    code, hostUid: uid, hostName: profile.name, createdAt: Date.now(), status: 'lobby', votes: {}
   });
   
+  // 2. ندخل القائد جواها فوراً
   await joinRoom(code, profile);
   return code;
 }
@@ -54,40 +51,33 @@ export async function joinRoom(code, profile) {
   const { ref, get, set, update, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
 
   const user = auth.currentUser;
-  if (!user) throw new Error('مش مسجل دخول');
+  if (!user) throw new Error('لسه بنجهز حسابك.. استنى ثانية وجرب تاني');
   const uid = user.uid;
   
   const metaSnap = await get(ref(rtdb, `rooms/${code}/meta`));
   if (!metaSnap.exists()) throw new Error('ROOM_NOT_FOUND');
   
-  const playersRef = ref(rtdb, `rooms/${code}/players`);
-  const playersSnap = await get(playersRef);
+  const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
   const players = playersSnap.val() || {};
   
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
 
   if (players[uid]) {
     await update(myRef, { online: true, lastSeen: Date.now() });
-    onDisconnect(myRef).update({ online: false, lastSeen: Date.now() });
+    // لو قفل الصفحة فجأة، اللاعب يتمسح خالص عشان الغرفة تفضلش عالقة
+    onDisconnect(myRef).remove(); 
     return code;
   }
   
   if (Object.keys(players).length >= MAX_PLAYERS) throw new Error('ROOM_FULL');
   
   const newPlayer = {
-    uid,
-    name: profile.name,
-    avatarId: profile.avatarId,
-    color: profile.color,
-    photo: profile.photo || null,
-    joinedAt: Date.now(),
-    online: true,
-    lastSeen: Date.now(),
-    score: 0
+    uid, name: profile.name, avatarId: profile.avatarId, color: profile.color, photo: profile.photo || null,
+    joinedAt: Date.now(), online: true, lastSeen: Date.now(), score: 0
   };
   
   await set(myRef, newPlayer);
-  onDisconnect(myRef).update({ online: false, lastSeen: Date.now() });
+  onDisconnect(myRef).remove(); // مسح اللاعب لو النت قطع
   
   return code;
 }
@@ -100,6 +90,14 @@ export async function leaveRoom(code, uid) {
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
   try { await onDisconnect(myRef).cancel(); } catch (e) {}
   try { await remove(myRef); } catch (e) {}
+  
+  // لو الغرفة فضيت، بنمسحها كلها
+  try {
+    const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
+    if (!playersSnap.exists()) {
+      await remove(ref(rtdb, `rooms/${code}`));
+    }
+  } catch (e) {}
 }
 
 export async function subscribeRoom(code, callback) {
@@ -127,23 +125,22 @@ export async function subscribeToPublicRooms(callback) {
     
     for (const [code, room] of Object.entries(data)) {
       const players = room.players ? Object.values(room.players) : [];
+      const createdAt = room.meta?.createdAt || 0;
       
-      // لو الغرفة فاضية خالص، بنمسحها فوراً
-      if (players.length === 0) {
+      // التعديل الجذري هنا: نمسح الغرفة فقط لو فاضية وبقالها أكتر من 10 ثواني
+      // عشان ندي فرصة للاعب إنه يدخلها أول ما يعملها
+      if (players.length === 0 && (Date.now() - createdAt > 10000)) {
         remove(ref(rtdb, `rooms/${code}`));
         continue;
       }
 
       if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
         publicRooms.push({
-          code,
-          hostName: room.meta.hostName || 'لاعب',
-          playerCount: players.length,
-          createdAt: room.meta.createdAt || 0
+          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.length, createdAt: createdAt
         });
       }
     }
     publicRooms.sort((a, b) => b.createdAt - a.createdAt);
     callback(publicRooms);
   });
-    }
+                    }
