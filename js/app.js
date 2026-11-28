@@ -1,21 +1,83 @@
+import { login, onProfileChange } from './core/session.js';
 import { initRouter, registerRoute } from './core/router.js';
+import { renderAvatar } from './core/ui.js';
+import { Sound } from './core/sound.js';
+
 import { renderHome } from './screens/home.js';
 import { renderProfile } from './screens/profile.js';
 import { renderRoom } from './screens/room.js';
 import { renderHowto } from './screens/howto.js';
 
-// اختبار سريع: تخطي Firebase وفتح الموقع مباشرة
-console.log('اختبار: بنفتح الموقع من غير Firebase');
+function initTheme() {
+  let saved = 'dark';
+  try { saved = localStorage.getItem('shella_theme') || 'dark'; } catch (e) {}
+  document.documentElement.setAttribute('data-theme', saved);
+  const btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+  btn.textContent = saved === 'dark' ? '🌙' : '☀️';
+  btn.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('shella_theme', next); } catch (e) {}
+    btn.textContent = next === 'dark' ? '🌙' : '☀️';
+    Sound.click();
+  });
+}
 
-document.getElementById('app-loading').hidden = true;
-document.getElementById('app').hidden = false;
+function initSound() {
+  const btn = document.getElementById('sound-toggle');
+  if (!btn) return;
+  const update = () => {
+    btn.textContent = Sound.isMuted() ? '🔇' : '🔊';
+    btn.classList.toggle('muted', Sound.isMuted());
+  };
+  update();
+  btn.addEventListener('click', () => {
+    Sound.toggleMute();
+    update();
+    if (!Sound.isMuted()) Sound.click();
+  });
+}
 
-registerRoute('home', renderHome);
-registerRoute('profile', renderProfile);
-registerRoute('room', renderRoom);
-registerRoute('howto', renderHowto);
+function initProfileButton() {
+  const btn = document.getElementById('profile-btn');
+  if (!btn) return;
+  onProfileChange((profile) => {
+    if (!profile || !profile.name) {
+      btn.innerHTML = '؟';
+      return;
+    }
+    btn.innerHTML = renderAvatar(profile, 'avatar-sm');
+    btn.style.padding = '0';
+    btn.style.overflow = 'hidden';
+  });
+  btn.addEventListener('click', async () => {
+    const { navigate } = await import('./core/router.js');
+    navigate('profile');
+  });
+}
 
-initRouter().catch(err => {
-  console.error(err);
-  alert('مشكلة في الراوتر: ' + err.message);
-});
+async function main() {
+  initTheme();
+  initSound();
+  
+  // بنحاول نسجل دخول (بحد أقصى 5 ثواني وبعدها بيكمل)
+  await login();
+  
+  initProfileButton();
+  
+  registerRoute('home', renderHome);
+  registerRoute('profile', renderProfile);
+  registerRoute('room', renderRoom);
+  registerRoute('howto', renderHowto);
+  
+  // بنخفي شاشة التحميل ونظهر الموقع
+  document.getElementById('app-loading').hidden = true;
+  document.getElementById('app').hidden = false;
+  
+  // نشغل الراوتر
+  await initRouter();
+}
+
+main();
