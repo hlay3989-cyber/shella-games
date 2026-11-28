@@ -59,22 +59,32 @@ function initProfileButton() {
 }
 
 async function main() {
+  // 1. تهيئة الثيم والصوت (فوري)
   initTheme();
   initSound();
-  
-  await login();
-  
   initProfileButton();
   
+  // 2. تسجيل الشاشات
   registerRoute('home', renderHome);
   registerRoute('profile', renderProfile);
   registerRoute('room', renderRoom);
   registerRoute('howto', renderHowto);
+
+  // 3. إخفاء شاشة التحميل وإظهار الموقع فوراً
+  const loadingEl = document.getElementById('app-loading');
+  const appEl = document.getElementById('app');
+  if (loadingEl) loadingEl.hidden = true;
+  if (appEl) appEl.hidden = false;
   
-  document.getElementById('app-loading').hidden = true;
-  document.getElementById('app').hidden = false;
-  
+  // 4. تشغيل الراوتر
   await initRouter();
+
+  // 5. محاولة تسجيل الدخول في الخلفية (من غير ما نوقف الموقع)
+  login().then(() => {
+    console.log('تم الاتصال بـ Firebase بنجاح');
+  }).catch(e => {
+    console.warn('Firebase لسه بيتصل أو في مشكلة في الشبكة:', e);
+  });
 }
 
 main();
