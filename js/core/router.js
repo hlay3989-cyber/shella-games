@@ -14,13 +14,6 @@ export function setBlocker(fn) {
 }
 
 export async function navigate(name, params = {}, { replace = false } = {}) {
-  if (blocker && currentScreen && !replace) {
-    const allowed = await blocker();
-    if (!allowed) {
-      return false; // المستخدم رفض الخروج، بنوقف هنا ومش بنعمل أي لخبطة في التاريخ
-    }
-  }
-  
   const handler = routes.get(name);
   if (!handler) return false;
   
@@ -34,7 +27,7 @@ export async function navigate(name, params = {}, { replace = false } = {}) {
   
   currentScreen = name;
   currentParams = params;
-  blocker = null; 
+  blocker = null; // بنصفر الحاجز أول ما نتنقل عشان منعلقش
   
   await renderScreen(name, params);
   return true;
@@ -78,6 +71,7 @@ export async function initRouter() {
     if (blocker) {
       const allowed = await blocker();
       if (!allowed) {
+        // لو المستخدم رفض الخروج، بنرجعه لمكانه
         window.history.pushState(
           { name: currentScreen, params: currentParams },
           '',
@@ -85,12 +79,12 @@ export async function initRouter() {
         );
         return;
       }
+      blocker = null; 
     }
     
     const parsed = state || parseUrl();
     currentScreen = parsed.name;
     currentParams = parsed.params || {};
-    blocker = null;
     
     const handler = routes.get(currentScreen);
     if (handler) {
