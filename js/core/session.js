@@ -66,20 +66,87 @@ export async function login() {
   } catch (e) { authReadyResolve(null); return null; }
 }
 
-// دالة حذف الحساب نهائياً
+export async function linkWithGoogle() {
+  const { auth } = await initFirebase();
+  const { GoogleAuthProvider, linkWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
+  
+  if (!currentUser) throw new Error('لازم تكون مسجل دخول الأول');
+  
+  try {
+    const provider = new GoogleAuthProvider();
+    const result = await linkWithPopup(currentUser, provider);
+    currentUser = result.user; 
+    return true;
+  } catch (e) {
+    if (e.code === 'auth/credential-already-in-use') {
+      // الحساب موجود قبل كده.. بنرمي رسالة مخصصة عشان الواجهة تتعامل معاها
+      throw new Error('ACCOUNT_EXISTS');
+    }
+    throw e;
+  }
+}
+
+// دالة جديدة: تسجيل دخول بجوجل ودمج نقاط الحساب الحالي مع القديم
+export async function loginWithGoogleAndMerge() {
+  const { auth, db } = await initFirebase();
+  const { GoogleAuthProvider, signInWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
+  const { doc, getDoc, setDoc, deleteDoc, increment, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+
+  const oldUser = currentUser;
+  const oldProfile = currentProfile;
+  
+  try {
+    const provider = new GoogleAuthProvider();
+    const result = await signInWithPopup(auth, provider);
+    const newUser = result.user; // ده الحساب الأصلي بتاع جوجل
+    
+    // لو فيه حساب قديم ونقاط، بندمجهم
+    if (oldUser && oldUser.uid !== newUser.uid && oldProfile) {
+      try {
+        const newUserRef = doc(db, 'users', newUser.uid);
+        const newUserSnap = await getDoc(newUserRef);
+        
+        if (newUserSnap.exists()) {
+          // الحساب القديم موجود، بنضيف نقاط الحساب الحالي عليه
+          const pointsToAdd = oldProfile.lifetimeScore || 0;
+          if (pointsToAdd > 0) {
+            await setDoc(newUserRef, {
+              lifetimeScore: increment(pointsToAdd),
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+          }
+        } else {
+          // الحساب القديم مكنش فيه بيانات (مستحيل يحصل بس للاحتياط)
+          const newData = { ...oldProfile, uid: newUser.uid, updatedAt: serverTimestamp() };
+          await setDoc(newUserRef, newData);
+        }
+        
+        // بنمسح الحساب المؤقت بتاعنا عشان ميبقاش فيه داتا مكررة
+        await deleteDoc(doc(db, 'users', oldUser.uid));
+      } catch (err) {
+        console.warn('فشل دمج النقاط:', err);
+      }
+    }
+    
+    currentUser = newUser;
+    await syncProfileFromServer();
+    
+    return true;
+  } catch (e) {
+    console.error(e);
+    throw e;
+  }
+}
+
 export async function deleteAccount() {
   if (!currentUser) throw new Error('مفيش مستخدم عشان نحذفه');
-  
   const { db, auth } = await initFirebase();
   const { doc, deleteDoc } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
   const { deleteUser } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
 
   try {
-    // 1. مسح البيانات من Firestore
     await deleteDoc(doc(db, 'users', currentUser.uid));
-    // 2. مسح الحساب نفسه من Authentication
     await deleteUser(currentUser);
-    // 3. مسح الكاش المحلي
     currentUser = null;
     currentProfile = null;
     saveToLocal(null);
@@ -87,7 +154,7 @@ export async function deleteAccount() {
     return true;
   } catch (e) {
     if (e.code === 'auth/requires-recent-login') {
-      throw new Error('لأسباب أمنية، سجل خروج ودخل تاني، وبعدين حاول تحذف الحساب.');
+      throw new Error('سجل دخول بجوجل الأول عشان تقدر تحذف الحساب.');
     }
     throw e;
   }
@@ -115,21 +182,6 @@ export function getUserEmail() {
   if (!currentUser) return null;
   const googleProvider = currentUser.providerData.find(p => p.providerId === 'google.com');
   return googleProvider ? googleProvider.email : null;
-}
-
-export async function linkWithGoogle() {
-  const { auth } = await initFirebase();
-  const { GoogleAuthProvider, linkWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
-  if (!currentUser) throw new Error('لازم تكون مسجل دخول الأول');
-  try {
-    const provider = new GoogleAuthProvider();
-    const result = await linkWithPopup(currentUser, provider);
-    currentUser = result.user;
-    return true;
-  } catch (e) {
-    if (e.code === 'auth/credential-already-in-use') throw new Error('حساب جوجل ده مربوط بحساب تاني.');
-    throw e;
-  }
 }
 
 async function syncProfileFromServer() {
@@ -170,4 +222,4 @@ export async function saveProfile(data) {
     }
   } catch (e) {}
   return currentProfile;
-    }
+}
