@@ -1,10 +1,17 @@
 import { initFirebase } from '../firebase-config.js';
 
+const CACHE_KEY = 'shella_user_profile';
+
 let currentUser = null;
 let currentProfile = null;
 const listeners = new Set();
 
-// أداة عشان نستنى تسجيل الدخول يخلص قبل ما نعمل أي حاجة
+// 1. نحاول نقرا البروفايل من ذاكرة الموبايل أول ما نفتح
+try {
+  const cached = localStorage.getItem(CACHE_KEY);
+  if (cached) currentProfile = JSON.parse(cached);
+} catch (e) {}
+
 let authReadyResolve;
 const authReadyPromise = new Promise(resolve => { authReadyResolve = resolve; });
 
@@ -24,6 +31,17 @@ function notifyProfileChange() {
   });
 }
 
+// دالة بنحفظ بيها في ذاكرة الموبايل
+function saveToLocal(profile) {
+  try {
+    if (profile) {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(profile));
+    } else {
+      localStorage.removeItem(CACHE_KEY);
+    }
+  } catch (e) {}
+}
+
 export async function login() {
   try {
     const { auth } = await initFirebase();
@@ -34,18 +52,19 @@ export async function login() {
       const finish = (user) => { 
         if (!isDone) { 
           isDone = true; 
-          authReadyResolve(currentUser); // بنبلغ باقي الموقع إن الدخول خلص
+          authReadyResolve(currentUser); 
           resolve(user); 
         } 
       };
-      const timeoutId = setTimeout(() => finish(null), 4000);
+      // لو Firebase اتأخر، منقفلش الموقع، بس بنكمل بالبيانات المحفوظة
+      const timeoutId = setTimeout(() => finish(currentUser), 5000);
 
       onAuthStateChanged(auth, async (user) => {
         if (isDone) return;
         try {
           if (user) {
             currentUser = user;
-            await loadProfile();
+            await loadProfile(); // بنجيب أحدث بيانات من السيرفر
             clearTimeout(timeoutId);
             finish(user);
           } else {
@@ -57,14 +76,14 @@ export async function login() {
           }
         } catch (e) {
           clearTimeout(timeoutId);
-          finish(null);
+          finish(currentUser); // لو حصل خطأ بنكمل بالبيانات المحفوظة
         }
       });
     });
   } catch (e) {
     console.warn("Firebase init failed:", e);
-    authReadyResolve(null);
-    return null;
+    authReadyResolve(currentUser);
+    return currentUser;
   }
 }
 
@@ -77,18 +96,19 @@ async function loadProfile() {
     const ref = doc(db, 'users', currentUser.uid);
     const snap = await Promise.race([
       getDoc(ref),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))
     ]);
     
     if (snap.exists()) {
       currentProfile = { uid: currentUser.uid, ...snap.data() };
+      saveToLocal(currentProfile); // بنحفظ في الموبايل
       notifyProfileChange();
       return currentProfile;
     }
   } catch (e) {
-    console.warn('Firestore load failed:', e.message);
+    console.warn('Firestore load failed, using local cache:', e.message);
   }
-  return null;
+  return currentProfile;
 }
 
 export function getProfile() { return currentProfile; }
@@ -113,8 +133,13 @@ export async function saveProfile(data) {
     payload.createdAt = serverTimestamp();
     payload.lifetimeScore = 0;
   }
-  await setDoc(ref, payload, { merge: true });
+  
+  // بنحفظ في ذاكرة الموبايل فوراً عشان تظهر فوراً
   currentProfile = { ...(currentProfile || {}), ...payload, uid: currentUser.uid };
+  saveToLocal(currentProfile);
   notifyProfileChange();
+
+  // وبنحفظ في السيرفر في الخلفية
+  await setDoc(ref, payload, { merge: true });
   return currentProfile;
 }
