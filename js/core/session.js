@@ -24,10 +24,11 @@ function notifyProfileChange() {
 
 export function login() {
   return new Promise((resolve, reject) => {
-    // مؤقت 10 ثواني عشان لو النت واقف ميعلقش
     let timeoutId = setTimeout(() => {
-      reject(new Error('انتهت مهلة الاتصال بـ Firebase. اتأكد من النت أو من إعدادات Firebase.'));
-    }, 10000);
+      // لو اتأخر، بنكمل كأنه مستخدم جديد عشان منعلقش الموقع
+      console.warn('تسجيل الدخول اتأخر.. هنكمل عادي');
+      resolve(null);
+    }, 8000); // 8 ثواني
 
     const unsub = onAuthStateChanged(auth, async (user) => {
       clearTimeout(timeoutId);
@@ -44,7 +45,8 @@ export function login() {
           resolve(cred.user);
         }
       } catch (e) {
-        reject(e);
+        console.warn('فشل تسجيل الدخول:', e.message);
+        resolve(null); // بنكمل عادي
       }
     });
   });
@@ -53,11 +55,19 @@ export function login() {
 async function loadProfile() {
   if (!currentUser) return null;
   const ref = doc(db, 'users', currentUser.uid);
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    currentProfile = { uid: currentUser.uid, ...snap.data() };
-    notifyProfileChange();
-    return currentProfile;
+  try {
+    const snap = await Promise.race([
+      getDoc(ref),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000)) // 5 ثواني للبروفايل
+    ]);
+    
+    if (snap.exists()) {
+      currentProfile = { uid: currentUser.uid, ...snap.data() };
+      notifyProfileChange();
+      return currentProfile;
+    }
+  } catch (e) {
+    console.warn('Firestore بطيء:', e.message);
   }
   return null;
 }
@@ -67,11 +77,10 @@ export function hasProfile() { return !!currentProfile && typeof currentProfile.
 export function getUid() { return currentUser ? currentUser.uid : null; }
 
 export async function saveProfile(data) {
-  if (!currentUser) throw new Error('مش مسجل دخول');
+  if (!currentUser) throw new Error('مفيش اتصال بـ Firebase.. جرب من شبكة تانية.');
   const ref = doc(db, 'users', currentUser.uid);
-  const snap = await getDoc(ref);
-  const isNew = !snap.exists();
-  
+  let isNew = !currentProfile || !currentProfile.createdAt;
+
   const payload = {
     name: String(data.name || '').trim().slice(0, 16),
     avatarId: Number(data.avatarId) || 1,
