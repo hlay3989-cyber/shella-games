@@ -85,6 +85,7 @@ export async function joinRoom(code, profile) {
   if (players[uid]) {
     await update(myRef, { online: true, lastSeen: Date.now() });
     onDisconnect(myRef).remove(); 
+    await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: null });
     return code;
   }
   
@@ -97,6 +98,7 @@ export async function joinRoom(code, profile) {
   
   await set(myRef, newPlayer);
   onDisconnect(myRef).remove(); 
+  await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: null });
   
   return code;
 }
@@ -104,11 +106,19 @@ export async function joinRoom(code, profile) {
 export async function leaveRoom(code, uid) {
   if (!code || !uid) return;
   const { rtdb } = await initFirebase();
-  const { ref, remove, get, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, remove, get, update, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
 
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
   try { await onDisconnect(myRef).cancel(); } catch (e) {}
   try { await remove(myRef); } catch (e) {}
+  
+  // بعد ما اللاعب يخرج، لو الغرفة فضيت بنسجل وقت الفراغ
+  try {
+    const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
+    if (!playersSnap.exists()) {
+      await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: Date.now() });
+    }
+  } catch (e) {}
 }
 
 export async function subscribeRoom(code, callback) {
@@ -127,7 +137,7 @@ export async function subscribeToPublicRooms(callback) {
   const { auth, rtdb } = await initFirebase();
   if (!auth.currentUser) return () => {};
 
-  const { ref, onValue } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, onValue, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
 
   const roomsRef = ref(rtdb, 'rooms');
   return onValue(roomsRef, (snap) => {
@@ -136,26 +146,33 @@ export async function subscribeToPublicRooms(callback) {
     
     for (const [code, room] of Object.entries(data)) {
       const players = room.players ? Object.values(room.players) : [];
-      const createdAt = room.meta?.createdAt || 0;
+      const isEmpty = players.length === 0;
+      const lastEmptyAt = room.meta?.lastEmptyAt || 0;
       
-      // لو الغرفة فاضية وبقالها 15 ثانية، بنحطها في طابور المسح
-      if (players.length === 0 && (Date.now() - createdAt > 15000)) {
-        if (!deletionQueue.includes(code)) {
-          deletionQueue.push(code);
-        }
-        continue; // مش هنعرضها في القايمة
+      // لو الغرفة فاضية بقالها أكتر من 50 ثانية، بنحطها في طابور المسح التلقائي
+      if (isEmpty && (Date.now() - lastEmptyAt > 50000)) {
+        if (!deletionQueue.includes(code)) deletionQueue.push(code);
+        continue; 
       }
 
-      // بنعرض الغرف اللي فيها لاعبين
-      if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS && players.length > 0) {
+      // لو الغرفة فاضية بس لسه مخلصتش 50 ثانية، بنعرضها بزرار حذف
+      if (isEmpty) {
         publicRooms.push({
-          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.length, createdAt: createdAt
+          code, hostName: room.meta?.hostName || 'لاعب', playerCount: 0, createdAt: room.meta?.createdAt || 0, isEmpty: true
+        });
+        continue;
+      }
+
+      // الغرف اللي فيها لاعبين
+      if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
+        publicRooms.push({
+          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.length, createdAt: room.meta.createdAt || 0, isEmpty: false
         });
       }
     }
     publicRooms.sort((a, b) => b.createdAt - a.createdAt);
     
-    // بنبدأ طابور المسح
+    // بنشغل طابور المسح التلقائي
     processDeletionQueue(rtdb);
     
     callback(publicRooms);
