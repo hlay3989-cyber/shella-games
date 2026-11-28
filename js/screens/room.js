@@ -25,8 +25,8 @@ export async function renderRoom(root, params) {
     </div>
   `;
   
-  // توحيد مسار الخروج (بيشتغل مع زرار المتصفح وزرار الشاشة)
-  setBlocker(async () => {
+  // توحيد مسار الخروج
+  const handleExit = async () => {
     const ok = await showModal({
       title: 'تخرج من الغرفة؟',
       message: 'هتسيب الشلة، وتقدر ترجع بالكود في أي وقت.',
@@ -44,7 +44,10 @@ export async function renderRoom(root, params) {
       return true; // بنسمح بالخروج
     }
     return false;
-  });
+  };
+
+  // بنحط الحاجز لزرار الرجوع بتاع التليفون
+  setBlocker(handleExit);
   
   if (unsubRoom) { unsubRoom(); unsubRoom = null; }
   
@@ -72,11 +75,11 @@ export async function renderRoom(root, params) {
        return;
     }
     
-    renderUI(root, data, myUid);
+    renderUI(root, data, myUid, handleExit);
   });
 }
 
-function renderUI(root, data, myUid) {
+function renderUI(root, data, myUid, handleExit) {
   const content = root.querySelector('#room-content');
   if (!content) return;
 
@@ -125,7 +128,7 @@ function renderUI(root, data, myUid) {
               <div style="margin-top:8px; font-size:12px; color:var(--primary); font-weight:bold;">
                 ${votes > 0 ? `أصوات: ${votes}` : ''}
               </div>
-              ${!g.allowBots && players.some(p=>p.isBot) ? '<div style="font-size:10px; color:var(--danger);">شيل الكمبيوتر الأول</div>' : ''}
+              ${!g.allowBots && players.some(p=>p.isBot) ? '<div style="font-size:10px; color:var(--danger);">شيل الك كمبيوتر الأول</div>' : ''}
               ${!canPlay ? `<div style="font-size:10px; color:var(--danger);">محتاج ${g.minTotal} لاعبين</div>` : ''}
             </button>
           `;
@@ -141,9 +144,10 @@ function renderUI(root, data, myUid) {
       try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); Sound.success(); } catch (e) {}
     });
 
-    content.querySelector('#btn-leave')?.addEventListener('click', () => {
-      // الزرار ده هيعمل نفس اللي زرار الموبايل بيعمله بالظبط (بينادي الـ navigate)
-      navigate('home');
+    // زرار الخروج بيعمل نفس اللي زرار الموبايل بيعمله (بينادي handleExit)
+    content.querySelector('#btn-leave')?.addEventListener('click', async () => {
+      const ok = await handleExit();
+      if (ok) navigate('home', {}, { replace: true });
     });
 
     if (isHost) {
@@ -256,4 +260,4 @@ function cleanup() {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-                                    }
+                                                                   }
