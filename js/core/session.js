@@ -1,6 +1,4 @@
-import { auth, db } from '../firebase-config.js';
-import { signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
-import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { initFirebase } from '../firebase-config.js';
 
 let currentUser = null;
 let currentProfile = null;
@@ -18,48 +16,50 @@ function notifyProfileChange() {
   });
 }
 
-export function login() {
-  return new Promise((resolve) => {
-    let isDone = false;
-    const finish = (user) => {
-      if (!isDone) {
-        isDone = true;
-        resolve(user);
-      }
-    };
+export async function login() {
+  try {
+    const { auth } = await initFirebase();
+    const { signInAnonymously, onAuthStateChanged } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
 
-    const timeoutId = setTimeout(() => {
-      console.warn('Firebase معلق.. بنكمل كضيف');
-      finish(null);
-    }, 4000);
+    return new Promise((resolve) => {
+      let isDone = false;
+      const finish = (user) => { if (!isDone) { isDone = true; resolve(user); } };
+      const timeoutId = setTimeout(() => finish(null), 4000);
 
-    onAuthStateChanged(auth, async (user) => {
-      if (isDone) return;
-      try {
-        if (user) {
-          currentUser = user;
-          await loadProfile();
+      onAuthStateChanged(auth, async (user) => {
+        if (isDone) return;
+        try {
+          if (user) {
+            currentUser = user;
+            await loadProfile();
+            clearTimeout(timeoutId);
+            finish(user);
+          } else {
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+            await loadProfile();
+            clearTimeout(timeoutId);
+            finish(cred.user);
+          }
+        } catch (e) {
           clearTimeout(timeoutId);
-          finish(user);
-        } else {
-          const cred = await signInAnonymously(auth);
-          currentUser = cred.user;
-          await loadProfile();
-          clearTimeout(timeoutId);
-          finish(cred.user);
+          finish(null);
         }
-      } catch (e) {
-        clearTimeout(timeoutId);
-        finish(null);
-      }
+      });
     });
-  });
+  } catch (e) {
+    console.warn("Firebase init failed:", e);
+    return null;
+  }
 }
 
 async function loadProfile() {
   if (!currentUser) return null;
-  const ref = doc(db, 'users', currentUser.uid);
   try {
+    const { db } = await initFirebase();
+    const { doc, getDoc } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+    
+    const ref = doc(db, 'users', currentUser.uid);
     const snap = await Promise.race([
       getDoc(ref),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))
@@ -71,7 +71,7 @@ async function loadProfile() {
       return currentProfile;
     }
   } catch (e) {
-    console.warn('Firestore بطيء:', e.message);
+    console.warn('Firestore load failed:', e.message);
   }
   return null;
 }
@@ -82,6 +82,9 @@ export function getUid() { return currentUser ? currentUser.uid : null; }
 
 export async function saveProfile(data) {
   if (!currentUser) throw new Error('مفيش اتصال بـ Firebase.. جرب تقفل الواي فاي وتفتحه تاني.');
+  const { db } = await initFirebase();
+  const { doc, setDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+
   const ref = doc(db, 'users', currentUser.uid);
   let isNew = !currentProfile || !currentProfile.createdAt;
   const payload = {
