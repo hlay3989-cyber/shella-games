@@ -81,6 +81,12 @@ export async function login() {
   }
 }
 
+// دالة جديدة: بتقولنا هل الحساب مربوط بجوجل ولا لأ؟
+export function isGoogleLinked() {
+  if (!currentUser) return false;
+  return currentUser.providerData.some(provider => provider.providerId === 'google.com');
+}
+
 export async function linkWithGoogle() {
   const { auth } = await initFirebase();
   const { GoogleAuthProvider, linkWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
@@ -90,27 +96,12 @@ export async function linkWithGoogle() {
   try {
     const provider = new GoogleAuthProvider();
     const result = await linkWithPopup(currentUser, provider);
-    currentUser = result.user;
+    currentUser = result.user; // بنحدث اليوزر عشان نعرف إنه بقى مربوط
     return true;
   } catch (e) {
     if (e.code === 'auth/credential-already-in-use') {
       throw new Error('حساب جوجل ده مربوط بحساب تاني.');
     }
-    throw e;
-  }
-}
-
-export async function signInWithGoogle() {
-  const { auth } = await initFirebase();
-  const { GoogleAuthProvider, signInWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
-  
-  try {
-    const provider = new GoogleAuthProvider();
-    const result = await signInWithPopup(auth, provider);
-    currentUser = result.user;
-    await syncProfileFromServer();
-    return true;
-  } catch (e) {
     throw e;
   }
 }
@@ -171,4 +162,4 @@ export async function saveProfile(data) {
     console.warn('تم الحفظ في الموبايل بس، السيرفر فيه مشكلة:', e);
   }
   return currentProfile;
-}
+  }
