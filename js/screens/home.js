@@ -5,7 +5,6 @@ import { showToast } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
 
 export async function renderHome(root) {
-  // لو مفيش بروفايل محفوظ، نروح للبروفايل
   if (!hasProfile()) {
     navigate('profile', {}, { replace: true });
     return;
@@ -31,17 +30,24 @@ export async function renderHome(root) {
     
     <div class="section mt-lg">
       <h2 class="section-title">الإعدادات</h2>
-      <button class="list-item" id="btn-howto" style="width:100%;text-align:right;cursor:pointer">
+      <button class="list-item" id="btn-account" style="width:100%;text-align:right;cursor:pointer;margin-bottom:8px">
+        <div style="font-size:24px">⚙️</div>
+        <div class="list-item-content">
+          <div class="list-item-title">الحساب</div>
+          <div class="list-item-desc">إعدادات الحساب، الخروج، أو الحذف</div>
+        </div>
+      </button>
+      <button class="list-item" id="btn-howto" style="width:100%;text-align:right;cursor:pointer;margin-bottom:8px">
         <div style="font-size:24px">📖</div>
         <div class="list-item-content">
           <div class="list-item-title">إزاي نلعب؟</div>
           <div class="list-item-desc">اعرف قواعد الموقع والألعاب</div>
         </div>
       </button>
-      <button class="list-item" id="btn-profile" style="width:100%;text-align:right;cursor:pointer;margin-top:8px">
+      <button class="list-item" id="btn-profile" style="width:100%;text-align:right;cursor:pointer">
         <div style="font-size:24px">👤</div>
         <div class="list-item-content">
-          <div class="list-item-title">بروفايلك</div>
+          <div class="list-item-title">تعديل البروفايل</div>
           <div class="list-item-desc">عدّل اسمك وصورتك</div>
         </div>
       </button>
@@ -71,13 +77,9 @@ export async function renderHome(root) {
     showJoinModal();
   });
   
-  root.querySelector('#btn-howto').addEventListener('click', () => {
-    navigate('howto');
-  });
-  
-  root.querySelector('#btn-profile').addEventListener('click', () => {
-    navigate('profile');
-  });
+  root.querySelector('#btn-account').addEventListener('click', () => navigate('account'));
+  root.querySelector('#btn-howto').addEventListener('click', () => navigate('howto'));
+  root.querySelector('#btn-profile').addEventListener('click', () => navigate('profile'));
 }
 
 function showJoinModal() {
@@ -105,10 +107,7 @@ function showJoinModal() {
     if (act === 'cancel') return cleanup();
     if (act === 'confirm') {
       const code = (input.value || '').toUpperCase().trim();
-      if (!isValidRoomCode(code)) {
-        showToast('الكود لازم 4 حروف/أرقام', 'error');
-        return;
-      }
+      if (!isValidRoomCode(code)) { showToast('الكود لازم 4 حروف/أرقام', 'error'); return; }
       try {
         await joinRoom(code, getProfile());
         cleanup();
@@ -128,4 +127,4 @@ function showJoinModal() {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-        }
+}
