@@ -1,7 +1,3 @@
-// =============================================
-// الشاشة الرئيسية (عمل غرفة / دخول غرفة)
-// =============================================
-
 import { getProfile, hasProfile } from '../core/session.js';
 import { createRoom, joinRoom, isValidRoomCode } from '../core/presence.js';
 import { navigate } from '../core/router.js';
@@ -9,6 +5,7 @@ import { showToast } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
 
 export async function renderHome(root) {
+  // لو مفيش بروفايل محفوظ، نروح للبروفايل
   if (!hasProfile()) {
     navigate('profile', {}, { replace: true });
     return;
@@ -51,7 +48,6 @@ export async function renderHome(root) {
     </div>
   `;
   
-  // عمل غرفة
   root.querySelector('#btn-create').addEventListener('click', async () => {
     Sound.click();
     vibrate(20);
@@ -61,29 +57,29 @@ export async function renderHome(root) {
       showToast('اتعملت الغرفة!', 'success');
       navigate('room', { code });
     } catch (e) {
-      console.error(e);
-      showToast(e.message === 'مش مسجل دخول' ? 'سجّل دخولك الأول' : 'مقدرناش نعمل غرفة', 'error');
+      console.error("Room creation error:", e);
+      let msg = 'مقدرناش نعمل غرفة';
+      if (String(e.message).includes('permission_denied')) msg = 'مشكلة في الصلاحيات';
+      else if (e.message === 'ROOM_FULL') msg = 'الغرفة مليانة';
+      else if (e.message) msg = e.message;
+      showToast(msg, 'error');
     }
   });
   
-  // دخول غرفة (يعرض Modal)
   root.querySelector('#btn-join').addEventListener('click', () => {
     Sound.click();
     showJoinModal();
   });
   
-  // تعليمات
   root.querySelector('#btn-howto').addEventListener('click', () => {
     navigate('howto');
   });
   
-  // البروفايل
   root.querySelector('#btn-profile').addEventListener('click', () => {
     navigate('profile');
   });
 }
 
-// Modal لإدخال كود الغرفة
 function showJoinModal() {
   const container = document.getElementById('modals');
   const backdrop = document.createElement('div');
@@ -119,9 +115,9 @@ function showJoinModal() {
         showToast('دخلت الغرفة!', 'success');
         navigate('room', { code });
       } catch (e) {
-        if (e.message === 'ROOM_NOT_FOUND') showToast('الغرفة مش موجودة، اتأكد من الكود', 'error');
-        else if (e.message === 'ROOM_FULL') showToast('الغرفة مليانة (7 لاعبين)', 'error');
-        else showToast('حصل خطأ، جرّب تاني', 'error');
+        if (e.message === 'ROOM_NOT_FOUND') showToast('الغرفة مش موجودة', 'error');
+        else if (e.message === 'ROOM_FULL') showToast('الغرفة مليانة', 'error');
+        else showToast(e.message || 'حصل خطأ', 'error');
       }
     }
   });
@@ -132,4 +128,4 @@ function showJoinModal() {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    }
+        }
