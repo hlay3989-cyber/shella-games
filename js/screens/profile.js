@@ -1,4 +1,4 @@
-import { getProfile, saveProfile, hasProfile, linkWithGoogle } from '../core/session.js';
+import { getProfile, saveProfile, hasProfile, linkWithGoogle, isGoogleLinked } from '../core/session.js';
 import { navigate } from '../core/router.js';
 import { showToast, AVATAR_COLORS, generateAvatarSVG } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
@@ -6,6 +6,7 @@ import { Sound, vibrate } from '../core/sound.js';
 export async function renderProfile(root) {
   const isFirstTime = !hasProfile();
   const current = getProfile() || {};
+  const linked = isGoogleLinked();
   
   const selected = {
     name: current.name || '',
@@ -49,12 +50,20 @@ export async function renderProfile(root) {
     </div>
 
     ${!isFirstTime ? `
-    <div class="card" style="border: 1px solid #4285F4;">
-      <h3 style="margin-bottom: 8px; font-size: 16px;">🔒 احتفظ بنقاطك للأبد</h3>
-      <p class="small muted" style="margin-bottom: 12px;">اربط حسابك بجوجل عشان تقدر تدخل من أي موبايل وتحتفظ بنقاطك واسمك.</p>
+    <div class="card" style="border: 1px solid ${linked ? '#4ade80' : '#4285F4'};">
+      <h3 style="margin-bottom: 8px; font-size: 16px; color: ${linked ? '#4ade80' : 'inherit'};">
+        ${linked ? '✅ حسابك مربوط بجوجل' : '🔒 احتفظ بنقاطك للأبد'}
+      </h3>
+      <p class="small muted" style="margin-bottom: 12px;">
+        ${linked 
+          ? 'نقاطك واسمك محفوظين للأبد، وتقدر تدخل من أي موبايل بنفس الحساب.' 
+          : 'اربط حسابك بجوجل عشان تقدر تدخل من أي موبايل وتحتفظ بنقاطك واسمك.'}
+      </p>
+      ${!linked ? `
       <button class="btn btn-secondary btn-block" id="btn-link-google" style="border-color: #4285F4; color: #4285F4;">
         ربط بحساب جوجل
       </button>
+      ` : ''}
     </div>
     ` : ''}
     
@@ -169,11 +178,12 @@ export async function renderProfile(root) {
         googleBtn.textContent = 'جاري الربط...';
         googleBtn.disabled = true;
         await linkWithGoogle();
-        showToast('تم ربط الحساب بنجاح! نقاطك محفوظة للأبد.', 'success');
+        showToast('تم ربط الحساب بنجاح!', 'success');
         Sound.win();
+        // إعادة رسم الشاشة عشان تتحول للأخضر
+        renderProfile(root);
       } catch (e) {
         showToast(e.message || 'فشل الربط، جرب تاني', 'error');
-      } finally {
         googleBtn.textContent = 'ربط بحساب جوجل';
         googleBtn.disabled = false;
       }
@@ -207,4 +217,4 @@ function resizeImage(file, maxSize = 128, quality = 0.7) {
 
 function escapeAttr(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-                                        }
+      }
