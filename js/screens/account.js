@@ -1,4 +1,4 @@
-import { getProfile, isGoogleLinked, linkWithGoogle, logout, deleteAccount, getUserEmail } from '../core/session.js';
+import { getProfile, isGoogleLinked, linkWithGoogle, loginWithGoogleAndMerge, logout, deleteAccount, getUserEmail } from '../core/session.js';
 import { navigate } from '../core/router.js';
 import { showToast, showModal } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
@@ -53,7 +53,6 @@ export async function renderAccount(root) {
     </div>
   `;
 
-  // ربط جوجل
   const googleBtn = root.querySelector('#btn-link-google');
   if (googleBtn) {
     googleBtn.addEventListener('click', async () => {
@@ -63,16 +62,43 @@ export async function renderAccount(root) {
         await linkWithGoogle();
         showToast('تم ربط الحساب بنجاح!', 'success');
         Sound.win();
-        renderAccount(root); // إعادة تحميل الشاشة
+        renderAccount(root);
       } catch (e) {
-        showToast(e.message, 'error');
-        googleBtn.textContent = 'ربط بحساب جوجل';
-        googleBtn.disabled = false;
+        if (e.message === 'ACCOUNT_EXISTS') {
+          // الحساب موجود بالفعل! هنعرض عليه يسجل دخول بيه
+          googleBtn.textContent = 'ربط بحساب جوجل';
+          googleBtn.disabled = false;
+          
+          const confirmLogin = await showModal({
+            title: 'الحساب موجود بالفعل',
+            message: 'حساب جوجل ده مربوط بحساب تاني. هل عايز تسجل دخول بالحساب القديم ده؟ (هيتم دمج النقاط اللي معاك حالياً مع الحساب القديم تلقائياً)',
+            confirmText: 'تسجيل الدخول',
+            cancelText: 'إلغاء'
+          });
+          
+          if (confirmLogin) {
+            try {
+              googleBtn.textContent = 'جاري الدمج...';
+              googleBtn.disabled = true;
+              await loginWithGoogleAndMerge();
+              showToast('تم تسجيل الدخول ودمج النقاط!', 'success');
+              Sound.win();
+              renderAccount(root); // هيعرض البيانات الجديدة
+            } catch (err) {
+              showToast(err.message || 'فشل تسجيل الدخول', 'error');
+              googleBtn.textContent = 'ربط بحساب جوجل';
+              googleBtn.disabled = false;
+            }
+          }
+        } else {
+          showToast(e.message || 'فشل الربط، جرب تاني', 'error');
+          googleBtn.textContent = 'ربط بحساب جوجل';
+          googleBtn.disabled = false;
+        }
       }
     });
   }
 
-  // تسجيل الخروج
   const logoutBtn = root.querySelector('#btn-logout');
   if (logoutBtn) {
     logoutBtn.addEventListener('click', async () => {
@@ -88,13 +114,12 @@ export async function renderAccount(root) {
     });
   }
 
-  // حذف الحساب
   const deleteBtn = root.querySelector('#btn-delete-account');
   if (deleteBtn) {
     deleteBtn.addEventListener('click', async () => {
       const ok = await showModal({
         title: '⚠️ حذف الحساب',
-        message: 'هل أنت متأكد؟ هتخسر كل نقاطك وبياناتك للأبد ومش هتقدر ترجعها تاني!',
+        message: 'هل أنت متأكد؟ هتخسر كل نقاطك وبياناتك للأبد!',
         confirmText: 'حذف نهائي',
         danger: true
       });
@@ -104,8 +129,8 @@ export async function renderAccount(root) {
         deleteBtn.textContent = 'جاري الحذف...';
         deleteBtn.disabled = true;
         await deleteAccount();
-        showToast('تم حذف الحساب نهائياً', 'info');
-        navigate('home', {}, { replace: true }); // هيروح للبروفايل عشان يسجل من جديد
+        showToast('تم حذف الحساب', 'info');
+        navigate('home', {}, { replace: true });
       } catch (e) {
         showToast(e.message, 'error');
         deleteBtn.textContent = '🗑️ حذف الحساب نهائياً';
@@ -114,6 +139,5 @@ export async function renderAccount(root) {
     });
   }
 
-  // رجوع
   root.querySelector('#btn-back').addEventListener('click', () => navigate('home'));
-        }
+          }
