@@ -4,6 +4,14 @@ let currentUser = null;
 let currentProfile = null;
 const listeners = new Set();
 
+// أداة عشان نستنى تسجيل الدخول يخلص قبل ما نعمل أي حاجة
+let authReadyResolve;
+const authReadyPromise = new Promise(resolve => { authReadyResolve = resolve; });
+
+export function waitForAuth() {
+  return authReadyPromise;
+}
+
 export function onProfileChange(cb) {
   listeners.add(cb);
   if (currentProfile) cb(currentProfile);
@@ -23,7 +31,13 @@ export async function login() {
 
     return new Promise((resolve) => {
       let isDone = false;
-      const finish = (user) => { if (!isDone) { isDone = true; resolve(user); } };
+      const finish = (user) => { 
+        if (!isDone) { 
+          isDone = true; 
+          authReadyResolve(currentUser); // بنبلغ باقي الموقع إن الدخول خلص
+          resolve(user); 
+        } 
+      };
       const timeoutId = setTimeout(() => finish(null), 4000);
 
       onAuthStateChanged(auth, async (user) => {
@@ -49,6 +63,7 @@ export async function login() {
     });
   } catch (e) {
     console.warn("Firebase init failed:", e);
+    authReadyResolve(null);
     return null;
   }
 }
