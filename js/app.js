@@ -5,6 +5,7 @@ import { Sound } from './core/sound.js';
 
 import { renderHome } from './screens/home.js';
 import { renderProfile } from './screens/profile.js';
+import { renderAccount } from './screens/account.js'; // الشاشة الجديدة
 import { renderRoom } from './screens/room.js';
 import { renderHowto } from './screens/howto.js';
 
@@ -44,17 +45,14 @@ function initProfileButton() {
   const btn = document.getElementById('profile-btn');
   if (!btn) return;
   onProfileChange((profile) => {
-    if (!profile || !profile.name) {
-      btn.innerHTML = '؟';
-      return;
-    }
+    if (!profile || !profile.name) { btn.innerHTML = '؟'; return; }
     btn.innerHTML = renderAvatar(profile, 'avatar-sm');
     btn.style.padding = '0';
     btn.style.overflow = 'hidden';
   });
   btn.addEventListener('click', async () => {
     const { navigate } = await import('./core/router.js');
-    navigate('profile');
+    navigate('account'); // زرار فوق خليه يروح للحساب
   });
 }
 
@@ -65,6 +63,7 @@ async function main() {
   
   registerRoute('home', renderHome);
   registerRoute('profile', renderProfile);
+  registerRoute('account', renderAccount); // تفعيل الشاشة الجديدة
   registerRoute('room', renderRoom);
   registerRoute('howto', renderHowto);
 
@@ -77,9 +76,7 @@ async function main() {
 
   login().then(() => {
     console.log('Firebase اتصل بنجاح');
-  }).catch(e => {
-    console.warn('Firebase مشكلة:', e);
-  });
+  }).catch(e => { console.warn('Firebase مشكلة:', e); });
 }
 
 main();
