@@ -49,7 +49,7 @@
     window.addEventListener('error', function(e) { showError('خطأ في التشغيل', e.message || 'خطأ غير معروف'); });
     window.addEventListener('unhandledrejection', function(e) { showError('خطأ في التشغيل', e.reason ? (e.reason.message || e.reason) : 'خطأ غير معروف'); });
 
-    // إخفاء شاشة التحميل قسرياً بعد 3.5 ثانية لو حصل أي هنج
+    // صمام أمان: لو الموقع علق لأي سبب، هيفتح غصب عنه بعد 2.5 ثانية
     setTimeout(() => {
       const loading = document.getElementById('app-loading');
       const app = document.getElementById('app');
@@ -57,11 +57,11 @@
         loading.hidden = true;
         app.hidden = false;
       }
-    }, 3500);
+    }, 2500);
   </script>
 
   <script type="module">
-    import('./js/app.js?v=888').catch(err => {
+    import('./js/app.js?v=777').catch(err => {
       showError('فشل تحميل الملفات الأساسية', err.message);
     });
   </script>
