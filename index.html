@@ -3,58 +3,62 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-  <title>فحص ألعاب شيلا</title>
+  <meta name="theme-color" content="#0a0a0f">
+  <title>ألعاب شيلا</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/theme.css">
+  <link rel="stylesheet" href="./css/style.css">
 </head>
-<body style="background:#0a0a0f; color:white; font-family:sans-serif; text-align:center; padding:40px 20px; line-height:1.6;">
-  
-  <h1 style="color:#7c5cff; font-size:28px;">ألعاب شيلا - فحص</h1>
-  <div id="status" style="font-size:18px; margin-top:20px; color:#ff5c8a; font-weight:bold;">
-    جاري الفحص...
+<body>
+  <div id="app-loading" class="loading-screen">
+    <div class="loading-logo">ألعاب شيلا</div>
+    <div class="spinner"></div>
+    <p class="loading-text">بنجهزلك الشلة...</p>
   </div>
   
-  <div id="error-box" style="display:none; color:#ff5c5c; margin-top:20px; font-size:14px; text-align:left; direction:ltr; background:#2a1a1a; padding:15px; border-radius:8px; border:1px solid red; word-break:break-word; font-family:monospace;"></div>
+  <div id="app" class="app" hidden>
+    <header class="app-header">
+      <div class="header-brand">
+        <span class="brand-mark">🎲</span>
+        <span class="brand-name">ألعاب شيلا</span>
+      </div>
+      <div class="header-actions">
+        <button id="sound-toggle" class="icon-btn" type="button" title="الصوت" aria-label="تشغيل/كتم الأصوات">🔊</button>
+        <button id="theme-toggle" class="icon-btn" type="button" title="الوضع الليلي/النهاري" aria-label="تبديل الوضع">🌙</button>
+        <button id="profile-btn" class="avatar-btn" type="button" title="بروفايلك" aria-label="البروفايل">؟</button>
+      </div>
+    </header>
+    <main id="screen" class="screen" role="main"></main>
+  </div>
+  
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modals"></div>
+
+  <script>
+    function showError(title, msg) {
+      const loading = document.getElementById('app-loading');
+      if (loading) {
+        loading.innerHTML = `<div style="color:#ef4444; padding:20px; text-align:center; font-family:sans-serif; direction:rtl; line-height:1.6; max-width:100%;">
+          <h2 style="margin-bottom:10px; font-size:20px;">${title}</h2>
+          <p style="font-size:14px; margin-bottom:20px; background:#2a1a1a; padding:15px; border-radius:8px; word-break:break-word; text-align:left; direction:ltr;">${msg}</p>
+        </div>`;
+      }
+    }
+    window.addEventListener('error', function(e) {
+      showError('خطأ في التشغيل', e.message || 'خطأ غير معروف');
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      const msg = e.reason ? (e.reason.message || e.reason) : 'خطأ غير معروف في الوعود';
+      showError('خطأ في التشغيل', msg);
+    });
+  </script>
 
   <script type="module">
-    const status = document.getElementById('status');
-    const errorBox = document.getElementById('error-box');
-    
-    try {
-      status.textContent = '1. تحميل إعدادات Firebase...';
-      await import('./js/firebase-config.js?v=10');
-      
-      status.textContent = '2. تحميل الجلسة (session)...';
-      await import('./js/core/session.js?v=10');
-      
-      status.textContent = '3. تحميل الراوتر (router)...';
-      await import('./js/core/router.js?v=10');
-      
-      status.textContent = '4. تحميل الواجهة (ui)...';
-      await import('./js/core/ui.js?v=10');
-      
-      status.textContent = '5. تحميل الصوت (sound)...';
-      await import('./js/core/sound.js?v=10');
-      
-      status.textContent = '6. تحميل الغرف (presence)...';
-      await import('./js/core/presence.js?v=10');
-      
-      status.textContent = '7. تحميل الشاشات (screens)...';
-      await import('./js/screens/home.js?v=10');
-      await import('./js/screens/profile.js?v=10');
-      await import('./js/screens/room.js?v=10');
-      await import('./js/screens/howto.js?v=10');
-      
-      status.textContent = '8. تحميل التطبيق الرئيسي (app)...';
-      await import('./js/app.js?v=10');
-      
-      status.textContent = '✅ كل الملفات اتحملت بنجاح! جاري تحويلك...';
-      status.style.color = '#4ade80';
-      
-    } catch (e) {
-      status.textContent = '❌ حصل خطأ في أحد الملفات!';
-      status.style.color = '#ef4444';
-      errorBox.style.display = 'block';
-      errorBox.textContent = e.message + '\n\n' + e.stack;
-    }
+    import('./js/app.js?v=20').catch(err => {
+      showError('فشل تحميل الملفات الأساسية', err.message);
+    });
   </script>
 </body>
 </html>
