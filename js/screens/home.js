@@ -4,7 +4,7 @@ import { navigate } from '../core/router.js';
 import { showToast } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
 
-let unsubRooms = null; // عشان نقفل الاستماع للغرف لما نخرج
+let unsubRooms = null;
 
 export async function renderHome(root) {
   if (!hasProfile()) {
@@ -12,7 +12,6 @@ export async function renderHome(root) {
     return;
   }
   
-  // لو كان فيه استماع قديم بنقفله
   if (unsubRooms) { unsubRooms(); unsubRooms = null; }
   
   root.innerHTML = `
@@ -33,12 +32,10 @@ export async function renderHome(root) {
       </button>
     </div>
 
-    <!-- قسم الغرف الشغالة -->
     <div class="section mt-lg">
       <h2 class="section-title">🔥 غرف شغالة دلوقتي</h2>
       <div id="public-rooms-container">
         <div class="skeleton" style="height:70px; margin-bottom:8px;"></div>
-        <div class="skeleton" style="height:70px;"></div>
       </div>
     </div>
     
@@ -68,10 +65,15 @@ export async function renderHome(root) {
     </div>
   `;
   
-  // ربط الأزرار
-  root.querySelector('#btn-create').addEventListener('click', async () => {
+  root.querySelector('#btn-create').addEventListener('click', async (e) => {
     Sound.click();
     vibrate(20);
+    const btn = e.currentTarget;
+    const originalHTML = btn.innerHTML;
+    
+    btn.innerHTML = '<div class="center" style="padding:20px;"><div class="spinner" style="width:24px;height:24px;margin:0 auto 8px;"></div><div style="font-size:14px;">جاري إنشاء الغرفة...</div></div>';
+    btn.disabled = true;
+    
     try {
       const profile = getProfile();
       const code = await createRoom(profile);
@@ -80,6 +82,8 @@ export async function renderHome(root) {
     } catch (e) {
       console.error(e);
       showToast(e.message || 'مقدرناش نعمل غرفة', 'error');
+      btn.innerHTML = originalHTML;
+      btn.disabled = false;
     }
   });
   
@@ -92,8 +96,8 @@ export async function renderHome(root) {
   root.querySelector('#btn-howto').addEventListener('click', () => navigate('howto'));
   root.querySelector('#btn-profile').addEventListener('click', () => navigate('profile'));
 
-  // تحميل الغرف الشغالة
-  unsubRooms = await subscribeToPublicRooms((rooms) => {
+  // بنشغل الاستماع للغرف من غير ما نوقف الشاشة (مش مستنيينه)
+  subscribeToPublicRooms((rooms) => {
     const container = root.querySelector('#public-rooms-container');
     if (!container) return;
 
@@ -121,23 +125,25 @@ export async function renderHome(root) {
       </div>
     `).join('');
 
-    // ربط زراير الدخول السريع
     container.querySelectorAll('.join-public-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const code = btn.dataset.code;
+        const originalText = btn.textContent;
+        btn.textContent = '...';
+        btn.disabled = true;
         try {
-          btn.textContent = 'بيدخل...';
-          btn.disabled = true;
           await joinRoom(code, getProfile());
           showToast('دخلت الغرفة!', 'success');
           navigate('room', { code });
         } catch (e) {
           showToast(e.message || 'الغرفة اتقفلت أو مليانة', 'error');
-          btn.textContent = 'دخول';
+          btn.textContent = originalText;
           btn.disabled = false;
         }
       });
     });
+  }).then(unsub => {
+    unsubRooms = unsub;
   });
 }
 
@@ -158,6 +164,7 @@ function showJoinModal() {
   `;
   
   const input = backdrop.querySelector('#join-code-input');
+  const confirmBtn = backdrop.querySelector('[data-act="confirm"]');
   const cleanup = () => { backdrop.style.opacity = '0'; setTimeout(() => backdrop.remove(), 200); };
   
   backdrop.addEventListener('click', async (e) => {
@@ -167,6 +174,10 @@ function showJoinModal() {
     if (act === 'confirm') {
       const code = (input.value || '').toUpperCase().trim();
       if (!isValidRoomCode(code)) { showToast('الكود لازم 4 حروف/أرقام', 'error'); return; }
+      
+      confirmBtn.textContent = '...';
+      confirmBtn.disabled = true;
+      
       try {
         await joinRoom(code, getProfile());
         cleanup();
@@ -176,6 +187,8 @@ function showJoinModal() {
         if (e.message === 'ROOM_NOT_FOUND') showToast('الغرفة مش موجودة', 'error');
         else if (e.message === 'ROOM_FULL') showToast('الغرفة مليانة', 'error');
         else showToast(e.message || 'حصل خطأ', 'error');
+        confirmBtn.textContent = 'ادخل';
+        confirmBtn.disabled = false;
       }
     }
   });
@@ -186,4 +199,4 @@ function showJoinModal() {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+                         }
