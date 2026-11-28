@@ -15,7 +15,7 @@
   <div id="app-loading" class="loading-screen">
     <div class="loading-logo">ألعاب شيلا</div>
     <div class="spinner"></div>
-    <p class="loading-text">بنجهزلك الشلة...</p>
+    <p class="loading-text">بنجهزلك الشلة... (النسخة الجديدة)</p>
   </div>
   
   <div id="app" class="app" hidden>
@@ -37,29 +37,25 @@
   <div id="modals"></div>
 
   <script>
-    // دالة بتظهر أي مشكلة على الشاشة عشان نعرف نحلها
     function showError(title, msg) {
       const loading = document.getElementById('app-loading');
       if (loading) {
         loading.innerHTML = `<div style="color:#ef4444; padding:20px; text-align:center; font-family:sans-serif; direction:rtl; line-height:1.6; max-width:100%;">
           <h2 style="margin-bottom:10px; font-size:20px;">${title}</h2>
           <p style="font-size:14px; margin-bottom:20px; background:#2a1a1a; padding:15px; border-radius:8px; word-break:break-word; text-align:left; direction:ltr;">${msg}</p>
-          <p style="font-size:14px; color:#aaa;">حاول تفتح اللينك في وضع "التصفح المتخفي" في كروم عشان نتأكد إن المشكلة مش من الكاش.</p>
+          <p style="font-size:14px; color:#aaa;">حاول تفتح اللينك في متصفح كروم أو سفاري، أو قفل الـ Shields لو بتستخدم Brave.</p>
         </div>`;
       }
     }
-
     window.addEventListener('error', function(e) {
       showError('خطأ في التشغيل', e.message || 'خطأ غير معروف');
     });
-
     window.addEventListener('unhandledrejection', function(e) {
       const msg = e.reason ? (e.reason.message || e.reason) : 'خطأ غير معروف في الوعود';
       showError('خطأ في التشغيل', msg);
     });
   </script>
 
-  <!-- تحميل ملف الجافاسكريبت الرئيسي مع اصطياد أي خطأ -->
   <script type="module">
     import('./js/app.js').catch(err => {
       showError('فشل تحميل الملفات الأساسية', err.message);
