@@ -3,7 +3,10 @@
 // =============================================
 
 let ctx = null;
-let isMuted = localStorage.getItem('shella_muted') === '1';
+let isMuted = false;
+try {
+  isMuted = localStorage.getItem('shella_muted') === '1';
+} catch (e) { console.warn('localStorage blocked'); }
 
 function ensureCtx() {
   if (!ctx) {
@@ -59,7 +62,7 @@ export const Sound = {
   countdown() { beep(440, 0.1, 'triangle', 0.06); },
   toggleMute() {
     isMuted = !isMuted;
-    localStorage.setItem('shella_muted', isMuted ? '1' : '0');
+    try { localStorage.setItem('shella_muted', isMuted ? '1' : '0'); } catch (e) {}
     return isMuted;
   },
   isMuted() { return isMuted; }
@@ -69,4 +72,4 @@ export function vibrate(ms = 20) {
   if ('vibrate' in navigator) {
     try { navigator.vibrate(ms); } catch (e) {}
   }
-      }
+}
