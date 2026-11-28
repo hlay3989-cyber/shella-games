@@ -1,7 +1,3 @@
-// =============================================
-// إدارة الجلسة: تسجيل دخول مجهول + تحميل/حفظ البروفايل
-// =============================================
-
 import { auth, db } from '../firebase-config.js';
 import { signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 import { doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
@@ -23,30 +19,39 @@ function notifyProfileChange() {
 }
 
 export function login() {
-  return new Promise((resolve, reject) => {
-    let timeoutId = setTimeout(() => {
-      // لو اتأخر، بنكمل كأنه مستخدم جديد عشان منعلقش الموقع
-      console.warn('تسجيل الدخول اتأخر.. هنكمل عادي');
-      resolve(null);
-    }, 8000); // 8 ثواني
+  return new Promise((resolve) => {
+    let isDone = false;
+    const finish = (user) => {
+      if (!isDone) {
+        isDone = true;
+        resolve(user);
+      }
+    };
 
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      clearTimeout(timeoutId);
-      unsub();
+    // لو Firebase مردش في 5 ثواني، بنكمل عادي جداً
+    const timeoutId = setTimeout(() => {
+      console.warn('تسجيل الدخول اتأخر.. هنكمل عادي');
+      finish(null);
+    }, 5000);
+
+    onAuthStateChanged(auth, async (user) => {
+      if (isDone) return;
       try {
         if (user) {
           currentUser = user;
           await loadProfile();
-          resolve(user);
+          clearTimeout(timeoutId);
+          finish(user);
         } else {
           const cred = await signInAnonymously(auth);
           currentUser = cred.user;
           await loadProfile();
-          resolve(cred.user);
+          clearTimeout(timeoutId);
+          finish(cred.user);
         }
       } catch (e) {
-        console.warn('فشل تسجيل الدخول:', e.message);
-        resolve(null); // بنكمل عادي
+        clearTimeout(timeoutId);
+        finish(null);
       }
     });
   });
@@ -58,7 +63,7 @@ async function loadProfile() {
   try {
     const snap = await Promise.race([
       getDoc(ref),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000)) // 5 ثواني للبروفايل
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))
     ]);
     
     if (snap.exists()) {
@@ -77,10 +82,9 @@ export function hasProfile() { return !!currentProfile && typeof currentProfile.
 export function getUid() { return currentUser ? currentUser.uid : null; }
 
 export async function saveProfile(data) {
-  if (!currentUser) throw new Error('مفيش اتصال بـ Firebase.. جرب من شبكة تانية.');
+  if (!currentUser) throw new Error('مفيش اتصال بـ Firebase.. جرب تقفل الواي فاي وتفتحه تاني.');
   const ref = doc(db, 'users', currentUser.uid);
   let isNew = !currentProfile || !currentProfile.createdAt;
-
   const payload = {
     name: String(data.name || '').trim().slice(0, 16),
     avatarId: Number(data.avatarId) || 1,
@@ -88,12 +92,10 @@ export async function saveProfile(data) {
     photo: data.photo || null,
     updatedAt: serverTimestamp()
   };
-  
   if (isNew) {
     payload.createdAt = serverTimestamp();
     payload.lifetimeScore = 0;
   }
-  
   await setDoc(ref, payload, { merge: true });
   currentProfile = { ...(currentProfile || {}), ...payload, uid: currentUser.uid };
   notifyProfileChange();
