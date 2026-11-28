@@ -82,7 +82,7 @@ async function main() {
     
     console.log('3. جاري تسجيل الدخول...');
     await login();
-    console.log('4. تم تسجيل الدخول');
+    console.log('4. تم تسجيل الدخول (أو انتهت المهلة)');
     
     initProfileButton();
     
@@ -92,16 +92,19 @@ async function main() {
     registerRoute('howto', renderHowto);
     console.log('5. تم تسجيل الشاشات');
     
+    // إظهار التطبيق فوراً قبل تشغيل الراوتر عشان نضمن إنه يفتح
+    document.getElementById('app-loading').hidden = true;
+    document.getElementById('app').hidden = false;
+    
     await initRouter();
     console.log('6. الراوتر اشتغل');
     
-    document.getElementById('app-loading').hidden = true;
-    document.getElementById('app').hidden = false;
     console.log('7. الموقع اشتغل بنجاح');
   } catch (e) {
     console.error('Boot error:', e);
     const loading = document.getElementById('app-loading');
     if (loading) {
+      loading.hidden = false;
       loading.innerHTML = `<div style="color:#ef4444; padding:20px; text-align:center; font-family:sans-serif; direction:rtl;">
         <h2 style="margin-bottom:10px;">خطأ في البداية</h2>
         <p style="background:#2a1a1a; padding:10px; border-radius:8px; word-break:break-word;">${e.message || 'خطأ غير معروف'}</p>
