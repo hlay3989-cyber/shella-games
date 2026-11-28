@@ -46,7 +46,7 @@ export async function login() {
       const timeoutId = setTimeout(() => finish(null), 5000);
 
       onAuthStateChanged(auth, async (user) => {
-        if (isDone) return;
+        // شيلنا شرط isDone عشان دايماً نحفظ المستخدم في الخلفية
         try {
           if (user) {
             currentUser = user;
@@ -60,7 +60,10 @@ export async function login() {
             clearTimeout(timeoutId);
             finish(cred.user);
           }
-        } catch (e) { clearTimeout(timeoutId); finish(null); }
+        } catch (e) { 
+          clearTimeout(timeoutId); 
+          finish(null); 
+        }
       });
     });
   } catch (e) { authReadyResolve(null); return null; }
@@ -70,44 +73,45 @@ export async function linkWithGoogle() {
   const { auth } = await initFirebase();
   const { GoogleAuthProvider, linkWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
   
-  if (!currentUser) throw new Error('لازم تكون مسجل دخول الأول');
+  // بنجيب المستخدم من الذاكرة أو من Firebase نفسه لو الذاكرة لسه فاضية
+  const user = auth.currentUser || currentUser;
+  
+  if (!user) {
+    throw new Error('لسه بنجهز حسابك.. استنى ثانية وجرب تاني.');
+  }
   
   try {
     const provider = new GoogleAuthProvider();
-    const result = await linkWithPopup(currentUser, provider);
+    const result = await linkWithPopup(user, provider);
     currentUser = result.user; 
     return true;
   } catch (e) {
     if (e.code === 'auth/credential-already-in-use') {
-      // الحساب موجود قبل كده.. بنرمي رسالة مخصصة عشان الواجهة تتعامل معاها
       throw new Error('ACCOUNT_EXISTS');
     }
     throw e;
   }
 }
 
-// دالة جديدة: تسجيل دخول بجوجل ودمج نقاط الحساب الحالي مع القديم
 export async function loginWithGoogleAndMerge() {
   const { auth, db } = await initFirebase();
   const { GoogleAuthProvider, signInWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
   const { doc, getDoc, setDoc, deleteDoc, increment, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
 
-  const oldUser = currentUser;
+  const oldUser = auth.currentUser || currentUser;
   const oldProfile = currentProfile;
   
   try {
     const provider = new GoogleAuthProvider();
     const result = await signInWithPopup(auth, provider);
-    const newUser = result.user; // ده الحساب الأصلي بتاع جوجل
+    const newUser = result.user;
     
-    // لو فيه حساب قديم ونقاط، بندمجهم
     if (oldUser && oldUser.uid !== newUser.uid && oldProfile) {
       try {
         const newUserRef = doc(db, 'users', newUser.uid);
         const newUserSnap = await getDoc(newUserRef);
         
         if (newUserSnap.exists()) {
-          // الحساب القديم موجود، بنضيف نقاط الحساب الحالي عليه
           const pointsToAdd = oldProfile.lifetimeScore || 0;
           if (pointsToAdd > 0) {
             await setDoc(newUserRef, {
@@ -116,12 +120,9 @@ export async function loginWithGoogleAndMerge() {
             }, { merge: true });
           }
         } else {
-          // الحساب القديم مكنش فيه بيانات (مستحيل يحصل بس للاحتياط)
           const newData = { ...oldProfile, uid: newUser.uid, updatedAt: serverTimestamp() };
           await setDoc(newUserRef, newData);
         }
-        
-        // بنمسح الحساب المؤقت بتاعنا عشان ميبقاش فيه داتا مكررة
         await deleteDoc(doc(db, 'users', oldUser.uid));
       } catch (err) {
         console.warn('فشل دمج النقاط:', err);
@@ -130,7 +131,6 @@ export async function loginWithGoogleAndMerge() {
     
     currentUser = newUser;
     await syncProfileFromServer();
-    
     return true;
   } catch (e) {
     console.error(e);
@@ -139,14 +139,16 @@ export async function loginWithGoogleAndMerge() {
 }
 
 export async function deleteAccount() {
-  if (!currentUser) throw new Error('مفيش مستخدم عشان نحذفه');
   const { db, auth } = await initFirebase();
+  const user = auth.currentUser || currentUser;
+  if (!user) throw new Error('مفيش مستخدم عشان نحذفه');
+
   const { doc, deleteDoc } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
   const { deleteUser } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
 
   try {
-    await deleteDoc(doc(db, 'users', currentUser.uid));
-    await deleteUser(currentUser);
+    await deleteDoc(doc(db, 'users', user.uid));
+    await deleteUser(user);
     currentUser = null;
     currentProfile = null;
     saveToLocal(null);
@@ -174,13 +176,15 @@ export async function logout() {
 }
 
 export function isGoogleLinked() {
-  if (!currentUser) return false;
-  return currentUser.providerData.some(provider => provider.providerId === 'google.com');
+  const user = currentUser;
+  if (!user) return false;
+  return user.providerData.some(provider => provider.providerId === 'google.com');
 }
 
 export function getUserEmail() {
-  if (!currentUser) return null;
-  const googleProvider = currentUser.providerData.find(p => p.providerId === 'google.com');
+  const user = currentUser;
+  if (!user) return null;
+  const googleProvider = user.providerData.find(p => p.providerId === 'google.com');
   return googleProvider ? googleProvider.email : null;
 }
 
@@ -211,10 +215,12 @@ export async function saveProfile(data) {
   saveToLocal(currentProfile);
   notifyProfileChange();
   try {
-    const { db } = await initFirebase();
+    const { db, auth } = await initFirebase();
     const { doc, setDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
-    if (currentUser) {
-      const ref = doc(db, 'users', currentUser.uid);
+    const user = auth.currentUser || currentUser;
+    
+    if (user) {
+      const ref = doc(db, 'users', user.uid);
       let isNew = !currentProfile.createdAt;
       const payload = { name: String(data.name || '').trim().slice(0, 16), avatarId: Number(data.avatarId) || 1, color: String(data.color || '#7c5cff'), photo: data.photo || null, updatedAt: serverTimestamp() };
       if (isNew) { payload.createdAt = serverTimestamp(); payload.lifetimeScore = 0; }
@@ -222,4 +228,4 @@ export async function saveProfile(data) {
     }
   } catch (e) {}
   return currentProfile;
-}
+    }
