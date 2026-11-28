@@ -38,12 +38,19 @@ export async function login() {
     const { auth } = await initFirebase();
     const { signInAnonymously, onAuthStateChanged } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
 
+    // مؤقت أمان: لو Firebase اتأخر 10 ثواني، هنفك الموقع ونكمل
+    const safetyTimeout = setTimeout(() => {
+      console.warn("Auth safety timeout reached");
+      authReadyResolve(auth.currentUser);
+    }, 10000);
+
     return new Promise((resolve) => {
       const unsub = onAuthStateChanged(auth, async (user) => {
+        clearTimeout(safetyTimeout);
         if (user) {
           currentUser = user;
           await syncProfileFromServer();
-          authReadyResolve(user); // بلغنا الموقع إن الحساب جاهز
+          authReadyResolve(user); 
           unsub();
           resolve(user);
         } else {
@@ -66,10 +73,9 @@ export async function login() {
 }
 
 export async function linkWithGoogle() {
-  await waitForAuth(); // بنستنى لحد ما الحساب يبقى جاهز
+  await waitForAuth();
   const { auth, db } = await initFirebase();
   const { GoogleAuthProvider, linkWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
-  const { doc, getDoc } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
   
   const user = auth.currentUser || currentUser;
   if (!user) throw new Error('لازم تكون مسجل دخول الأول');
@@ -81,7 +87,6 @@ export async function linkWithGoogle() {
     return true;
   } catch (e) {
     if (e.code === 'auth/credential-already-in-use') {
-      // هنرجع بيانات الحساب القديم عشان نعرضها
       throw new Error('ACCOUNT_EXISTS');
     }
     throw e;
@@ -121,13 +126,10 @@ export async function loginWithGoogleAndMerge() {
         await deleteDoc(doc(db, 'users', oldUser.uid));
       } catch (err) {}
     }
-    
     currentUser = newUser;
     await syncProfileFromServer();
     return true;
-  } catch (e) {
-    throw e;
-  }
+  } catch (e) { throw e; }
 }
 
 export async function deleteAccount() {
@@ -202,7 +204,7 @@ export function hasProfile() { return !!currentProfile && typeof currentProfile.
 export function getUid() { return currentProfile ? currentProfile.uid : (currentUser ? currentUser.uid : null); }
 
 export async function saveProfile(data) {
-  await waitForAuth(); // بنستنى الحساب
+  await waitForAuth(); 
   const { db, auth } = await initFirebase();
   const user = auth.currentUser;
   if (!user) throw new Error('مفيش اتصال.. جرب تحدث الصفحة');
@@ -219,8 +221,6 @@ export async function saveProfile(data) {
     const payload = { name: String(data.name || '').trim().slice(0, 16), avatarId: Number(data.avatarId) || 1, color: String(data.color || '#7c5cff'), photo: data.photo || null, updatedAt: serverTimestamp() };
     if (isNew) { payload.createdAt = serverTimestamp(); payload.lifetimeScore = 0; }
     await setDoc(ref, payload, { merge: true });
-  } catch (e) {
-    console.warn('تم الحفظ محلياً بس، السيرفر فيه مشكلة:', e);
-  }
+  } catch (e) {}
   return currentProfile;
-    }
+  }
