@@ -71,11 +71,12 @@ export function createPrice(roomCode, myUid, players, isHost) {
                 let closestUid = null;
                 let minDiff = Infinity;
                 Object.entries(state.guesses).forEach(([uid, guess]) => {
+                  if (!players[uid]) return; // لاعب خرج: تخمينه مش بيتحسب
                   const diff = Math.abs(guess - state.item.price);
                   if (diff < minDiff) { minDiff = diff; closestUid = uid; }
                 });
 
-                if (closestUid) {
+                if (closestUid && players[closestUid]) {
                   await set(ref(rtdb, `rooms/${roomCode}/players/${closestUid}/score`), (players[closestUid]?.score || 0) + 30);
                 }
                 
