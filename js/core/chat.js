@@ -1,16 +1,12 @@
 import { initFirebase } from '../firebase-config.js';
 import { getProfile } from './session.js';
-import { showToast } from './ui.js';
 import { Sound } from './sound.js';
 
 let chatUnsub = null;
-let currentRoomCode = null;
 
 export function initChat(roomCode) {
-  currentRoomCode = roomCode;
   const profile = getProfile();
   
-  // إنشاء زرار الدردشة لو مش موجود
   let chatBtn = document.getElementById('chat-fab');
   if (!chatBtn) {
     chatBtn = document.createElement('button');
@@ -71,7 +67,6 @@ export function initChat(roomCode) {
     });
   }
 
-  // الاستماع للرسائل الجديدة
   startChatListener(roomCode);
 }
 
@@ -81,7 +76,6 @@ async function startChatListener(roomCode) {
   const { rtdb } = await initFirebase();
   const { ref, onValue, query, limitToLast } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
   
-  // بنجيب آخر 50 رسالة بس
   const chatRef = query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(50));
   
   chatUnsub = onValue(chatRef, (snap) => {
@@ -98,7 +92,6 @@ async function startChatListener(roomCode) {
       </div>
     `).join('');
 
-    // عداد الرسائل الجديدة
     const win = document.getElementById('chat-window');
     if (win && win.classList.contains('hidden') && messages.length > 0) {
       const badge = document.getElementById('chat-badge');
