@@ -16,6 +16,7 @@ let currentCode = null;
 let roomData = null;
 let activeGameObj = null;
 let countdownTimer = null; // عشان نقفل العداد لو خرجنا
+let hostWatch = null; // مراقب دوري بيتأكد إن فيه قائد موجود
 
 export async function renderRoom(root, params) {
   const code = params.code;
@@ -37,6 +38,7 @@ export async function renderRoom(root, params) {
   setCleanup(async () => {
     // كل خطوة لوحدها في try عشان لو واحدة باظت الباقي يكمل (وأهمه الخروج من الغرفة)
     try { if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; } } catch (e) {}
+    try { if (hostWatch) { clearInterval(hostWatch); hostWatch = null; } } catch (e) {}
     try { if (unsubRoom) { unsubRoom(); unsubRoom = null; } } catch (e) { unsubRoom = null; }
     try { if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; } } catch (e) { activeGameObj = null; }
     try { cleanupChat(); } catch (e) {}
@@ -64,7 +66,7 @@ export async function renderRoom(root, params) {
       showToast('إنت بقيت القائد الجديد!', 'info');
     }
     if (data.meta?.hostUid && !data.players?.[data.meta.hostUid]?.online) {
-       await transferLeadershipIfNeeded(code, data.meta.hostUid);
+       try { await transferLeadershipIfNeeded(code, data.meta.hostUid); } catch (e) { console.warn('نقل القيادة فشل:', e); }
     }
     
     if (!data.players?.[myUid]) {
@@ -84,6 +86,17 @@ export async function renderRoom(root, params) {
   unsubRoom = () => {
     subPromise.then(fn => { if (typeof fn === 'function') fn(); }).catch(() => {});
   };
+
+  // كل 3 ثواني نتأكد إن القائد لسه موجود، ولو مش موجود نحاول ننقل القيادة (شبكة أمان)
+  if (hostWatch) clearInterval(hostWatch);
+  hostWatch = setInterval(() => {
+    const d = roomData;
+    if (!d || currentCode !== code) return;
+    const hid = d.meta?.hostUid;
+    if (hid && !d.players?.[hid]?.online) {
+      transferLeadershipIfNeeded(code, hid).catch(() => {});
+    }
+  }, 3000);
 }
 
 function renderUI(root, data, myUid) {
