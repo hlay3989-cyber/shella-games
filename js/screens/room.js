@@ -68,11 +68,14 @@ export async function renderRoom(root, params) {
        await transferLeadershipIfNeeded(code, data.meta.hostUid);
     }
     
-    if (!data.players?.[myUid]) {
+        if (!data.players?.[myUid]) {
+       // لو القائد طردنا، نخرج ومنرجعش تاني
+       if (data.kicked?.[myUid]) {
+         showToast('القائد طردك من الغرفة', 'info');
+         navigate('home', {}, { replace: true });
+         return;
+       }
        const { joinRoom } = await import('../core/presence.js');
-       try { await joinRoom(code, profile); } catch(e) { navigate('home'); }
-       return;
-    }
     
     renderUI(root, data, myUid);
   });
