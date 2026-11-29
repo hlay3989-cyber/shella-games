@@ -4,6 +4,8 @@ const routes = new Map();
 let currentScreen = null;
 let currentParams = {};
 let currentCleanup = null; // دالة التنظيف اللي هتشتغل لما نسيب الشاشة
+let currentBackGuard = null; // دالة بتسأل المستخدم قبل ما زرار الرجوع يخرجه (true = اخرج، false = خليك)
+let guardBusy = false;
 
 export function registerRoute(name, handler) {
   routes.set(name, handler);
@@ -12,6 +14,11 @@ export function registerRoute(name, handler) {
 // بنسجل دالة التنظيف هنا عشان تشتغل مع زرار الشاشة وزرار التليفون
 export function setCleanup(fn) {
   currentCleanup = fn;
+}
+
+// بنسجل سؤال التأكيد اللي يظهر لما المستخدم يدوس زرار الرجوع بتاع التليفون
+export function setBackGuard(fn) {
+  currentBackGuard = fn;
 }
 
 export async function navigate(name, params = {}, { replace = false } = {}) {
@@ -23,6 +30,7 @@ export async function navigate(name, params = {}, { replace = false } = {}) {
     try { await currentCleanup(); } catch (e) { console.warn("Cleanup error:", e); }
     currentCleanup = null;
   }
+  currentBackGuard = null;
 
   const url = buildUrl(name, params);
   
@@ -73,6 +81,21 @@ async function renderScreen(name, params) {
 export async function initRouter() {
   // لما تدوس زرار الرجوع بتاع التليفون
   window.addEventListener('popstate', async (e) => {
+    // 0. لو الشاشة محتاجة تأكيد (زي الغرفة)، نسأل الأول
+    if (currentBackGuard) {
+      // بنرجّع الشاشة الحالية في الـ history عشان المستخدم ميطلعش بره الموقع
+      const restore = () => {
+        window.history.pushState({ name: currentScreen, params: currentParams }, '', buildUrl(currentScreen, currentParams));
+      };
+      if (guardBusy) { restore(); return; }
+      guardBusy = true;
+      let allow = true;
+      try { allow = await currentBackGuard(); } catch (err) { allow = true; }
+      guardBusy = false;
+      if (!allow) { restore(); return; }
+      currentBackGuard = null;
+    }
+
     // 1. بننفذ التنظيف الأول (لو كنا في غرفة، هنخرج منها)
     if (currentCleanup) {
       try { await currentCleanup(); } catch (e) { console.warn("Cleanup error:", e); }
