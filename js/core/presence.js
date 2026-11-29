@@ -294,9 +294,11 @@ export async function subscribeToPublicRooms(callback) {
       emptySeen.delete(code);
 
       // الغرف اللي فيها لاعبين
-      if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
+      // الغرفة بتفضل ظاهرة حتى لو في لعبة شغالة (عشان حد يقدر يدخل)، طول ما فيها مكان
+      if (room.meta && players.length < MAX_PLAYERS) {
         publicRooms.push({
-          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.filter(pl => isOnline(pl)).length, createdAt: createdAt, isEmpty: false
+          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.filter(pl => isOnline(pl)).length, createdAt: createdAt, isEmpty: false,
+          status: room.meta.status || 'lobby', inGame: room.meta.status === 'playing' || room.meta.status === 'countdown'
         });
       }
     }
