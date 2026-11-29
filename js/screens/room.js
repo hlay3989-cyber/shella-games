@@ -270,4 +270,20 @@ async function voteForGame(code, uid, gameId) {
 async function addBot(code, currentPlayers) {
   if (Object.keys(currentPlayers).length >= 7) return;
   const { rtdb } = await initFirebase();
-  const { re
+  const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const botId = 'bot_' + Math.random().toString(36).substring(7);
+  const botName = 'بوت ' + Math.floor(Math.random()*100);
+  await set(ref(rtdb, `rooms/${code}/players/${botId}`), {
+    uid: botId, name: botName, avatarId: 0, color: '#555', isBot: true, joinedAt: Date.now(), online: true, score: 0
+  });
+}
+
+async function kickPlayer(code, uid) {
+  const { rtdb } = await initFirebase();
+  const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  await remove(ref(rtdb, `rooms/${code}/players/${uid}`));
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
