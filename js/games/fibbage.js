@@ -12,6 +12,7 @@ export function createFibbage(roomCode, myUid, players, isHost) {
     async init(root, onEnd) {
       const { rtdb } = await initFirebase();
       const { ref, onValue } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+      { const c0 = root.querySelector('#room-content'); if (c0) c0.dataset.sig = ''; }
 
       if (isHost) {
         const stateRef = ref(rtdb, refPath);
@@ -50,6 +51,10 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
   if (state.phase === 'writing') {
     const hasAnswered = state.answers && state.answers[myUid] !== undefined;
     
+    // منرسمش الشاشة تاني إلا لو حاجة اتغيرت عندي (عشان الكيبورد ميقفلش)
+    const sig = 'w' + state.round + ':' + (hasAnswered ? 1 : 0);
+    if (content.dataset.sig !== sig) {
+    content.dataset.sig = sig;
     content.innerHTML = `
       <div class="card center">
         <div class="tiny muted">الجولة ${state.round} من ${state.maxRounds}</div>
@@ -77,6 +82,8 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
       });
     }
 
+    }
+
     if (isHost) {
       const humans = playerArray.filter(p => !p.isBot);
       const allAnswered = humans.every(p => state.answers && state.answers[p.uid]);
@@ -100,6 +107,10 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
   if (state.phase === 'voting') {
     const hasVoted = state.votes && state.votes[myUid];
     
+    // منرسمش الشاشة تاني إلا لو حاجة اتغيرت عندي
+    const sig2 = 'v' + state.round + ':' + (hasVoted ? 1 : 0) + ':' + (state.options || []).join('|');
+    if (content.dataset.sig !== sig2) {
+    content.dataset.sig = sig2;
     content.innerHTML = `
       <div class="card">
         <h2 class="center" style="font-size: 18px;">${state.question.text}</h2>
@@ -128,6 +139,8 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
           Sound.click();
         });
       });
+    }
+
     }
 
     if (isHost) {
