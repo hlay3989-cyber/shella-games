@@ -1,5 +1,5 @@
 import { initFirebase } from '../firebase-config.js';
-import { getProfile } from './session.js';
+import { getProfile, getUid } from './session.js';
 import { Sound } from './sound.js';
 
 let chatUnsub = null;
@@ -51,12 +51,11 @@ export function initChat(roomCode) {
       const { ref, push } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
       
       await push(ref(rtdb, `rooms/${roomCode}/chat`), {
-        uid: profile.uid,
+        uid: getUid(),
         name: profile.name,
         text: text,
-        avatarId: profile.avatarId,
-        color: profile.color,
-        photo: profile.photo || null,
+        avatarId: profile.avatarId || 0,
+        color: profile.color || '#555',
         timestamp: Date.now()
       });
     };
