@@ -118,7 +118,11 @@ export async function leaveRoom(code, uid) {
   
   try {
     const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
-    if (!playersSnap.exists()) {
+    const left = playersSnap.val() || {};
+    const humansLeft = Object.values(left).filter(pl => !pl.isBot).length;
+    // الكمبيوتر مش بيحسب لاعب حقيقي: لو مفيش بشر خلاص، نشيل الكمبيوتر وندي الغرفة مهلة قبل ما تتمسح
+    if (humansLeft === 0) {
+      if (playersSnap.exists()) await remove(ref(rtdb, `rooms/${code}/players`));
       await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: Date.now() });
     }
   } catch (e) {}
@@ -143,7 +147,8 @@ export async function subscribeToPublicRooms(callback) {
     
     for (const [code, room] of Object.entries(data)) {
       const players = room.players ? Object.values(room.players) : [];
-      const isEmpty = players.length === 0;
+      // الغرفة فاضية لو مفيش فيها بشر (الكمبيوتر مش بيحسب)
+      const isEmpty = players.filter(pl => !pl.isBot).length === 0;
       const createdAt = room.meta?.createdAt || 0;
       const lastEmptyAt = room.meta?.lastEmptyAt || createdAt;
       
