@@ -178,6 +178,21 @@ export async function joinRoom(code, profile, knownMeta = null) {
   };
   
   await set(myRef, newPlayer);
+
+  // قواعد الأمان مش بتقدر تعدّ اللاعبين، فبنتأكد بعد الدخول: لو ترتيبي بعد الـ10 (اتنين دخلوا مع بعض) بخرج وأنا اللي اتأخرت
+  try {
+    const { remove } = await import(DB_URL);
+    const afterSnap = await get(ref(rtdb, `rooms/${code}/players`));
+    const sorted = Object.values(afterSnap.val() || {}).sort((a, b) =>
+      ((a.joinedAt || 0) - (b.joinedAt || 0)) || String(a.uid).localeCompare(String(b.uid)));
+    if (sorted.findIndex(p => p.uid === uid) >= MAX_PLAYERS) {
+      try { await remove(myRef); } catch (e) {}
+      throw new Error('ROOM_FULL');
+    }
+  } catch (e) {
+    if (e.message === 'ROOM_FULL') throw e;
+  }
+
   await startWatching(code, uid, true);
   await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: null });
   
@@ -196,18 +211,27 @@ export async function leaveRoom(code, uid) {
     stopWatching();
     myConnRef = null;
   }
-  try { await remove(myRef); } catch (e) {}
-  
+
+  // لو أنا آخر بشري: نشيل الكمبيوتر الأول (قواعد الأمان بتسمح بده وإحنا لسه جوه الغرفة)
+  let lastHuman = false;
   try {
     const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
-    const left = playersSnap.val() || {};
-    const humansLeft = Object.values(left).filter(pl => !pl.isBot).length;
-    // الكمبيوتر مش بيحسب لاعب حقيقي: لو مفيش بشر خلاص، نشيل الكمبيوتر وندي الغرفة مهلة قبل ما تتمسح
-    if (humansLeft === 0) {
-      if (playersSnap.exists()) await remove(ref(rtdb, `rooms/${code}/players`));
-      await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: Date.now() });
+    const all = playersSnap.val() || {};
+    const otherHumans = Object.values(all).filter(pl => !pl.isBot && pl.uid !== uid);
+    if (otherHumans.length === 0) {
+      lastHuman = true;
+      for (const pl of Object.values(all)) {
+        if (pl.isBot) { try { await remove(ref(rtdb, `rooms/${code}/players/${pl.uid}`)); } catch (e) {} }
+      }
     }
   } catch (e) {}
+
+  try { await remove(myRef); } catch (e) {}
+
+  // الغرفة بقت فاضية: نديها مهلة قبل ما تتمسح
+  if (lastHuman) {
+    try { await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: Date.now() }); } catch (e) {}
+  }
 }
 
 export async function subscribeRoom(code, callback) {
@@ -318,6 +342,11 @@ export async function transferLeadershipIfNeeded(code, currentHostUid) {
     .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
     
   if (candidates.length === 0) return null;
+  
+  // قواعد الأمان: اللاعب ياخد القيادة لنفسه بس. فلو المرشح مش أنا، سيبه هو يعملها من جهازه
+  const { auth } = await initFirebase();
+  const myUid = auth.currentUser?.uid;
+  if (candidates[0].uid !== myUid) return null;
   
   const newHostUid = candidates[0].uid;
   await update(ref(rtdb, `rooms/${code}/meta`), { 
