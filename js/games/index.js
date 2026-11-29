@@ -1,6 +1,7 @@
-// قايمة الألعاب الـ 17
 export const GAMES = [
   { id: 'fib', name: 'فبركها وخدعهم', icon: '🤥', desc: 'اكتب إجابة كدابة وخدع أصحابك', minHuman: 2, minTotal: 3, allowBots: true },
+  { id: 'killer', name: 'قاتل الأسئلة', icon: '⚔️', desc: 'جاوب بسرعة عشان تفضل عايش', minHuman: 1, minTotal: 2, allowBots: true },
+  { id: 'price', name: 'السعر الصح', icon: '💰', desc: 'خمن سعر المنتج ومين الأقرب يكسب', minHuman: 1, minTotal: 2, allowBots: true },
   { id: 'mafia', name: 'مافيا', icon: '🕵️‍♂️', desc: 'اعرف مين المافيا واقتله قبل ما يقتلك', minHuman: 5, minTotal: 5, allowBots: false },
   { id: 'spy', name: 'الجاسوس', icon: '🕵️', desc: 'الجاسوس مش عارف المكان، اكتشفوه', minHuman: 4, minTotal: 4, allowBots: false },
   { id: 'insider', name: 'إنسايدر', icon: '🤫', desc: 'واحد فيكم عارف الكلمة وعمال يوجهكم', minHuman: 4, minTotal: 4, allowBots: false },
@@ -12,8 +13,6 @@ export const GAMES = [
   { id: 'wavelength', name: 'الموجة', icon: '📊', desc: 'خمن مكان الهدف على المقياس', minHuman: 2, minTotal: 4, allowBots: true },
   { id: 'justone', name: 'واحدة بس', icon: '1️⃣', desc: 'تعاونوا عشان تخمنوا الكلمة السرية', minHuman: 3, minTotal: 3, allowBots: false },
   { id: 'taboo', name: 'ممنوع الكلام', icon: '🚫', desc: 'وصف الكلمة من غير ما تقول الكلمات الممنوعة', minHuman: 4, minTotal: 4, allowBots: false },
-  { id: 'price', name: 'السعر الصح', icon: '💰', desc: 'خمن سعر المنتج ومين الأقرب يكسب', minHuman: 1, minTotal: 2, allowBots: true },
-  { id: 'killer', name: 'قاتل الأسئلة', icon: '⚔️', desc: 'جاوب بسرعة عشان تفضل عايش', minHuman: 1, minTotal: 2, allowBots: true },
   { id: 'wordle', name: 'سباق الكلمة', icon: '🟩', desc: 'خمن الكلمة المخفية في 6 محاولات', minHuman: 1, minTotal: 2, allowBots: true },
   { id: 'auction', name: 'المزاد', icon: '🔨', desc: 'زايد على الأشياء واجمع أكبر ثروة', minHuman: 2, minTotal: 3, allowBots: true },
   { id: 'bomb', name: 'القنبلة', icon: '💣', desc: 'اكتب كلمة فيها الحروف قبل ما القنبلة تنفجر', minHuman: 2, minTotal: 3, allowBots: true },
