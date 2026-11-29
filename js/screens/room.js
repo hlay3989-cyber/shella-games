@@ -1,5 +1,5 @@
 import { getProfile, getUid } from '../core/session.js';
-import { leaveRoom, subscribeRoom, transferLeadershipIfNeeded } from '../core/presence.js';
+import { joinRoom, leaveRoom, subscribeRoom, transferLeadershipIfNeeded, isOnline } from '../core/presence.js';
 import { navigate, setCleanup } from '../core/router.js';
 import { showToast, showModal, renderAvatar } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
@@ -17,12 +17,16 @@ let roomData = null;
 let activeGameObj = null;
 let countdownTimer = null; // عشان نقفل العداد لو خرجنا
 let hostWatch = null; // مراقب دوري بيتأكد إن فيه قائد موجود
+let hostOfflineSince = null; // من امتى القائد أوفلاين (عشان نديله مهلة قبل ما ننقل القيادة)
+const offlineSince = new Map(); // من امتى كل لاعب أوفلاين
 
 export async function renderRoom(root, params) {
   const code = params.code;
   if (!code) { navigate('home', {}, { replace: true }); return; }
   
   currentCode = code;
+  hostOfflineSince = null;
+  offlineSince.clear();
   const myUid = getUid();
   const profile = getProfile();
   
@@ -32,6 +36,19 @@ export async function renderRoom(root, params) {
       <div class="skeleton" style="height:200px; margin-bottom:16px;"></div>
     </div>
   `;
+
+  // نتأكد إننا داخلين الغرفة ومتصلين (مهم جداً لما الصفحة تتعمل لها رفريش)
+  try {
+    if (!profile || !profile.name) { currentCode = null; navigate('profile', {}, { replace: true }); return; }
+    await joinRoom(code, profile);
+  } catch (e) {
+    if (e.message === 'ROOM_NOT_FOUND') showToast('الغرفة مش موجودة', 'error');
+    else if (e.message === 'ROOM_FULL') showToast('الغرفة مليانة', 'error');
+    else showToast(e.message || 'مقدرناش ندخل الغرفة', 'error');
+    currentCode = null;
+    navigate('home', {}, { replace: true });
+    return;
+  }
 
   initChat(code);
 
@@ -43,6 +60,7 @@ export async function renderRoom(root, params) {
     try { if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; } } catch (e) { activeGameObj = null; }
     try { cleanupChat(); } catch (e) {}
     try { await leaveRoom(code, getUid()); } catch (e) {}
+    offlineSince.clear();
     currentCode = null;
     roomData = null;
   });
@@ -59,15 +77,16 @@ export async function renderRoom(root, params) {
       return;
     }
     
+    // بنحسب حالة اتصال كل لاعب (متصل / أوفلاين)
+    for (const p of Object.values(data.players || {})) { p.online = isOnline(p); }
+    
     const oldHost = roomData?.meta?.hostUid;
     roomData = data;
     
     if (oldHost && oldHost !== data.meta?.hostUid && data.meta?.hostUid === myUid) {
       showToast('إنت بقيت القائد الجديد!', 'info');
     }
-    if (data.meta?.hostUid && !data.players?.[data.meta.hostUid]?.online) {
-       try { await transferLeadershipIfNeeded(code, data.meta.hostUid); } catch (e) { console.warn('نقل القيادة فشل:', e); }
-    }
+    checkHost(code, data);
     
     if (!data.players?.[myUid]) {
        // لو القائد طردنا، نخرج ومنرجعش تاني
@@ -76,7 +95,6 @@ export async function renderRoom(root, params) {
          navigate('home', {}, { replace: true });
          return;
        }
-       const { joinRoom } = await import('../core/presence.js');
        try { await joinRoom(code, profile); } catch(e) { navigate('home'); }
        return;
     }
@@ -87,16 +105,60 @@ export async function renderRoom(root, params) {
     subPromise.then(fn => { if (typeof fn === 'function') fn(); }).catch(() => {});
   };
 
-  // كل 3 ثواني نتأكد إن القائد لسه موجود، ولو مش موجود نحاول ننقل القيادة (شبكة أمان)
+  // كل 3 ثواني: نتأكد إن القائد موجود، ونتابع اللاعبين الأوفلاين (شبكة أمان)
   if (hostWatch) clearInterval(hostWatch);
   hostWatch = setInterval(() => {
     const d = roomData;
     if (!d || currentCode !== code) return;
-    const hid = d.meta?.hostUid;
-    if (hid && !d.players?.[hid]?.online) {
-      transferLeadershipIfNeeded(code, hid).catch(() => {});
-    }
+    checkHost(code, d);
+    trackOffline(code, d, myUid);
   }, 3000);
+}
+
+// بيتأكد إن فيه قائد: لو القائد اتشال خالص ننقل فوراً، ولو أوفلاين نستنى 10 ثواني (ممكن يكون رفريش)
+function checkHost(code, d) {
+  const hid = d.meta?.hostUid;
+  if (!hid) return;
+  const host = d.players?.[hid];
+  if (host && host.online) { hostOfflineSince = null; return; }
+  if (!host) {
+    transferLeadershipIfNeeded(code, hid).catch(() => {});
+    return;
+  }
+  if (!hostOfflineSince) hostOfflineSince = Date.now();
+  if (Date.now() - hostOfflineSince > 10000) {
+    transferLeadershipIfNeeded(code, hid).catch(() => {});
+  }
+}
+
+// القائد بس بينضف اللاعبين اللي أوفلاين بقالهم أكتر من دقيقتين، وفي اللوبي بس
+function trackOffline(code, d, myUid) {
+  const now = Date.now();
+  const iAmHost = d.meta?.hostUid === myUid;
+  const inLobby = (d.meta?.status || 'lobby') === 'lobby';
+  for (const p of Object.values(d.players || {})) {
+    if (p.isBot || p.online) { offlineSince.delete(p.uid); continue; }
+    if (!offlineSince.has(p.uid)) { offlineSince.set(p.uid, now); continue; }
+    if (iAmHost && inLobby && now - offlineSince.get(p.uid) > 120000) {
+      offlineSince.delete(p.uid);
+      removeStalePlayer(code, p.uid);
+    }
+  }
+}
+
+async function removeStalePlayer(code, uid) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await remove(ref(rtdb, `rooms/${code}/players/${uid}`));
+  } catch (e) {}
+}
+
+// الألعاب بتاخد اللاعبين المتصلين بس
+function onlinePlayersMap(playersObj) {
+  const out = {};
+  for (const [k, p] of Object.entries(playersObj || {})) { if (p.online) out[k] = p; }
+  return out;
 }
 
 function renderUI(root, data, myUid) {
@@ -124,9 +186,9 @@ function renderUI(root, data, myUid) {
       });
     };
 
-    if (gameId === 'fib') activeGameObj = createFibbage(currentCode, myUid, data.players, isHost);
-    else if (gameId === 'killer') activeGameObj = createKiller(currentCode, myUid, data.players, isHost);
-    else if (gameId === 'price') activeGameObj = createPrice(currentCode, myUid, data.players, isHost);
+    if (gameId === 'fib') activeGameObj = createFibbage(currentCode, myUid, onlinePlayersMap(data.players), isHost);
+    else if (gameId === 'killer') activeGameObj = createKiller(currentCode, myUid, onlinePlayersMap(data.players), isHost);
+    else if (gameId === 'price') activeGameObj = createPrice(currentCode, myUid, onlinePlayersMap(data.players), isHost);
     else {
       content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
       content.querySelector('#btn-end-mock')?.addEventListener('click', async () => {
@@ -212,7 +274,8 @@ function renderUI(root, data, myUid) {
     <h3 class="section-title mt-lg">اختاروا اللعبة</h3>
     <div class="games-vote-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       ${GAMES.map(g => {
-        const canPlay = players.length >= g.minTotal && players.filter(p=>!p.isBot).length >= g.minHuman && (g.allowBots || !players.some(p=>p.isBot));
+        const live = players.filter(p => p.online);
+        const canPlay = live.length >= g.minTotal && live.filter(p=>!p.isBot).length >= g.minHuman && (g.allowBots || !live.some(p=>p.isBot));
         const votes = Object.values(data.meta?.votes || {}).filter(v => v === g.id).length;
         
         return `
