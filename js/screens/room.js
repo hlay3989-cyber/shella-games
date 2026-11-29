@@ -6,6 +6,7 @@ import { Sound, vibrate } from '../core/sound.js';
 import { GAMES } from '../games/index.js';
 import { initFirebase } from '../firebase-config.js';
 import { initChat, cleanupChat } from '../core/chat.js';
+import { bankRoomPoints } from '../core/scoring.js';
 
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
@@ -61,6 +62,8 @@ export async function renderRoom(root, params) {
     try { if (unsubRoom) { unsubRoom(); unsubRoom = null; } } catch (e) { unsubRoom = null; }
     try { if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; } } catch (e) { activeGameObj = null; }
     try { cleanupChat(); } catch (e) {}
+    // نقاط اللعبة اللي لعبناها لحد لحظة الخروج بتتضاف لحسابنا (من غير ما نستنى عشان الخروج ميتأخرش)
+    try { bankRoomPoints(code, getUid(), roomData?.players, { force: true }); } catch (e) {}
     try { await leaveRoom(code, getUid()); } catch (e) {}
     offlineSince.clear();
     currentCode = null;
@@ -258,6 +261,9 @@ function renderUI(root, data, myUid) {
   const hostUid = data.meta?.hostUid;
   const isHost = myUid === hostUid;
   const status = data.meta?.status || 'lobby';
+
+  // نقاط الحساب الدايم: بتتضاف مرة واحدة لما نرجع اللوبي بعد لعبة، وفي أي حالة تانية بنسجل نقطة البداية بس
+  bankRoomPoints(currentCode, myUid, data.players, { onlyInit: status !== 'lobby' });
 
   // شاشة اللعب
   if (status === 'playing') {
