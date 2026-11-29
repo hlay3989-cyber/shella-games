@@ -247,3 +247,28 @@ export async function saveProfile(data) {
   notifyProfileChange();
   return currentProfile;
 }
+
+// بنزوّد النقاط الدايمة بالقيمة اللي اتكسبت بس (increment)، عمرنا ما بنكتب رقم كامل فوقها
+export async function addLifetimePoints(delta, bankId) {
+  delta = Math.floor(Number(delta));
+  if (!(delta > 0)) return false;
+  await waitForAuth();
+  const { db, auth } = await initFirebase();
+  const user = auth.currentUser;
+  if (!user) throw new Error('مفيش اتصال.. جرب تحدث الصفحة');
+
+  const { doc, updateDoc, increment, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+  await withTimeout(updateDoc(doc(db, 'users', user.uid), {
+    lifetimeScore: increment(delta),
+    lastBankId: String(bankId || ''),
+    updatedAt: serverTimestamp()
+  }), 8000);
+
+  // بعد ما السيرفر يقبل، نحدّث النسخة اللي على الموبايل
+  if (currentProfile) {
+    currentProfile = { ...currentProfile, lifetimeScore: (Number(currentProfile.lifetimeScore) || 0) + delta };
+    saveToLocal(currentProfile);
+    notifyProfileChange();
+  }
+  return true;
+}
