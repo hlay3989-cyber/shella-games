@@ -3,20 +3,27 @@ import { Sound } from './sound.js';
 const routes = new Map();
 let currentScreen = null;
 let currentParams = {};
-let blocker = null; 
+let currentCleanup = null; // دالة التنظيف اللي هتشتغل لما نسيب الشاشة
 
 export function registerRoute(name, handler) {
   routes.set(name, handler);
 }
 
-export function setBlocker(fn) {
-  blocker = fn;
+// بنسجل دالة التنظيف هنا عشان تشتغل مع زرار الشاشة وزرار التليفون
+export function setCleanup(fn) {
+  currentCleanup = fn;
 }
 
 export async function navigate(name, params = {}, { replace = false } = {}) {
   const handler = routes.get(name);
   if (!handler) return false;
   
+  // 1. لو في دالة تنظيف (زي الخروج من الغرفة)، بننفذها الأول
+  if (currentCleanup) {
+    try { await currentCleanup(); } catch (e) { console.warn("Cleanup error:", e); }
+    currentCleanup = null;
+  }
+
   const url = buildUrl(name, params);
   
   if (replace) {
@@ -27,7 +34,6 @@ export async function navigate(name, params = {}, { replace = false } = {}) {
   
   currentScreen = name;
   currentParams = params;
-  blocker = null; // بنصفر الحاجز أول ما نتنقل عشان منعلقش
   
   await renderScreen(name, params);
   return true;
@@ -65,24 +71,15 @@ async function renderScreen(name, params) {
 }
 
 export async function initRouter() {
+  // لما تدوس زرار الرجوع بتاع التليفون
   window.addEventListener('popstate', async (e) => {
-    const state = e.state;
-    
-    if (blocker) {
-      const allowed = await blocker();
-      if (!allowed) {
-        // لو المستخدم رفض الخروج، بنرجعه لمكانه
-        window.history.pushState(
-          { name: currentScreen, params: currentParams },
-          '',
-          window.location.href
-        );
-        return;
-      }
-      blocker = null; 
+    // 1. بننفذ التنظيف الأول (لو كنا في غرفة، هنخرج منها)
+    if (currentCleanup) {
+      try { await currentCleanup(); } catch (e) { console.warn("Cleanup error:", e); }
+      currentCleanup = null;
     }
-    
-    const parsed = state || parseUrl();
+
+    const parsed = e.state || parseUrl();
     currentScreen = parsed.name;
     currentParams = parsed.params || {};
     
