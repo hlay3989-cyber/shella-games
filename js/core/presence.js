@@ -3,9 +3,17 @@ import { waitForAuth } from './session.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 10;
+const EMPTY_ROOM_MS = 90000; // الغرفة الفاضية (من غير بشر متصلين) بتتمسح بعد 90 ثانية
+const DB_URL = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 
 let deletionQueue = [];
 let isDeleting = false;
+const emptySeen = new Map(); // أول مرة شفنا الغرفة فاضية (في الذاكرة بس)
+
+// حالة الاتصال الحالية للاعب ده في الغرفة
+let connUnsub = null;
+let watchedKey = null;
+let myConnRef = null;
 
 async function processDeletionQueue(rtdb) {
   if (isDeleting || deletionQueue.length === 0) return;
@@ -13,12 +21,19 @@ async function processDeletionQueue(rtdb) {
   const code = deletionQueue.shift();
   
   try {
-    const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    const { ref, remove } = await import(DB_URL);
     await remove(ref(rtdb, `rooms/${code}`));
   } catch (e) {}
   
   isDeleting = false;
   setTimeout(() => processDeletionQueue(rtdb), 2000); // كل ثانيتين
+}
+
+// اللاعب متصل لو عنده اتصال واحد على الأقل (الكمبيوتر دايماً متصل)
+export function isOnline(p) {
+  if (!p) return false;
+  if (p.isBot) return true;
+  return !!(p.conns && Object.keys(p.conns).length > 0);
 }
 
 export function generateRoomCode() {
@@ -32,10 +47,49 @@ export function isValidRoomCode(code) {
   return /^[A-Z0-9]{4}$/.test(code.toUpperCase());
 }
 
+// بنراقب اتصال الموبايل بالإنترنت: كل مرة يتصل بنسجل "اتصال" جديد، ولما يفصل Firebase بيمسحه لوحده
+async function startWatching(code, uid, force) {
+  const key = code + ':' + uid;
+  if (!force && watchedKey === key && connUnsub) return;
+  stopWatching();
+  watchedKey = key;
+
+  const { rtdb } = await initFirebase();
+  const { ref, get, set, push, onValue, onDisconnect } = await import(DB_URL);
+  const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
+
+  await new Promise((resolve) => {
+    let first = true;
+    const done = () => { if (first) { first = false; resolve(); } };
+    setTimeout(done, 5000); // لو النت بطيء منعلقش
+
+    connUnsub = onValue(ref(rtdb, '.info/connected'), async (snap) => {
+      if (snap.val() !== true) return;
+      try {
+        // لو اللاعب اتشال من الغرفة (طرد أو خروج) منكتبهوش تاني
+        const mine = await get(myRef);
+        if (mine.exists()) {
+          const connRef = push(ref(rtdb, `rooms/${code}/players/${uid}/conns`));
+          await onDisconnect(connRef).remove();
+          await set(connRef, true);
+          myConnRef = connRef;
+        }
+      } catch (e) {}
+      done();
+    });
+  });
+}
+
+function stopWatching() {
+  if (connUnsub) { try { connUnsub(); } catch (e) {} }
+  connUnsub = null;
+  watchedKey = null;
+}
+
 export async function createRoom(profile) {
   await waitForAuth();
   const { auth, rtdb } = await initFirebase();
-  const { ref, set, get } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, set, get } = await import(DB_URL);
   
   const user = auth.currentUser;
   if (!user) throw new Error('لسه بنجهز حسابك.. استنى ثانية وجرب تاني');
@@ -63,7 +117,7 @@ export async function createRoom(profile) {
 export async function joinRoom(code, profile, knownMeta = null) {
   await waitForAuth();
   const { auth, rtdb } = await initFirebase();
-  const { ref, get, set, update, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, get, set, update } = await import(DB_URL);
 
   const user = auth.currentUser;
   if (!user) throw new Error('لسه بنجهز حسابك.. استنى ثانية وجرب تاني');
@@ -86,9 +140,9 @@ export async function joinRoom(code, profile, knownMeta = null) {
   
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
 
+  // لاعب راجع (رفريش أو النت قطع): بياناته ونقطاته لسه موجودة، بنوصله بس تاني
   if (players[uid]) {
-    await update(myRef, { online: true, lastSeen: Date.now() });
-    onDisconnect(myRef).remove(); 
+    await startWatching(code, uid, false);
     await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: null });
     return code;
   }
@@ -97,23 +151,28 @@ export async function joinRoom(code, profile, knownMeta = null) {
   
   const newPlayer = {
     uid, name: profile.name, avatarId: profile.avatarId, color: profile.color, photo: profile.photo || null,
-    joinedAt: Date.now(), online: true, lastSeen: Date.now(), score: 0
+    joinedAt: Date.now(), score: 0
   };
   
   await set(myRef, newPlayer);
-  onDisconnect(myRef).remove(); 
+  await startWatching(code, uid, true);
   await update(ref(rtdb, `rooms/${code}/meta`), { lastEmptyAt: null });
   
   return code;
 }
 
+// الخروج بإرادة اللاعب: بنشيله من الغرفة خالص
 export async function leaveRoom(code, uid) {
   if (!code || !uid) return;
   const { rtdb } = await initFirebase();
-  const { ref, remove, get, update, onDisconnect } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, remove, get, update, onDisconnect } = await import(DB_URL);
 
   const myRef = ref(rtdb, `rooms/${code}/players/${uid}`);
-  try { await onDisconnect(myRef).cancel(); } catch (e) {}
+  if (watchedKey === `${code}:${uid}`) {
+    try { if (myConnRef) await onDisconnect(myConnRef).cancel(); } catch (e) {}
+    stopWatching();
+    myConnRef = null;
+  }
   try { await remove(myRef); } catch (e) {}
   
   try {
@@ -130,7 +189,7 @@ export async function leaveRoom(code, uid) {
 
 export async function subscribeRoom(code, callback) {
   const { rtdb } = await initFirebase();
-  const { ref, onValue } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, onValue } = await import(DB_URL);
   return onValue(ref(rtdb, `rooms/${code}`), (snap) => callback(snap.val() || null));
 }
 
@@ -139,34 +198,39 @@ export async function subscribeToPublicRooms(callback) {
   const { auth, rtdb } = await initFirebase();
   if (!auth.currentUser) return () => {};
 
-  const { ref, onValue } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, onValue } = await import(DB_URL);
 
   return onValue(ref(rtdb, 'rooms'), (snap) => {
     const data = snap.val() || {};
+    const now = Date.now();
     const publicRooms = [];
+    const seenCodes = new Set();
     
     for (const [code, room] of Object.entries(data)) {
+      seenCodes.add(code);
       const players = room.players ? Object.values(room.players) : [];
-      // الغرفة فاضية لو مفيش فيها بشر (الكمبيوتر مش بيحسب)
-      const isEmpty = players.filter(pl => !pl.isBot).length === 0;
+      // الغرفة فاضية لو مفيش فيها بشر متصلين (الكمبيوتر مش بيحسب)
+      const onlineHumans = players.filter(pl => !pl.isBot && isOnline(pl));
+      const isEmpty = onlineHumans.length === 0;
       const createdAt = room.meta?.createdAt || 0;
-      const lastEmptyAt = room.meta?.lastEmptyAt || createdAt;
-      
-      const timeSinceEmpty = Date.now() - lastEmptyAt;
 
-      // لو فاضية بقالها 50 ثانية، بنمسحها
-      if (isEmpty && timeSinceEmpty > 50000) {
-        if (!deletionQueue.includes(code)) deletionQueue.push(code);
-        continue; 
-      }
-
-      // لو فاضية بس لسه مخلصتش 50 ثانية
       if (isEmpty) {
+        if (!emptySeen.has(code)) emptySeen.set(code, now);
+        const firstSeen = emptySeen.get(code);
+        const since = Math.min(firstSeen, room.meta?.lastEmptyAt || firstSeen);
+
+        // لو فاضية بقالها 90 ثانية، بنمسحها
+        if (now - since > EMPTY_ROOM_MS) {
+          if (!deletionQueue.includes(code)) deletionQueue.push(code);
+          continue;
+        }
         publicRooms.push({
           code, hostName: room.meta?.hostName || 'لاعب', playerCount: 0, createdAt: createdAt, isEmpty: true
         });
         continue;
       }
+
+      emptySeen.delete(code);
 
       // الغرف اللي فيها لاعبين
       if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
@@ -175,6 +239,11 @@ export async function subscribeToPublicRooms(callback) {
         });
       }
     }
+
+    for (const c of Array.from(emptySeen.keys())) {
+      if (!seenCodes.has(c)) emptySeen.delete(c);
+    }
+
     publicRooms.sort((a, b) => b.createdAt - a.createdAt);
     
     processDeletionQueue(rtdb);
@@ -184,7 +253,7 @@ export async function subscribeToPublicRooms(callback) {
 
 export async function transferLeadershipIfNeeded(code, currentHostUid) {
   const { rtdb } = await initFirebase();
-  const { ref, get, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, get, update } = await import(DB_URL);
 
   const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
   if (!playersSnap.exists()) return null;
@@ -192,10 +261,10 @@ export async function transferLeadershipIfNeeded(code, currentHostUid) {
   const players = playersSnap.val();
   const host = players[currentHostUid];
   
-  if (host && host.online) return currentHostUid;
+  if (host && isOnline(host)) return currentHostUid;
   
   const candidates = Object.values(players)
-    .filter(p => p.uid !== currentHostUid && p.online && !p.isBot)
+    .filter(p => p.uid !== currentHostUid && !p.isBot && isOnline(p))
     .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
     
   if (candidates.length === 0) return null;
@@ -206,4 +275,4 @@ export async function transferLeadershipIfNeeded(code, currentHostUid) {
     hostName: candidates[0].name
   });
   return newHostUid;
-         }
+}
