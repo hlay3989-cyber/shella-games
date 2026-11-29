@@ -168,6 +168,7 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
           const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
           const updates = {};
           Object.entries(points).forEach(([uid, pts]) => {
+            if (!players[uid]) return; // لاعب خرج: منكتبش نقاط لمكانه
             const currentP = players[uid]?.score || 0;
             updates[`rooms/${roomCode}/players/${uid}/score`] = currentP + pts;
           });
