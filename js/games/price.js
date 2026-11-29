@@ -11,6 +11,7 @@ export function createPrice(roomCode, myUid, players, isHost) {
       const { ref, onValue, get, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
       
       const stateRef = ref(rtdb, `rooms/${roomCode}/gameState`);
+      { const c0 = root.querySelector('#room-content'); if (c0) c0.dataset.sig = ''; }
       if (isHost) {
         const snap = await get(stateRef);
         if (!snap.exists()) {
@@ -30,6 +31,10 @@ export function createPrice(roomCode, myUid, players, isHost) {
         const content = root.querySelector('#room-content');
         if (state.phase === 'guessing') {
           const hasGuessed = state.guesses && state.guesses[myUid];
+          // منرسمش الشاشة تاني إلا لو حاجة اتغيرت عندي (عشان الكيبورد ميقفلش ويفضل اللي كتبته)
+          const sig = 'g' + state.round + ':' + (hasGuessed ? 1 : 0);
+          if (content.dataset.sig !== sig) {
+          content.dataset.sig = sig;
           content.innerHTML = `
             <div class="card">
               <h2 class="center" style="font-size: 18px;">كام سعر: ${state.item.item}؟</h2>
@@ -50,6 +55,8 @@ export function createPrice(roomCode, myUid, players, isHost) {
               const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
               await update(ref(rtdb, `rooms/${roomCode}/gameState/guesses`), { [myUid]: val });
             });
+          }
+
           }
 
           if (isHost && !settled) {
@@ -79,7 +86,8 @@ export function createPrice(roomCode, myUid, players, isHost) {
           }
         }
 
-        if (state.phase === 'reveal') {
+        if (state.phase === 'reveal' && content.dataset.sig !== 'reveal') {
+          content.dataset.sig = 'reveal';
           content.innerHTML = `
             <div class="card center">
               <h2 class="page-title" style="font-size:20px;">${state.item.item}</h2>
