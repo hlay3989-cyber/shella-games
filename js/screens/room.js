@@ -9,12 +9,14 @@ import { initFirebase } from '../firebase-config.js';
 let unsubRoom = null;
 let currentCode = null;
 let roomData = null;
+let isCleaningUp = false;
 
 export async function renderRoom(root, params) {
   const code = params.code;
   if (!code) { navigate('home', {}, { replace: true }); return; }
   
   currentCode = code;
+  isCleaningUp = false;
   const myUid = getUid();
   const profile = getProfile();
   
@@ -24,8 +26,20 @@ export async function renderRoom(root, params) {
       <div class="skeleton" style="height:200px; margin-bottom:16px;"></div>
     </div>
   `;
+
+  // دالة المسح والتنظيف
+  const cleanup = () => {
+    if (isCleaningUp) return;
+    isCleaningUp = true;
+    if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+    if (currentCode && getUid()) {
+      leaveRoom(currentCode, getUid());
+    }
+    currentCode = null;
+    roomData = null;
+  };
   
-  // توحيد مسار الخروج
+  // دالة الخروج اللي بتسأل وتنفذ
   const handleExit = async () => {
     const ok = await showModal({
       title: 'تخرج من الغرفة؟',
@@ -33,21 +47,17 @@ export async function renderRoom(root, params) {
       confirmText: 'خروج',
       danger: true
     });
-    
     if (ok) {
-      if (unsubRoom) { unsubRoom(); unsubRoom = null; }
-      if (currentCode && getUid()) {
-        try { await leaveRoom(currentCode, getUid()); } catch(e) {}
-      }
-      currentCode = null;
-      roomData = null;
-      return true; // بنسمح بالخروج
+      cleanup();
+      return true;
     }
     return false;
   };
 
-  // بنحط الحاجز لزرار الرجوع بتاع التليفون
-  setBlocker(handleExit);
+  // 1. الحاجز لزرار التليفون (Back Button)
+  setBlocker(async () => {
+    return await handleExit();
+  });
   
   if (unsubRoom) { unsubRoom(); unsubRoom = null; }
   
@@ -128,7 +138,7 @@ function renderUI(root, data, myUid, handleExit) {
               <div style="margin-top:8px; font-size:12px; color:var(--primary); font-weight:bold;">
                 ${votes > 0 ? `أصوات: ${votes}` : ''}
               </div>
-              ${!g.allowBots && players.some(p=>p.isBot) ? '<div style="font-size:10px; color:var(--danger);">شيل الك كمبيوتر الأول</div>' : ''}
+              ${!g.allowBots && players.some(p=>p.isBot) ? '<div style="font-size:10px; color:var(--danger);">شيل الكمبيوتر الأول</div>' : ''}
               ${!canPlay ? `<div style="font-size:10px; color:var(--danger);">محتاج ${g.minTotal} لاعبين</div>` : ''}
             </button>
           `;
@@ -144,10 +154,12 @@ function renderUI(root, data, myUid, handleExit) {
       try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); Sound.success(); } catch (e) {}
     });
 
-    // زرار الخروج بيعمل نفس اللي زرار الموبايل بيعمله (بينادي handleExit)
+    // 2. الزرار اللي في الشاشة بيستدعي handleExit وبعدين يروح للرئيسية
     content.querySelector('#btn-leave')?.addEventListener('click', async () => {
       const ok = await handleExit();
-      if (ok) navigate('home', {}, { replace: true });
+      if (ok) {
+        navigate('home', {}, { replace: true });
+      }
     });
 
     if (isHost) {
@@ -252,12 +264,6 @@ async function kickPlayer(code, uid) {
   await remove(ref(rtdb, `rooms/${code}/players/${uid}`));
 }
 
-function cleanup() {
-  if (unsubRoom) { unsubRoom(); unsubRoom = null; }
-  currentCode = null;
-  roomData = null;
-}
-
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-                                                                   }
+}
