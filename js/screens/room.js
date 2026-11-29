@@ -1,6 +1,6 @@
 import { getProfile, getUid } from '../core/session.js';
 import { leaveRoom, subscribeRoom, transferLeadershipIfNeeded } from '../core/presence.js';
-import { navigate, setBlocker } from '../core/router.js';
+import { navigate, setCleanup } from '../core/router.js';
 import { showToast, showModal, renderAvatar } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
 import { GAMES } from '../games/index.js';
@@ -9,14 +9,12 @@ import { initFirebase } from '../firebase-config.js';
 let unsubRoom = null;
 let currentCode = null;
 let roomData = null;
-let isCleaningUp = false;
 
 export async function renderRoom(root, params) {
   const code = params.code;
   if (!code) { navigate('home', {}, { replace: true }); return; }
   
   currentCode = code;
-  isCleaningUp = false;
   const myUid = getUid();
   const profile = getProfile();
   
@@ -27,36 +25,14 @@ export async function renderRoom(root, params) {
     </div>
   `;
 
-  // دالة المسح والتنظيف
-  const cleanup = () => {
-    if (isCleaningUp) return;
-    isCleaningUp = true;
+  // هنا السحر: بنسجل دالة تنظيف تتشغل تلقائي لما نسيب الغرفة (بأي طريقة)
+  setCleanup(async () => {
     if (unsubRoom) { unsubRoom(); unsubRoom = null; }
     if (currentCode && getUid()) {
-      leaveRoom(currentCode, getUid());
+      try { await leaveRoom(currentCode, getUid()); } catch(e) {}
     }
     currentCode = null;
     roomData = null;
-  };
-  
-  // دالة الخروج اللي بتسأل وتنفذ
-  const handleExit = async () => {
-    const ok = await showModal({
-      title: 'تخرج من الغرفة؟',
-      message: 'هتسيب الشلة، وتقدر ترجع بالكود في أي وقت.',
-      confirmText: 'خروج',
-      danger: true
-    });
-    if (ok) {
-      cleanup();
-      return true;
-    }
-    return false;
-  };
-
-  // 1. الحاجز لزرار التليفون (Back Button)
-  setBlocker(async () => {
-    return await handleExit();
   });
   
   if (unsubRoom) { unsubRoom(); unsubRoom = null; }
@@ -64,8 +40,7 @@ export async function renderRoom(root, params) {
   unsubRoom = subscribeRoom(code, async (data) => {
     if (!data) {
       showToast('الغرفة اتقفلت', 'info');
-      cleanup();
-      navigate('home', {}, { replace: true });
+      navigate('home', {}, { replace: true }); // الـ Router هيتصرف وينضف
       return;
     }
     
@@ -81,15 +56,15 @@ export async function renderRoom(root, params) {
     
     if (!data.players?.[myUid]) {
        const { joinRoom } = await import('../core/presence.js');
-       try { await joinRoom(code, profile); } catch(e) { cleanup(); navigate('home'); }
+       try { await joinRoom(code, profile); } catch(e) { navigate('home'); }
        return;
     }
     
-    renderUI(root, data, myUid, handleExit);
+    renderUI(root, data, myUid);
   });
 }
 
-function renderUI(root, data, myUid, handleExit) {
+function renderUI(root, data, myUid) {
   const content = root.querySelector('#room-content');
   if (!content) return;
 
@@ -154,12 +129,10 @@ function renderUI(root, data, myUid, handleExit) {
       try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); Sound.success(); } catch (e) {}
     });
 
-    // 2. الزرار اللي في الشاشة بيستدعي handleExit وبعدين يروح للرئيسية
-    content.querySelector('#btn-leave')?.addEventListener('click', async () => {
-      const ok = await handleExit();
-      if (ok) {
-        navigate('home', {}, { replace: true });
-      }
+    // هنا الزرار اللي في الشاشة
+    content.querySelector('#btn-leave')?.addEventListener('click', () => {
+      // بمجرد ما نروح للرئيسية، دالة الـ setCleanup هتشتغل لوحدها وتخرجنا من الغرفة
+      navigate('home', {}, { replace: true });
     });
 
     if (isHost) {
@@ -266,4 +239,4 @@ async function kickPlayer(code, uid) {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+    }
