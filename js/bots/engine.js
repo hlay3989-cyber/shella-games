@@ -2,11 +2,10 @@ import { getRandomPersonality } from './personalities.js';
 import { getPhrase } from './phrases.js';
 import { initFirebase } from '../firebase-config.js';
 
-// عشان نمنع البوت من إنه يرد مرتين في نفس المرحلة
 const botTimers = new Map(); 
 
 export function runBots(roomCode, gameId, state, players, isHost) {
-  if (!isHost) return; // البوتات بتلعب من جهاز القائد بس
+  if (!isHost) return; 
 
   const bots = Object.values(players).filter(p => p.isBot);
   if (bots.length === 0) return;
@@ -18,7 +17,6 @@ export function runBots(roomCode, gameId, state, players, isHost) {
     const personality = getRandomPersonality();
     const delay = Math.floor(Math.random() * (personality.delay[1] - personality.delay[0] + 1)) + personality.delay[0];
 
-    // هنشغل البوت بعد تأخير عشوائي يحاكي البشر
     const timer = setTimeout(async () => {
       botTimers.delete(timerKey);
       await executeBotAction(roomCode, gameId, state, bot, personality);
@@ -34,7 +32,6 @@ async function executeBotAction(roomCode, gameId, state, bot, personality) {
 
   if (gameId === 'fib') {
     if (state.phase === 'writing') {
-      // البوت بيكتب إجابة كدابة
       const fakeAnswers = ['مش عارف', 'القاهرة', 'باريس', 'أكيد مش دي', 'إجابة عبيطة', 'الخرطوم', 'دبي'];
       const answer = fakeAnswers[Math.floor(Math.random() * fakeAnswers.length)];
       await update(ref(rtdb, `rooms/${roomCode}/gameState/answers`), { [bot.uid]: answer });
@@ -42,7 +39,6 @@ async function executeBotAction(roomCode, gameId, state, bot, personality) {
     }
 
     if (state.phase === 'voting') {
-      // البوت بيختار إجابة (بنسخة من ذكائه، ممكن يختار الصح وممكن يختار غلط)
       const isSmart = Math.random() < personality.accuracy;
       let choice = state.question.correct;
       
@@ -65,7 +61,6 @@ async function executeBotAction(roomCode, gameId, state, bot, personality) {
 
   if (gameId === 'price') {
     if (state.phase === 'guessing') {
-      // البوت بيخمن سعر قريب
       const noise = (Math.random() - 0.5) * (state.item.price * (1 - personality.accuracy));
       const guess = Math.max(1, Math.round(state.item.price + noise));
       await update(ref(rtdb, `rooms/${roomCode}/gameState/guesses`), { [bot.uid]: guess });
@@ -73,7 +68,6 @@ async function executeBotAction(roomCode, gameId, state, bot, personality) {
   }
 }
 
-// دالة عشان البوت يكتب في الشات
 export async function sendBotChat(roomCode, bot, text) {
   const { rtdb } = await initFirebase();
   const { ref, push } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
@@ -86,4 +80,4 @@ export async function sendBotChat(roomCode, bot, text) {
     color: bot.color || '#555',
     timestamp: Date.now()
   });
-        }
+                           }
