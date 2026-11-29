@@ -1,3 +1,4 @@
+// js/screens/room.js
 import { getProfile, getUid } from '../core/session.js';
 import { leaveRoom, subscribeRoom, transferLeadershipIfNeeded } from '../core/presence.js';
 import { navigate, setCleanup } from '../core/router.js';
@@ -35,20 +36,22 @@ export async function renderRoom(root, params) {
   initChat(code);
 
   setCleanup(async () => {
-    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
-    if (unsubRoom) { unsubRoom(); unsubRoom = null; }
-    if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; }
-    cleanupChat();
-    if (currentCode && getUid()) {
-      try { await leaveRoom(currentCode, getUid()); } catch(e) {}
-    }
+    // كل خطوة لوحدها في try عشان لو واحدة باظت الباقي يكمل (وأهمه الخروج من الغرفة)
+    try { if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; } } catch (e) {}
+    try { if (unsubRoom) { unsubRoom(); unsubRoom = null; } } catch (e) { unsubRoom = null; }
+    try { if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; } } catch (e) { activeGameObj = null; }
+    try { cleanupChat(); } catch (e) {}
+    try { await leaveRoom(code, getUid()); } catch (e) {}
     currentCode = null;
     roomData = null;
   });
   
   if (unsubRoom) { unsubRoom(); unsubRoom = null; }
   
-  unsubRoom = subscribeRoom(code, async (data) => {
+  // subscribeRoom دالة async بترجّع Promise، فبنلفّها عشان تبقى دالة إلغاء عادية
+  const subPromise = subscribeRoom(code, async (data) => {
+    // لو خرجنا من الغرفة دي خلاص، نتجاهل أي تحديث متأخر
+    if (currentCode !== code) return;
     if (!data) {
       showToast('الغرفة اتقفلت', 'info');
       navigate('home', {}, { replace: true });
@@ -73,6 +76,9 @@ export async function renderRoom(root, params) {
     
     renderUI(root, data, myUid);
   });
+  unsubRoom = () => {
+    subPromise.then(fn => { if (typeof fn === 'function') fn(); }).catch(() => {});
+  };
 }
 
 function renderUI(root, data, myUid) {
@@ -264,20 +270,4 @@ async function voteForGame(code, uid, gameId) {
 async function addBot(code, currentPlayers) {
   if (Object.keys(currentPlayers).length >= 7) return;
   const { rtdb } = await initFirebase();
-  const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-  const botId = 'bot_' + Math.random().toString(36).substring(7);
-  const botName = 'بوت ' + Math.floor(Math.random()*100);
-  await set(ref(rtdb, `rooms/${code}/players/${botId}`), {
-    uid: botId, name: botName, avatarId: 0, color: '#555', isBot: true, joinedAt: Date.now(), online: true, score: 0
-  });
-}
-
-async function kickPlayer(code, uid) {
-  const { rtdb } = await initFirebase();
-  const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-  await remove(ref(rtdb, `rooms/${code}/players/${uid}`));
-}
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    }
+  const { re
