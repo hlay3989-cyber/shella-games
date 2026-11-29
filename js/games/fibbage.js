@@ -1,7 +1,8 @@
 import { initFirebase } from '../firebase-config.js';
-import { showToast, renderAvatar } from '../core/ui.js';
+import { showToast } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { generateQuestion } from '../content/questions-engine.js';
+import { runBots } from '../bots/engine.js';
 
 export function createFibbage(roomCode, myUid, players, isHost) {
   let unsub = null;
@@ -12,7 +13,6 @@ export function createFibbage(roomCode, myUid, players, isHost) {
       const { rtdb } = await initFirebase();
       const { ref, onValue } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
 
-      // كقائد، لو مفيش لعبة شغالة، نبدأ واحدة
       if (isHost) {
         const stateRef = ref(rtdb, refPath);
         const { get, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
@@ -33,6 +33,7 @@ export function createFibbage(roomCode, myUid, players, isHost) {
       unsub = onValue(ref(rtdb, refPath), (snap) => {
         const state = snap.val();
         if (!state) return;
+        runBots(roomCode, 'fib', state, players, isHost);
         renderGame(root, state, myUid, players, isHost, roomCode, onEnd);
       });
     },
@@ -76,14 +77,12 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
       });
     }
 
-    // القائد بيراقب لو الكل جاوب، ينقل للاختيار
     if (isHost) {
       const humans = playerArray.filter(p => !p.isBot);
       const allAnswered = humans.every(p => state.answers && state.answers[p.uid]);
       
       if (allAnswered && humans.length > 0) {
         setTimeout(async () => {
-          // تجهيز الإجابات المخلوطة
           const allOptions = [state.question.correct, ...Object.values(state.answers)];
           const uniqueOptions = [...new Set(allOptions)].sort(() => 0.5 - Math.random());
           
@@ -133,21 +132,18 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
 
     if (isHost) {
       const humans = playerArray.filter(p => !p.isBot);
-      const validVoters = humans.filter(p => state.answers[p.uid] !== state.question.correct); // اللي جاوب الصح مبيصوتش
+      const validVoters = humans.filter(p => state.answers[p.uid] !== state.question.correct); 
       const allVoted = validVoters.every(p => state.votes && state.votes[p.uid]);
 
       if ((allVoted || validVoters.length === 0) && humans.length > 0) {
         setTimeout(async () => {
-          // حساب النقاط
           const points = {};
           playerArray.forEach(p => points[p.uid] = 0);
 
-          // نقاط الإجابة الصح
           Object.entries(state.votes || {}).forEach(([voterUid, votedOpt]) => {
             if (votedOpt === state.question.correct) {
               points[voterUid] = (points[voterUid] || 0) + 20;
             } else {
-              // نقاط الخداع
               const fooledUid = Object.keys(state.answers).find(uid => state.answers[uid] === votedOpt);
               if (fooledUid && fooledUid !== voterUid) {
                 points[fooledUid] = (points[fooledUid] || 0) + 10;
@@ -155,7 +151,6 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
             }
           });
 
-          // إضافة النقاط في الغرفة
           const { rtdb } = await initFirebase();
           const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
           const updates = {};
@@ -166,7 +161,6 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
 
           await update(ref(rtdb), updates);
           
-          // الانتقال للجولة الجاية أو النهاية
           const nextRound = state.round + 1;
           if (nextRound > state.maxRounds) {
              await update(ref(rtdb, `rooms/${roomCode}/gameState`), { phase: 'finished' });
@@ -181,4 +175,4 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
       }
     }
   }
-  }
+        }
