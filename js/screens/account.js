@@ -1,9 +1,17 @@
-import { getProfile, isGoogleLinked, linkWithGoogle, loginWithGoogleAndMerge, logout, deleteAccount, getUserEmail } from '../core/session.js';
+import { getProfile, isGoogleLinked, linkWithGoogle, loginWithGoogleAndMerge, logout, deleteAccount, getUserEmail, waitForAuth } from '../core/session.js';
 import { navigate } from '../core/router.js';
 import { showToast, showModal } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 
 export async function renderAccount(root) {
+  // نعرض هيكل تحميل لحد ما Firebase يخلّص استرجاع تسجيل دخولك (عشان منظهرش ضيف بالغلط)
+  root.innerHTML = `
+    <h1 class="page-title">إعدادات الحساب</h1>
+    <div class="skeleton" style="height:120px; margin-bottom:16px;"></div>
+    <div class="skeleton" style="height:100px;"></div>
+  `;
+  await waitForAuth();
+
   const profile = getProfile();
   if (!profile) {
     navigate('profile', {}, { replace: true });
@@ -21,7 +29,7 @@ export async function renderAccount(root) {
       <div class="row" style="align-items: center; margin-bottom: 16px;">
         <div style="font-size: 40px; margin-left: 16px;">👤</div>
         <div>
-          <h3 style="margin: 0;">${profile.name}</h3>
+          <h3 style="margin: 0;">${escapeHtml(profile.name)}</h3>
           <p class="muted small" style="margin: 0;">${email ? email : 'حساب ضيف (مش مربوط)'}</p>
         </div>
       </div>
@@ -141,3 +149,7 @@ export async function renderAccount(root) {
 
   root.querySelector('#btn-back').addEventListener('click', () => navigate('home'));
           }
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
