@@ -179,7 +179,7 @@ function renderUI(root, data, myUid) {
     </div>
 
     <div class="row justify-between mt-md mb-sm">
-      <h3 style="font-size:16px;">اللاعبين (${players.length}/7)</h3>
+      <h3 style="font-size:16px;">اللاعبين (${players.length}/10)</h3>
       ${isHost ? `<button class="btn btn-sm btn-secondary" id="btn-add-bot" style="padding:4px 8px; min-height:32px; font-size:12px;">+ كمبيوتر 🤖</button>` : ''}
     </div>
 
@@ -273,7 +273,7 @@ async function voteForGame(code, uid, gameId) {
 }
 
 async function addBot(code, currentPlayers) {
-  if (Object.keys(currentPlayers).length >= 7) return;
+  if (Object.keys(currentPlayers).length >= 10) return;
   const { rtdb } = await initFirebase();
   const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
   const botId = 'bot_' + Math.random().toString(36).substring(7);
