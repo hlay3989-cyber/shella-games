@@ -1,4 +1,3 @@
-// js/screens/room.js
 import { getProfile, getUid } from '../core/session.js';
 import { leaveRoom, subscribeRoom, transferLeadershipIfNeeded } from '../core/presence.js';
 import { navigate, setCleanup } from '../core/router.js';
@@ -68,7 +67,7 @@ export async function renderRoom(root, params) {
        await transferLeadershipIfNeeded(code, data.meta.hostUid);
     }
     
-        if (!data.players?.[myUid]) {
+    if (!data.players?.[myUid]) {
        // لو القائد طردنا، نخرج ومنرجعش تاني
        if (data.kicked?.[myUid]) {
          showToast('القائد طردك من الغرفة', 'info');
@@ -76,6 +75,9 @@ export async function renderRoom(root, params) {
          return;
        }
        const { joinRoom } = await import('../core/presence.js');
+       try { await joinRoom(code, profile); } catch(e) { navigate('home'); }
+       return;
+    }
     
     renderUI(root, data, myUid);
   });
@@ -293,4 +295,4 @@ async function kickPlayer(code, uid) {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+    }
