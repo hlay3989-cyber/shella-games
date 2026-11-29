@@ -1,5 +1,5 @@
 import { getProfile, getUid } from '../core/session.js';
-import { joinRoom, leaveRoom, subscribeRoom, transferLeadershipIfNeeded, isOnline } from '../core/presence.js';
+import { joinRoom, leaveRoom, subscribeRoom, transferLeadershipIfNeeded, isOnline, initServerClock, serverNow } from '../core/presence.js';
 import { navigate, setCleanup, setBackGuard } from '../core/router.js';
 import { showToast, showModal, renderAvatar } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
@@ -17,6 +17,7 @@ let roomData = null;
 let activeGameObj = null;
 let countdownTimer = null; // عشان نقفل العداد لو خرجنا
 let hostWatch = null; // مراقب دوري بيتأكد إن فيه قائد موجود
+let starting = false; // عشان ضغطتين على ابدأ ميبدوش مرتين
 let hostOfflineSince = null; // من امتى القائد أوفلاين (عشان نديله مهلة قبل ما ننقل القيادة)
 const offlineSince = new Map(); // من امتى كل لاعب أوفلاين
 
@@ -50,6 +51,7 @@ export async function renderRoom(root, params) {
     return;
   }
 
+  await initServerClock(); // ساعة السيرفر عشان العد التنازلي يبقى واحد عند الكل
   initChat(code);
 
   setCleanup(async () => {
@@ -116,6 +118,29 @@ export async function renderRoom(root, params) {
     checkHost(code, d);
     trackOffline(code, d, myUid);
   }, 3000);
+}
+
+// بيحوّل الحالة من countdown لـ playing مرة واحدة بس (حتى لو أكتر من واحد حاول)
+async function requestPlay(code) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, runTransaction } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await runTransaction(ref(rtdb, `rooms/${code}/meta/status`), (cur) => (cur === 'countdown' ? 'playing' : undefined));
+  } catch (e) {}
+}
+
+// نهاية اللعبة: بتتنفذ مرة واحدة بس حتى لو كذا لاعب نادوا عليها في نفس اللحظة
+async function endGame(code) {
+  if (!code) return;
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, runTransaction, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    const result = await runTransaction(ref(rtdb, `rooms/${code}/meta/status`), (cur) => (cur === 'playing' ? 'lobby' : undefined));
+    // اللي نجح في التحويل بس هو اللي بينضف بيانات اللعبة
+    if (result.committed) {
+      try { await remove(ref(rtdb, `rooms/${code}/gameState`)); } catch (e) {}
+    }
+  } catch (e) { console.warn('نهاية اللعبة فشلت:', e); }
 }
 
 // "واحد" و"اتنين" بدل الأرقام عشان تبان طبيعية
@@ -231,15 +256,7 @@ function renderUI(root, data, myUid) {
     if (activeGameObj) return;
     
     const gameId = data.meta.currentGameId;
-    const onEnd = () => {
-      import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js').then(async ({ ref, update }) => {
-        const { rtdb } = await initFirebase();
-        await update(ref(rtdb, `rooms/${currentCode}/meta`), { status: 'lobby' });
-        await update(ref(rtdb, `rooms/${currentCode}/gameState`), null);
-        activeGameObj.cleanup();
-        activeGameObj = null;
-      });
-    };
+    const onEnd = () => endGame(currentCode);
 
     if (gameId === 'fib') activeGameObj = createFibbage(currentCode, myUid, onlinePlayersMap(data.players), isHost);
     else if (gameId === 'killer') activeGameObj = createKiller(currentCode, myUid, onlinePlayersMap(data.players), isHost);
@@ -247,9 +264,7 @@ function renderUI(root, data, myUid) {
     else {
       content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
       content.querySelector('#btn-end-mock')?.addEventListener('click', async () => {
-        const { rtdb } = await initFirebase();
-        const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-        await update(ref(rtdb, `rooms/${currentCode}/meta`), { status: 'lobby' });
+        endGame(currentCode);
       });
       return;
     }
@@ -264,22 +279,23 @@ function renderUI(root, data, myUid) {
     activeGameObj = null;
   }
 
-  // شاشة العد التنازلي
+  // شاشة العد التنازلي (بوقت السيرفر، فكل الموبايلات تشوف نفس الرقم)
   if (status === 'countdown') {
     if (countdownTimer) clearInterval(countdownTimer);
+    const startedAt = data.meta.gameStartedAt || serverNow();
+    let playRequested = false;
     
     const renderCountdown = () => {
-      const timePassed = Math.floor((Date.now() - (data.meta.gameStartedAt || Date.now())) / 1000);
-      const remaining = Math.max(0, 5 - timePassed);
+      const elapsed = (serverNow() - startedAt) / 1000;
+      const remaining = Math.max(0, 5 - Math.floor(elapsed));
 
       if (remaining <= 0) {
-        if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
-        // أي حد يقدر يحولها لـ playing عشان محدش يعلق
-        import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js').then(async ({ ref, update }) => {
-          const { rtdb } = await initFirebase();
-          await update(ref(rtdb, `rooms/${currentCode}/meta`), { status: 'playing' });
-        });
         content.innerHTML = `<div class="center" style="padding-top:50px;"><h2>بدأنا!</h2><div class="spinner" style="margin:20px auto;"></div></div>`;
+        // القائد بيحول اللعبة لـ playing، ولو القائد اتأخر أكتر من 4 ثواني أي لاعب يعملها
+        if (!playRequested && (isHost || elapsed >= 9)) {
+          playRequested = true;
+          requestPlay(currentCode);
+        }
         return;
       }
 
@@ -402,14 +418,24 @@ async function startGame(code, data, myUid) {
   }
   if (!winnerId) { winnerId = playable[Math.floor(Math.random() * playable.length)].id; }
   
-  const { rtdb } = await initFirebase();
-  const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  if (starting) return;
+  starting = true;
   try {
-    // بنسجل وقت البدء بس، والـ UI هو اللي هيحسب العداد
-    await update(ref(rtdb, `rooms/${code}/meta`), {
-      status: 'countdown', currentGameId: winnerId, gameStartedAt: Date.now()
+    const { rtdb } = await initFirebase();
+    const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    // كتابة واحدة: نبدأ العد بوقت السيرفر، ونمسح أصوات اللعبة اللي فاتت وأي بيانات قديمة
+    await update(ref(rtdb, `rooms/${code}`), {
+      'meta/status': 'countdown',
+      'meta/currentGameId': winnerId,
+      'meta/gameStartedAt': serverTimestamp(),
+      'meta/votes': null,
+      'gameState': null
     });
-  } catch (e) {}
+  } catch (e) {
+    showToast('معرفناش نبدأ اللعبة، جرّب تاني', 'error');
+  } finally {
+    starting = false;
+  }
 }
 
 async function voteForGame(code, uid, gameId) {
