@@ -7,7 +7,6 @@ export const PHRASES = {
   chat_reply: ['معاك', 'صح', 'لا مش فاهم', 'هههههه', 'الله ينور', 'أتفق معاك', 'إيه الكلام الكبير ده']
 };
 
-// دالة بتجيب جملة عشوائية
 export function getPhrase(category) {
   const arr = PHRASES[category] || PHRASES.chat_reply;
   return arr[Math.floor(Math.random() * arr.length)];
