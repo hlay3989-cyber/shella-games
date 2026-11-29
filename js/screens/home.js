@@ -131,7 +131,6 @@ export async function renderHome(root) {
       </div>
     `).join('');
 
-    // زراير الدخول للغرف الشغالة
     container.querySelectorAll('.join-public-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const code = btn.dataset.code;
@@ -150,7 +149,6 @@ export async function renderHome(root) {
       });
     });
 
-    // زراير حذف الغرف الفاضية
     container.querySelectorAll('.delete-room-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const code = btn.dataset.code;
@@ -223,4 +221,4 @@ function showJoinModal() {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+                 }
