@@ -1,6 +1,6 @@
 import { getProfile, getUid } from '../core/session.js';
 import { joinRoom, leaveRoom, subscribeRoom, transferLeadershipIfNeeded, isOnline } from '../core/presence.js';
-import { navigate, setCleanup } from '../core/router.js';
+import { navigate, setCleanup, setBackGuard } from '../core/router.js';
 import { showToast, showModal, renderAvatar } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
 import { GAMES } from '../games/index.js';
@@ -65,6 +65,9 @@ export async function renderRoom(root, params) {
     roomData = null;
   });
   
+  // زرار الرجوع بتاع التليفون: يسأل قبل ما يخرجنا من الغرفة أو اللعبة
+  setBackGuard(() => confirmLeave());
+
   if (unsubRoom) { unsubRoom(); unsubRoom = null; }
   
   // subscribeRoom دالة async بترجّع Promise، فبنلفّها عشان تبقى دالة إلغاء عادية
@@ -113,6 +116,19 @@ export async function renderRoom(root, params) {
     checkHost(code, d);
     trackOffline(code, d, myUid);
   }, 3000);
+}
+
+// نافذة تأكيد الخروج من الغرفة (بتتعرض مع زرار الخروج وزرار الرجوع)
+function confirmLeave() {
+  const st = roomData?.meta?.status;
+  const inGame = st === 'playing' || st === 'countdown';
+  return showModal({
+    title: 'تخرج من الغرفة؟',
+    message: inGame ? 'في لعبة شغالة دلوقتي، ولو خرجت هتسيبها.' : 'هترجع للرئيسية وتسيب الغرفة.',
+    confirmText: 'اخرج',
+    cancelText: 'خليك',
+    danger: true
+  });
 }
 
 // بيتأكد إن فيه قائد: لو القائد اتشال خالص ننقل فوراً، ولو أوفلاين نستنى 10 ثواني (ممكن يكون رفريش)
@@ -300,7 +316,10 @@ function renderUI(root, data, myUid) {
     try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); } catch (e) {}
   });
 
-  content.querySelector('#btn-leave')?.addEventListener('click', () => navigate('home', {}, { replace: true }));
+  content.querySelector('#btn-leave')?.addEventListener('click', async () => {
+    const ok = await confirmLeave();
+    if (ok) navigate('home', {}, { replace: true });
+  });
 
   if (isHost) {
     content.querySelector('#btn-add-bot')?.addEventListener('click', () => addBot(currentCode, data.players));
