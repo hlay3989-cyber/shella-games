@@ -203,24 +203,47 @@ export function getProfile() { return currentProfile; }
 export function hasProfile() { return !!currentProfile && typeof currentProfile.name === 'string' && currentProfile.name.length > 0; }
 export function getUid() { return currentProfile ? currentProfile.uid : (currentUser ? currentUser.uid : null); }
 
+// بنستنى عملية لحد مهلة معينة، ولو خلصت المهلة بنرمي خطأ
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))
+  ]);
+}
+
 export async function saveProfile(data) {
   await waitForAuth(); 
   const { db, auth } = await initFirebase();
   const user = auth.currentUser;
   if (!user) throw new Error('مفيش اتصال.. جرب تحدث الصفحة');
 
-  let uid = user.uid;
-  currentProfile = { ...(currentProfile || {}), ...data, uid };
+  const name = String(data.name || '').trim().slice(0, 16);
+  if (!name) throw new Error('اكتب اسمك الأول');
+  const rawAvatar = data.avatarId;
+  const avatarId = (rawAvatar === null || rawAvatar === undefined || isNaN(Number(rawAvatar))) ? 1 : Number(rawAvatar);
+  const color = String(data.color || '#7c5cff');
+  const photo = data.photo || null;
+
+  const { doc, getDoc, setDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+  const ref = doc(db, 'users', user.uid);
+  const payload = { name, avatarId, color, photo, updatedAt: serverTimestamp() };
+
+  try {
+    // الأول بنسأل السيرفر: الحساب موجود ولا لأ؟ (النقاط الدايمة بتتكتب مرة واحدة بس وقت إنشاء الحساب)
+    const snap = await withTimeout(getDoc(ref), 8000);
+    if (!snap.exists()) {
+      payload.createdAt = serverTimestamp();
+      payload.lifetimeScore = 0;
+    }
+    await withTimeout(setDoc(ref, payload, { merge: true }), 8000);
+  } catch (e) {
+    console.warn('فشل حفظ البروفايل:', e);
+    throw new Error('مقدرناش نحفظ على السيرفر.. اتأكد من النت وجرب تاني');
+  }
+
+  // بعد ما السيرفر يقبل الحفظ، نحدّث النسخة اللي على الموبايل
+  currentProfile = { ...(currentProfile || {}), name, avatarId, color, photo, uid: user.uid };
   saveToLocal(currentProfile);
   notifyProfileChange();
-  
-  try {
-    const { doc, setDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
-    const ref = doc(db, 'users', user.uid);
-    let isNew = !currentProfile.createdAt;
-    const payload = { name: String(data.name || '').trim().slice(0, 16), avatarId: Number(data.avatarId) || 1, color: String(data.color || '#7c5cff'), photo: data.photo || null, updatedAt: serverTimestamp() };
-    if (isNew) { payload.createdAt = serverTimestamp(); payload.lifetimeScore = 0; }
-    await setDoc(ref, payload, { merge: true });
-  } catch (e) {}
   return currentProfile;
-  }
+}
