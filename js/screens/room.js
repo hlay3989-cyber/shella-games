@@ -182,7 +182,7 @@ function checkGameViability(code, d, myUid) {
   const g = GAMES.find(x => x.id === d.meta?.currentGameId);
   if (!g) return;
   const now = Date.now();
-  const present = Object.values(d.players || {}).filter(p => {
+  const present = Object.values(d.players || {}).filter(p => inRoster(d.meta, p.uid)).filter(p => {
     if (p.isBot || p.online) return true;
     const since = offlineSince.get(p.uid);
     return !since || now - since <= 60000;
@@ -198,7 +198,7 @@ function checkGameViability(code, d, myUid) {
 // بنحدّث قايمة لاعبين اللعبة الشغالة، ولو حد خرج أو رجع القائد بينبّه اللعبة عشان تحسب من جديد
 function syncGamePlayers(data, isHost) {
   if (!gamePlayers) return;
-  const live = onlinePlayersMap(data.players);
+  const live = gameRosterMap(data);
   let changed = false;
   for (const k of Object.keys(gamePlayers)) { if (!live[k]) { delete gamePlayers[k]; changed = true; } }
   for (const [k, p] of Object.entries(live)) { if (!gamePlayers[k]) changed = true; gamePlayers[k] = p; }
@@ -304,6 +304,21 @@ async function removeStalePlayer(code, uid) {
   } catch (e) {}
 }
 
+// القايمة اللي اتسجلت وقت بداية اللعبة: اللي دخل بعدها مشاهد لحد اللعبة الجاية (لو مفيش قايمة، الكل بيلعب)
+function inRoster(meta, uid) {
+  const rs = meta?.roster;
+  return !rs || !!rs[uid];
+}
+
+// لاعبين اللعبة الشغالة: المتصلين واللي كانوا في القايمة وقت البداية
+function gameRosterMap(data) {
+  const out = {};
+  for (const [k, p] of Object.entries(data.players || {})) {
+    if (p.online && inRoster(data.meta, k)) out[k] = p;
+  }
+  return out;
+}
+
 // الألعاب بتاخد اللاعبين المتصلين بس
 function onlinePlayersMap(playersObj) {
   const out = {};
@@ -327,13 +342,20 @@ function renderUI(root, data, myUid) {
   // شاشة اللعب
   if (status === 'playing') {
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+    // دخلت في نص لعبة شغالة: مشاهد لحد اللعبة الجاية (نقاطي مش بتتأثر بالعبة دي)
+    if (!inRoster(data.meta, myUid) && !isHost) {
+      if (activeGameObj) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
+      content.innerHTML = `<div class="card center" style="margin-top:40px;"><div style="font-size:40px;">👀</div><h2 class="page-title" style="font-size:20px; margin:12px 0;">في لعبة شغالة دلوقتي</h2><p class="muted small">هتدخل اللعبة الجاية أول ما تخلص.</p><div class="spinner" style="margin:20px auto;"></div></div>`;
+      return;
+    }
+
     // لو القيادة اتنقلت ليا وسط اللعبة، بنعيد بناء اللعبة وأنا قائد عشان أكمّلها
     if (activeGameObj && activeGameIsHost !== isHost) {
       try { activeGameObj.cleanup(); } catch (e) {}
       activeGameObj = null; gamePlayers = null;
     }
     if (activeGameObj) { syncGamePlayers(data, isHost); return; }
-    gamePlayers = onlinePlayersMap(data.players);
+    gamePlayers = gameRosterMap(data);
     activeGameIsHost = isHost;
     
     const gameId = data.meta.currentGameId;
@@ -509,12 +531,16 @@ async function startGame(code, data, myUid) {
   try {
     const { rtdb } = await initFirebase();
     const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    // قايمة اللي هيلعبوا اللعبة دي (اللي يدخل بعد كده بيتفرج لحد اللعبة الجاية)
+    const roster = {};
+    live.forEach(p => { roster[p.uid] = true; });
     // كتابة واحدة: نبدأ العد بوقت السيرفر، ونمسح أصوات اللعبة اللي فاتت وأي بيانات قديمة
     await update(ref(rtdb, `rooms/${code}`), {
       'meta/status': 'countdown',
       'meta/currentGameId': winnerId,
       'meta/gameStartedAt': serverTimestamp(),
       'meta/votes': null,
+      'meta/roster': roster,
       'gameState': null
     });
   } catch (e) {
