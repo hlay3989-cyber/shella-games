@@ -1,0 +1,90 @@
+import { initFirebase } from '../firebase-config.js';
+import { PRICES } from '../content/banks/prices.js';
+
+export function createPrice(roomCode, myUid, players, isHost) {
+  let unsub = null;
+  return {
+    async init(root, onEnd) {
+      const { rtdb } = await initFirebase();
+      const { ref, onValue, get, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+      
+      const stateRef = ref(rtdb, `rooms/${roomCode}/gameState`);
+      if (isHost) {
+        const snap = await get(stateRef);
+        if (!snap.exists()) {
+          const item = PRICES[Math.floor(Math.random() * PRICES.length)];
+          await set(stateRef, {
+            phase: 'guessing', round: 1, item, guesses: {}
+          });
+        }
+      }
+
+      unsub = onValue(stateRef, (snap) => {
+        const state = snap.val();
+        if (!state) return;
+        
+        const content = root.querySelector('#room-content');
+        if (state.phase === 'guessing') {
+          const hasGuessed = state.guesses && state.guesses[myUid];
+          content.innerHTML = `
+            <div class="card">
+              <h2 class="center" style="font-size: 18px;">كام سعر: ${state.item.item}؟</h2>
+              <div class="center muted small mt-sm">(السعر بالجنيه المصري)</div>
+              
+              ${hasGuessed ? `<p class="success center mt-md">تم التخمين! مستنيين الباقي...</p>` : `
+                <input type="number" id="price-guess" class="input mt-md" placeholder="اكتب السعر التقريبي...">
+                <button class="btn btn-primary btn-block mt-md" id="btn-submit-price">تخمين</button>
+              `}
+            </div>
+          `;
+
+          if (!hasGuessed) {
+            content.querySelector('#btn-submit-price').addEventListener('click', async () => {
+              const val = Number(content.querySelector('#price-guess').value);
+              if (!val) return;
+              const { rtdb } = await initFirebase();
+              const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+              await update(ref(rtdb, `rooms/${roomCode}/gameState/guesses`), { [myUid]: val });
+            });
+          }
+
+          if (isHost) {
+            const humans = Object.values(players).filter(p => !p.isBot);
+            if (humans.every(p => state.guesses[p.uid])) {
+              setTimeout(async () => {
+                const { rtdb } = await initFirebase();
+                const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+                
+                // حساب مين الأقرب
+                let closestUid = null;
+                let minDiff = Infinity;
+                Object.entries(state.guesses).forEach(([uid, guess]) => {
+                  const diff = Math.abs(guess - state.item.price);
+                  if (diff < minDiff) { minDiff = diff; closestUid = uid; }
+                });
+
+                if (closestUid) {
+                  await update(ref(rtdb, `rooms/${roomCode}/players/${closestUid}/score`), (players[closestUid]?.score || 0) + 30);
+                }
+                
+                await update(ref(rtdb, `rooms/${roomCode}/gameState`), { phase: 'reveal' });
+                setTimeout(() => onEnd(), 4000);
+              }, 1000);
+            }
+          }
+        }
+
+        if (state.phase === 'reveal') {
+          content.innerHTML = `
+            <div class="card center">
+              <h2 class="page-title" style="font-size:20px;">${state.item.item}</h2>
+              <p class="muted">السعر الصح: <strong style="color:var(--success); font-size:24px;">${state.item.price} جنيه</strong></p>
+              <div class="spinner" style="margin:20px auto;"></div>
+            </div>
+          `;
+        }
+      });
+    },
+    cleanup() { if (unsub) unsub(); }
+  };
+                                                         }
