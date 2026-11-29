@@ -14,6 +14,6 @@ export const GAMES = [
   { id: 'justone', name: 'واحدة بس', icon: '1️⃣', desc: 'تعاونوا عشان تخمنوا الكلمة السرية', minHuman: 3, minTotal: 3, allowBots: false },
   { id: 'taboo', name: 'ممنوع الكلام', icon: '🚫', desc: 'وصف الكلمة من غير ما تقول الكلمات الممنوعة', minHuman: 4, minTotal: 4, allowBots: false },
   { id: 'wordle', name: 'سباق الكلمة', icon: '🟩', desc: 'خمن الكلمة المخفية في 6 محاولات', minHuman: 1, minTotal: 2, allowBots: true },
-  { id: 'auction', name: 'المزاد', icon: '🔨', desc: 'زايد على الأشياء واجمع أكبر ثروة', minHuman: 2, minTotal: 3, allowBots: true },
-  { id: 'bomb', name: 'القنبلة', icon: '💣', desc: 'اكتب كلمة فيها الحروف قبل ما القنبلة تنفجر', minHuman: 2, minTotal: 3, allowBots: true },
+  { id: 'auction', name: 'المزاد', icon: '🔨', desc: 'زايد على الأشياء واجمع أكبر ثروة', minHuman: 1, minTotal: 3, allowBots: true },
+  { id: 'bomb', name: 'القنبلة', icon: '💣', desc: 'اكتب كلمة فيها الحروف قبل ما القنبلة تنفجر', minHuman: 1, minTotal: 2, allowBots: true },
 ];
