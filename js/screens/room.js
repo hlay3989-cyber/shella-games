@@ -126,7 +126,7 @@ async function requestPlay(code) {
     const { rtdb } = await initFirebase();
     const { ref, runTransaction } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
     await runTransaction(ref(rtdb, `rooms/${code}/meta/status`), (cur) => (cur === 'countdown' ? 'playing' : undefined));
-  } catch (e) {}
+  } catch (e) { console.warn('تحويل اللعبة لشغالة فشل:', e); }
 }
 
 // نهاية اللعبة: بتتنفذ مرة واحدة بس حتى لو كذا لاعب نادوا عليها في نفس اللحظة
@@ -141,6 +141,15 @@ async function endGame(code) {
       try { await remove(ref(rtdb, `rooms/${code}/gameState`)); } catch (e) {}
     }
   } catch (e) { console.warn('نهاية اللعبة فشلت:', e); }
+}
+
+// لو اللعبة فشلت تبدأ: نعرض السبب على الشاشة بدل ما الشاشة تفضل معلقة
+function showGameError(content, err) {
+  console.error('اللعبة فشلت تبدأ:', err);
+  if (!content) return;
+  const msg = escapeHtml((err && (err.code || err.message)) || 'خطأ غير معروف');
+  content.innerHTML = `<div class="card center"><h2>اللعبة معرفتش تبدأ</h2><p class="muted small mt-sm" style="direction:ltr;">${msg}</p><button class="btn btn-primary mt-md" id="btn-err-end">رجوع للغرفة</button></div>`;
+  content.querySelector('#btn-err-end')?.addEventListener('click', () => endGame(currentCode));
 }
 
 // "واحد" و"اتنين" بدل الأرقام عشان تبان طبيعية
@@ -269,7 +278,10 @@ function renderUI(root, data, myUid) {
       return;
     }
 
-    activeGameObj.init(content, onEnd);
+    // الألعاب بتدوّر على #room-content جوه العنصر اللي بنديهولها، فلازم نديها root مش content نفسه
+    try {
+      Promise.resolve(activeGameObj.init(root, onEnd)).catch((err) => showGameError(content, err));
+    } catch (err) { showGameError(content, err); }
     return;
   }
 
@@ -295,6 +307,7 @@ function renderUI(root, data, myUid) {
         if (!playRequested && (isHost || elapsed >= 9)) {
           playRequested = true;
           requestPlay(currentCode);
+          setTimeout(() => { playRequested = false; }, 3000); // لو مجتش، نعيد المحاولة
         }
         return;
       }
