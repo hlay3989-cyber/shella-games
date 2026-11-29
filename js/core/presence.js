@@ -30,6 +30,29 @@ async function processDeletionQueue(rtdb) {
 }
 
 // اللاعب متصل لو عنده اتصال واحد على الأقل (الكمبيوتر دايماً متصل)
+// ساعة السيرفر: بنحسب الفرق بين ساعة الموبايل وساعة Firebase عشان كل اللاعبين يشوفوا نفس الوقت
+let serverOffset = 0;
+let clockWatching = false;
+
+export function serverNow() { return Date.now() + serverOffset; }
+
+export async function initServerClock() {
+  if (clockWatching) return;
+  clockWatching = true;
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, onValue } = await import(DB_URL);
+    await new Promise((resolve) => {
+      let first = true;
+      setTimeout(() => { if (first) { first = false; resolve(); } }, 3000); // لو النت بطيء منعلقش
+      onValue(ref(rtdb, '.info/serverTimeOffset'), (snap) => {
+        serverOffset = snap.val() || 0;
+        if (first) { first = false; resolve(); }
+      });
+    });
+  } catch (e) { clockWatching = false; }
+}
+
 export function isOnline(p) {
   if (!p) return false;
   if (p.isBot) return true;
