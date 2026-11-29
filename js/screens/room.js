@@ -21,6 +21,10 @@ let hostWatch = null; // مراقب دوري بيتأكد إن فيه قائد �
 let starting = false; // عشان ضغطتين على ابدأ ميبدوش مرتين
 let hostOfflineSince = null; // من امتى القائد أوفلاين (عشان نديله مهلة قبل ما ننقل القيادة)
 const offlineSince = new Map(); // من امتى كل لاعب أوفلاين
+let gamePlayers = null;       // لاعبين اللعبة الشغالة (نفس الأوبجكت اللي اللعبة ماسكاه، وبنحدّثه لحظياً)
+let activeGameIsHost = false; // اللعبة الشغالة اتبنت وأنا قائد ولا لأ
+let stopNotified = false;     // عشان رسالة إيقاف اللعبة تظهر مرة واحدة
+let stopping = false;
 
 export async function renderRoom(root, params) {
   const code = params.code;
@@ -29,6 +33,7 @@ export async function renderRoom(root, params) {
   currentCode = code;
   hostOfflineSince = null;
   offlineSince.clear();
+  gamePlayers = null; activeGameIsHost = false; stopNotified = false;
   const myUid = getUid();
   const profile = getProfile();
   
@@ -66,6 +71,7 @@ export async function renderRoom(root, params) {
     try { bankRoomPoints(code, getUid(), roomData?.players, { force: true }); } catch (e) {}
     try { await leaveRoom(code, getUid()); } catch (e) {}
     offlineSince.clear();
+    gamePlayers = null;
     currentCode = null;
     roomData = null;
   });
@@ -120,6 +126,7 @@ export async function renderRoom(root, params) {
     if (!d || currentCode !== code) return;
     checkHost(code, d);
     trackOffline(code, d, myUid);
+    checkGameViability(code, d, myUid);
   }, 3000);
 }
 
@@ -153,6 +160,57 @@ function showGameError(content, err) {
   const msg = escapeHtml((err && (err.code || err.message)) || 'خطأ غير معروف');
   content.innerHTML = `<div class="card center"><h2>اللعبة معرفتش تبدأ</h2><p class="muted small mt-sm" style="direction:ltr;">${msg}</p><button class="btn btn-primary mt-md" id="btn-err-end">رجوع للغرفة</button></div>`;
   content.querySelector('#btn-err-end')?.addEventListener('click', () => endGame(currentCode));
+}
+
+// نوقف اللعبة ونرجّع الكل للغرفة (بتتنفذ مرة واحدة حتى لو أكتر من لاعب نادوا عليها)
+async function stopGame(code, iAmHost) {
+  if (!code || stopping) return;
+  stopping = true;
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, runTransaction, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await runTransaction(ref(rtdb, `rooms/${code}/meta/status`), (cur) => ((cur === 'playing' || cur === 'countdown') ? 'lobby' : undefined));
+    if (iAmHost) { try { await remove(ref(rtdb, `rooms/${code}/gameState`)); } catch (e) {} }
+  } catch (e) { console.warn('إيقاف اللعبة فشل:', e); }
+  stopping = false;
+}
+
+// لو في لعبة أو عد تنازلي شغال: نتأكد إن العدد لسه كفاية للعبة دي. اللي خرج بيتشال فوراً، واللي النت قطع عنده بنديله دقيقة يرجع.
+function checkGameViability(code, d, myUid) {
+  const st = d.meta?.status;
+  if (st !== 'playing' && st !== 'countdown') { stopNotified = false; return; }
+  const g = GAMES.find(x => x.id === d.meta?.currentGameId);
+  if (!g) return;
+  const now = Date.now();
+  const present = Object.values(d.players || {}).filter(p => {
+    if (p.isBot || p.online) return true;
+    const since = offlineSince.get(p.uid);
+    return !since || now - since <= 60000;
+  });
+  if (gameStatus(g, present).ok) return;
+  if (!stopNotified) {
+    stopNotified = true;
+    showToast('اللعبة وقفت لأن عدد اللاعبين بقى أقل من المطلوب. نقاطك اتحفظت', 'info');
+  }
+  stopGame(code, d.meta?.hostUid === myUid);
+}
+
+// بنحدّث قايمة لاعبين اللعبة الشغالة، ولو حد خرج أو رجع القائد بينبّه اللعبة عشان تحسب من جديد
+function syncGamePlayers(data, isHost) {
+  if (!gamePlayers) return;
+  const live = onlinePlayersMap(data.players);
+  let changed = false;
+  for (const k of Object.keys(gamePlayers)) { if (!live[k]) { delete gamePlayers[k]; changed = true; } }
+  for (const [k, p] of Object.entries(live)) { if (!gamePlayers[k]) changed = true; gamePlayers[k] = p; }
+  if (changed && isHost) nudgeGame(currentCode);
+}
+
+async function nudgeGame(code) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, runTransaction } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await runTransaction(ref(rtdb, `rooms/${code}/gameState`), (cur) => (cur ? { ...cur, tick: Date.now() } : undefined));
+  } catch (e) {}
 }
 
 // "واحد" و"اتنين" بدل الأرقام عشان تبان طبيعية
@@ -264,18 +322,26 @@ function renderUI(root, data, myUid) {
 
   // نقاط الحساب الدايم: بتتضاف مرة واحدة لما نرجع اللوبي بعد لعبة، وفي أي حالة تانية بنسجل نقطة البداية بس
   bankRoomPoints(currentCode, myUid, data.players, { onlyInit: status !== 'lobby' });
+  checkGameViability(currentCode, data, myUid);
 
   // شاشة اللعب
   if (status === 'playing') {
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
-    if (activeGameObj) return;
+    // لو القيادة اتنقلت ليا وسط اللعبة، بنعيد بناء اللعبة وأنا قائد عشان أكمّلها
+    if (activeGameObj && activeGameIsHost !== isHost) {
+      try { activeGameObj.cleanup(); } catch (e) {}
+      activeGameObj = null; gamePlayers = null;
+    }
+    if (activeGameObj) { syncGamePlayers(data, isHost); return; }
+    gamePlayers = onlinePlayersMap(data.players);
+    activeGameIsHost = isHost;
     
     const gameId = data.meta.currentGameId;
     const onEnd = () => endGame(currentCode);
 
-    if (gameId === 'fib') activeGameObj = createFibbage(currentCode, myUid, onlinePlayersMap(data.players), isHost);
-    else if (gameId === 'killer') activeGameObj = createKiller(currentCode, myUid, onlinePlayersMap(data.players), isHost);
-    else if (gameId === 'price') activeGameObj = createPrice(currentCode, myUid, onlinePlayersMap(data.players), isHost);
+    if (gameId === 'fib') activeGameObj = createFibbage(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'killer') activeGameObj = createKiller(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'price') activeGameObj = createPrice(currentCode, myUid, gamePlayers, isHost);
     else {
       content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
       content.querySelector('#btn-end-mock')?.addEventListener('click', async () => {
@@ -295,6 +361,7 @@ function renderUI(root, data, myUid) {
   if (activeGameObj && status !== 'playing') {
     activeGameObj.cleanup();
     activeGameObj = null;
+    gamePlayers = null;
   }
 
   // شاشة العد التنازلي (بوقت السيرفر، فكل الموبايلات تشوف نفس الرقم)
