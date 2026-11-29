@@ -1,5 +1,6 @@
 import { initFirebase } from '../firebase-config.js';
 import { generateQuestion } from '../content/questions-engine.js';
+import { runBots } from '../bots/engine.js';
 
 export function createKiller(roomCode, myUid, players, isHost) {
   let unsub = null;
@@ -22,6 +23,8 @@ export function createKiller(roomCode, myUid, players, isHost) {
       unsub = onValue(stateRef, (snap) => {
         const state = snap.val();
         if (!state) return;
+        
+        runBots(roomCode, 'killer', state, players, isHost);
         
         const content = root.querySelector('#room-content');
         if (state.phase === 'question') {
@@ -83,4 +86,4 @@ export function createKiller(roomCode, myUid, players, isHost) {
     },
     cleanup() { if (unsub) unsub(); }
   };
-        }
+                      }
