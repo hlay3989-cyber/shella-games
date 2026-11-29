@@ -4,6 +4,7 @@ import { runBots } from '../bots/engine.js';
 
 export function createPrice(roomCode, myUid, players, isHost) {
   let unsub = null;
+  let settled = false;
   return {
     async init(root, onEnd) {
       const { rtdb } = await initFirebase();
@@ -51,12 +52,14 @@ export function createPrice(roomCode, myUid, players, isHost) {
             });
           }
 
-          if (isHost) {
+          if (isHost && !settled) {
             const humans = Object.values(players).filter(p => !p.isBot);
-            if (humans.every(p => state.guesses[p.uid])) {
+            const guessesNow = state.guesses || {};
+            if (humans.length > 0 && humans.every(p => guessesNow[p.uid])) {
+              settled = true; // عشان النقاط تتحسب مرة واحدة بس
               setTimeout(async () => {
                 const { rtdb } = await initFirebase();
-                const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+                const { ref, update, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
                 
                 let closestUid = null;
                 let minDiff = Infinity;
@@ -66,7 +69,7 @@ export function createPrice(roomCode, myUid, players, isHost) {
                 });
 
                 if (closestUid) {
-                  await update(ref(rtdb, `rooms/${roomCode}/players/${closestUid}/score`), (players[closestUid]?.score || 0) + 30);
+                  await set(ref(rtdb, `rooms/${roomCode}/players/${closestUid}/score`), (players[closestUid]?.score || 0) + 30);
                 }
                 
                 await update(ref(rtdb, `rooms/${roomCode}/gameState`), { phase: 'reveal' });
