@@ -1,5 +1,6 @@
 import { initFirebase } from '../firebase-config.js';
 import { PRICES } from '../content/banks/prices.js';
+import { runBots } from '../bots/engine.js';
 
 export function createPrice(roomCode, myUid, players, isHost) {
   let unsub = null;
@@ -22,6 +23,8 @@ export function createPrice(roomCode, myUid, players, isHost) {
       unsub = onValue(stateRef, (snap) => {
         const state = snap.val();
         if (!state) return;
+        
+        runBots(roomCode, 'price', state, players, isHost);
         
         const content = root.querySelector('#room-content');
         if (state.phase === 'guessing') {
@@ -55,7 +58,6 @@ export function createPrice(roomCode, myUid, players, isHost) {
                 const { rtdb } = await initFirebase();
                 const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
                 
-                // حساب مين الأقرب
                 let closestUid = null;
                 let minDiff = Infinity;
                 Object.entries(state.guesses).forEach(([uid, guess]) => {
@@ -87,4 +89,4 @@ export function createPrice(roomCode, myUid, players, isHost) {
     },
     cleanup() { if (unsub) unsub(); }
   };
-                                                         }
+                  }
