@@ -200,8 +200,22 @@ export async function subscribeToPublicRooms(callback) {
 
   const { ref, onValue } = await import(DB_URL);
 
-  return onValue(ref(rtdb, 'rooms'), (snap) => {
-    const data = snap.val() || {};
+  let latest = {};      // آخر بيانات وصلتنا من السيرفر
+  let lastJson = '';    // عشان منرسمش القايمة تاني لو مفيش تغيير
+  let timer = null;
+  let unsub = null;
+
+  const teardown = () => {
+    if (timer) { clearInterval(timer); timer = null; }
+    if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
+  };
+
+  // الفحص ده بيتعمل مع كل تحديث، وكمان كل 10 ثواني حتى لو مفيش تحديث (عشان الغرف الفاضية تتمسح لوحدها)
+  const evaluate = () => {
+    // لو خرجنا من الشاشة الرئيسية خلاص، نقفل المراقبة عشان منستهلكش نت وبطارية
+    if (!document.getElementById('public-rooms-container')) { teardown(); return; }
+
+    const data = latest || {};
     const now = Date.now();
     const publicRooms = [];
     const seenCodes = new Set();
@@ -235,7 +249,7 @@ export async function subscribeToPublicRooms(callback) {
       // الغرف اللي فيها لاعبين
       if (room.meta && room.meta.status === 'lobby' && players.length < MAX_PLAYERS) {
         publicRooms.push({
-          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.length, createdAt: createdAt, isEmpty: false
+          code, hostName: room.meta.hostName || 'لاعب', playerCount: players.filter(pl => isOnline(pl)).length, createdAt: createdAt, isEmpty: false
         });
       }
     }
@@ -247,8 +261,21 @@ export async function subscribeToPublicRooms(callback) {
     publicRooms.sort((a, b) => b.createdAt - a.createdAt);
     
     processDeletionQueue(rtdb);
+
+    // منرسمش القايمة تاني لو ماتغيرتش (عشان الزراير ماتتبدلش تحت إيدك)
+    const json = JSON.stringify(publicRooms);
+    if (json === lastJson) return;
+    lastJson = json;
     callback(publicRooms);
+  };
+
+  unsub = onValue(ref(rtdb, 'rooms'), (snap) => {
+    latest = snap.val() || {};
+    evaluate();
   });
+  timer = setInterval(evaluate, 10000);
+
+  return teardown;
 }
 
 export async function transferLeadershipIfNeeded(code, currentHostUid) {
