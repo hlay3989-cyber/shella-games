@@ -2,7 +2,7 @@ import { initFirebase } from '../firebase-config.js';
 import { waitForAuth } from './session.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const MAX_PLAYERS = 7;
+const MAX_PLAYERS = 10;
 
 let deletionQueue = [];
 let isDeleting = false;
@@ -76,6 +76,10 @@ export async function joinRoom(code, profile, knownMeta = null) {
     if (!metaSnap.exists()) throw new Error('ROOM_NOT_FOUND');
     meta = metaSnap.val();
   }
+  
+  // المطرود مايقدرش يدخل الغرفة دي تاني
+  const kickedSnap = await get(ref(rtdb, `rooms/${code}/kicked/${uid}`));
+  if (kickedSnap.exists()) throw new Error('القائد طردك من الغرفة دي');
   
   const playersSnap = await get(ref(rtdb, `rooms/${code}/players`));
   const players = playersSnap.val() || {};
