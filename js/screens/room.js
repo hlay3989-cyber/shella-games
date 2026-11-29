@@ -6,9 +6,14 @@ import { Sound, vibrate } from '../core/sound.js';
 import { GAMES } from '../games/index.js';
 import { initFirebase } from '../firebase-config.js';
 
+import { createFibbage } from '../games/fibbage.js';
+import { createKiller } from '../games/killer.js';
+import { createPrice } from '../games/price.js';
+
 let unsubRoom = null;
 let currentCode = null;
 let roomData = null;
+let activeGameObj = null;
 
 export async function renderRoom(root, params) {
   const code = params.code;
@@ -25,9 +30,9 @@ export async function renderRoom(root, params) {
     </div>
   `;
 
-  // هنا السحر: بنسجل دالة تنظيف تتشغل تلقائي لما نسيب الغرفة (بأي طريقة)
   setCleanup(async () => {
     if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+    if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; }
     if (currentCode && getUid()) {
       try { await leaveRoom(currentCode, getUid()); } catch(e) {}
     }
@@ -40,7 +45,7 @@ export async function renderRoom(root, params) {
   unsubRoom = subscribeRoom(code, async (data) => {
     if (!data) {
       showToast('الغرفة اتقفلت', 'info');
-      navigate('home', {}, { replace: true }); // الـ Router هيتصرف وينضف
+      navigate('home', {}, { replace: true });
       return;
     }
     
@@ -73,7 +78,59 @@ function renderUI(root, data, myUid) {
   const isHost = myUid === hostUid;
   const status = data.meta?.status || 'lobby';
 
-  if (status === 'lobby' || status === 'voting') {
+  // لو اللعبة بدأت، بنشغل ملف اللعبة
+  if (status === 'playing') {
+    if (activeGameObj) return; // اللعبة شغالة بالفعل
+    
+    const gameId = data.meta.currentGameId;
+    const onEnd = () => {
+      // لما اللعبة تخلص، نرجع الغرفة للوبي
+      import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js').then(async ({ ref, update }) => {
+        await update(ref(data.meta.rtdb, `rooms/${currentCode}/meta`), { status: 'lobby' });
+        // نمسح حالة اللعبة القديمة
+        await update(ref(data.meta.rtdb, `rooms/${currentCode}/gameState`), null);
+        activeGameObj.cleanup();
+        activeGameObj = null;
+      });
+    };
+
+    if (gameId === 'fib') activeGameObj = createFibbage(currentCode, myUid, data.players, isHost);
+    else if (gameId === 'killer') activeGameObj = createKiller(currentCode, myUid, data.players, isHost);
+    else if (gameId === 'price') activeGameObj = createPrice(currentCode, myUid, data.players, isHost);
+    else {
+      content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
+      content.querySelector('#btn-end-mock')?.addEventListener('click', async () => {
+        const { rtdb } = await initFirebase();
+        const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+        await update(ref(rtdb, `rooms/${currentCode}/meta`), { status: 'lobby' });
+      });
+      return;
+    }
+
+    activeGameObj.init(content, onEnd);
+    return; // بنوقف هنا عشان منرسمش اللوبي
+  }
+
+  // لو اللعبة اتوقفت
+  if (activeGameObj && status !== 'playing') {
+    activeGameObj.cleanup();
+    activeGameObj = null;
+  }
+
+  // عرض اللوبي
+  if (status === 'lobby' || status === 'voting' || status === 'countdown') {
+    if (status === 'countdown') {
+       content.innerHTML = `
+        <div class="center" style="padding-top: 50px;">
+          <h2 style="font-size: 24px; color: var(--primary); margin-bottom: 20px;">اللعبة هتبدأ...</h2>
+          <div style="font-size: 100px; font-weight: 900; color: #fff; text-shadow: 0 0 20px var(--primary);">
+            ${data.meta.countdown || 5}
+          </div>
+        </div>
+      `;
+      return;
+    }
+
     content.innerHTML = `
       <div class="room-code-box" style="padding: 16px;">
         <div class="room-code-label">كود الغرفة</div>
@@ -113,7 +170,6 @@ function renderUI(root, data, myUid) {
               <div style="margin-top:8px; font-size:12px; color:var(--primary); font-weight:bold;">
                 ${votes > 0 ? `أصوات: ${votes}` : ''}
               </div>
-              ${!g.allowBots && players.some(p=>p.isBot) ? '<div style="font-size:10px; color:var(--danger);">شيل الكمبيوتر الأول</div>' : ''}
               ${!canPlay ? `<div style="font-size:10px; color:var(--danger);">محتاج ${g.minTotal} لاعبين</div>` : ''}
             </button>
           `;
@@ -121,111 +177,75 @@ function renderUI(root, data, myUid) {
       </div>
 
       ${isHost ? `<button class="btn btn-primary btn-block mt-lg" id="btn-start-game">ابدأ اللعبة</button>` : `<p class="center muted small mt-lg">مستنيين القائد يبدأ...</p>`}
-
       <button class="btn btn-danger btn-block mt-md" id="btn-leave">🚪 خروج من الغرفة</button>
     `;
 
+    // ربط الأزرار
     content.querySelector('#btn-copy')?.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); Sound.success(); } catch (e) {}
+      try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); } catch (e) {}
     });
 
-    // هنا الزرار اللي في الشاشة
-    content.querySelector('#btn-leave')?.addEventListener('click', () => {
-      // بمجرد ما نروح للرئيسية، دالة الـ setCleanup هتشتغل لوحدها وتخرجنا من الغرفة
-      navigate('home', {}, { replace: true });
-    });
+    content.querySelector('#btn-leave')?.addEventListener('click', () => navigate('home', {}, { replace: true }));
 
     if (isHost) {
       content.querySelector('#btn-add-bot')?.addEventListener('click', () => addBot(currentCode, data.players));
       content.querySelector('#btn-start-game')?.addEventListener('click', () => startGame(currentCode, data, myUid));
-      
-      content.querySelectorAll('.btn-kick').forEach(btn => {
-        btn.addEventListener('click', () => kickPlayer(currentCode, btn.dataset.uid));
-      });
-      content.querySelectorAll('.btn-kick-bot').forEach(btn => {
+      content.querySelectorAll('.btn-kick, .btn-kick-bot').forEach(btn => {
         btn.addEventListener('click', () => kickPlayer(currentCode, btn.dataset.uid));
       });
     }
 
     content.querySelectorAll('.vote-card').forEach(btn => {
       btn.addEventListener('click', () => {
-        if (btn.classList.contains('disabled')) {
-          showToast('اللعبة دي مش متاحة حالياً', 'error');
-          return;
-        }
+        if (btn.classList.contains('disabled')) return;
         voteForGame(currentCode, myUid, btn.dataset.game);
       });
     });
   }
-
-  if (status === 'countdown') {
-    content.innerHTML = `
-      <div class="center" style="padding-top: 50px;">
-        <h2 style="font-size: 24px; color: var(--primary); margin-bottom: 20px;">اللعبة هتبدأ...</h2>
-        <div style="font-size: 100px; font-weight: 900; color: #fff; text-shadow: 0 0 20px var(--primary);">
-          ${data.meta.countdown || 5}
-        </div>
-        <p class="muted mt-md">استعدوا!</p>
-      </div>
-    `;
-  }
 }
 
+// الدوال المساعدة (زي ما هي)
 async function voteForGame(code, uid, gameId) {
   const { rtdb } = await initFirebase();
   const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-  try {
-    await update(ref(rtdb, `rooms/${code}/meta/votes`), { [uid]: gameId });
-    Sound.click();
-  } catch (e) { console.error(e); }
+  try { await update(ref(rtdb, `rooms/${code}/meta/votes`), { [uid]: gameId }); Sound.click(); } catch (e) {}
 }
 
 async function startGame(code, data, myUid) {
   if (myUid !== data.meta.hostUid) return;
-  
   const votes = Object.values(data.meta.votes || {});
   const voteCounts = {};
   votes.forEach(v => voteCounts[v] = (voteCounts[v] || 0) + 1);
-  
-  let winnerId = null;
-  let maxVotes = 0;
-  
+  let winnerId = null, maxVotes = 0;
   for (const [id, count] of Object.entries(voteCounts)) {
     if (count > maxVotes) { maxVotes = count; winnerId = id; }
   }
-  
   if (!winnerId) { winnerId = GAMES[Math.floor(Math.random() * GAMES.length)].id; }
   
   const { rtdb } = await initFirebase();
   const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-  
   try {
     await update(ref(rtdb, `rooms/${code}/meta`), {
-      status: 'countdown', currentGameId: winnerId, countdown: 5, gameStartedAt: Date.now()
+      status: 'countdown', currentGameId: winnerId, countdown: 3, gameStartedAt: Date.now()
     });
-    
-    let count = 5;
+    let count = 3;
     const interval = setInterval(async () => {
       count--;
-      if (count > 0) {
-        update(ref(rtdb, `rooms/${code}/meta`), { countdown: count });
-      } else {
+      if (count > 0) update(ref(rtdb, `rooms/${code}/meta`), { countdown: count });
+      else {
         clearInterval(interval);
         update(ref(rtdb, `rooms/${code}/meta`), { status: 'playing' });
       }
     }, 1000);
-  } catch (e) { console.error(e); }
+  } catch (e) {}
 }
 
 async function addBot(code, currentPlayers) {
-  if (Object.keys(currentPlayers).length >= 7) { showToast('الغرفة مليانة', 'error'); return; }
+  if (Object.keys(currentPlayers).length >= 7) return;
   const { rtdb } = await initFirebase();
   const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-  
   const botId = 'bot_' + Math.random().toString(36).substring(7);
-  const botNames = ['روبو', 'شيكو', 'نينجا', 'تيكي', 'ذكي', 'سريع'];
-  const botName = botNames[Math.floor(Math.random() * botNames.length)] + Math.floor(Math.random()*10);
-  
+  const botName = 'بوت ' + Math.floor(Math.random()*100);
   await set(ref(rtdb, `rooms/${code}/players/${botId}`), {
     uid: botId, name: botName, avatarId: 0, color: '#555', isBot: true, joinedAt: Date.now(), online: true, score: 0
   });
@@ -239,4 +259,4 @@ async function kickPlayer(code, uid) {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    }
+                                                             }
