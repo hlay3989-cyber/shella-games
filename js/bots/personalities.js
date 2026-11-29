@@ -6,7 +6,6 @@ export const PERSONALITIES = {
   random: { name: 'عشوائي', delay: [1000, 5000], accuracy: 0.5, chatChance: 0.5, emoji: '🤪' }
 };
 
-// دالة بتجيب شخصية عشوائية
 export function getRandomPersonality() {
   const keys = Object.keys(PERSONALITIES);
   const key = keys[Math.floor(Math.random() * keys.length)];
