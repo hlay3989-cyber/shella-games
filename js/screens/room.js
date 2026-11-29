@@ -5,6 +5,7 @@ import { showToast, showModal, renderAvatar } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
 import { GAMES } from '../games/index.js';
 import { initFirebase } from '../firebase-config.js';
+import { initChat, cleanupChat } from '../core/chat.js'; // الشات
 
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
@@ -30,9 +31,12 @@ export async function renderRoom(root, params) {
     </div>
   `;
 
+  initChat(code); // تشغيل الشات
+
   setCleanup(async () => {
     if (unsubRoom) { unsubRoom(); unsubRoom = null; }
     if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; }
+    cleanupChat(); // تنظيف الشات
     if (currentCode && getUid()) {
       try { await leaveRoom(currentCode, getUid()); } catch(e) {}
     }
@@ -78,16 +82,13 @@ function renderUI(root, data, myUid) {
   const isHost = myUid === hostUid;
   const status = data.meta?.status || 'lobby';
 
-  // لو اللعبة بدأت، بنشغل ملف اللعبة
   if (status === 'playing') {
-    if (activeGameObj) return; // اللعبة شغالة بالفعل
+    if (activeGameObj) return;
     
     const gameId = data.meta.currentGameId;
     const onEnd = () => {
-      // لما اللعبة تخلص، نرجع الغرفة للوبي
       import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js').then(async ({ ref, update }) => {
         await update(ref(data.meta.rtdb, `rooms/${currentCode}/meta`), { status: 'lobby' });
-        // نمسح حالة اللعبة القديمة
         await update(ref(data.meta.rtdb, `rooms/${currentCode}/gameState`), null);
         activeGameObj.cleanup();
         activeGameObj = null;
@@ -108,16 +109,14 @@ function renderUI(root, data, myUid) {
     }
 
     activeGameObj.init(content, onEnd);
-    return; // بنوقف هنا عشان منرسمش اللوبي
+    return;
   }
 
-  // لو اللعبة اتوقفت
   if (activeGameObj && status !== 'playing') {
     activeGameObj.cleanup();
     activeGameObj = null;
   }
 
-  // عرض اللوبي
   if (status === 'lobby' || status === 'voting' || status === 'countdown') {
     if (status === 'countdown') {
        content.innerHTML = `
@@ -180,7 +179,6 @@ function renderUI(root, data, myUid) {
       <button class="btn btn-danger btn-block mt-md" id="btn-leave">🚪 خروج من الغرفة</button>
     `;
 
-    // ربط الأزرار
     content.querySelector('#btn-copy')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); } catch (e) {}
     });
@@ -204,7 +202,6 @@ function renderUI(root, data, myUid) {
   }
 }
 
-// الدوال المساعدة (زي ما هي)
 async function voteForGame(code, uid, gameId) {
   const { rtdb } = await initFirebase();
   const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
@@ -259,4 +256,4 @@ async function kickPlayer(code, uid) {
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-                                                             }
+                            }
