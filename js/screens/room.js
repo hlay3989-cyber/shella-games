@@ -280,7 +280,11 @@ async function addBot(code, currentPlayers) {
 
 async function kickPlayer(code, uid) {
   const { rtdb } = await initFirebase();
-  const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  const { ref, remove, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  // الأول نسجل إنه مطرود (إلا لو كمبيوتر)، وبعدين نشيله من الغرفة
+  if (!String(uid).startsWith('bot_')) {
+    await set(ref(rtdb, `rooms/${code}/kicked/${uid}`), true);
+  }
   await remove(ref(rtdb, `rooms/${code}/players/${uid}`));
 }
 
