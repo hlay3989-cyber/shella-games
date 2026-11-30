@@ -89,6 +89,7 @@ function maybeSay(roomCode, bot, situation, chance) {
 // بيكلم خدمة مجانية خارجية من غير مفتاح. لو وقعت أو اتأخرت أكتر من 6 ثواني بنرجع للردود الجاهزة.
 // ملحوظة: الخدمة دي مش تبعنا ومش مضمونة، فالردود الجاهزة دايماً هي الاحتياطي.
 const AI_ENABLED = true;
+let aiFails = 0, aiPausedUntil = 0; // لو الخدمة فشلت مرتين ورا بعض بنوقفها 5 دقايق
 const AI_URL = 'https://text.pollinations.ai/';
 const PERSONA_DESC = {
   funny: 'مرح وبتهزر كتير',
@@ -100,24 +101,26 @@ const PERSONA_DESC = {
 };
 
 async function aiReply(history, botName, personalityId) {
-  if (!AI_ENABLED || typeof fetch !== 'function') return null;
+  if (!AI_ENABLED || typeof fetch !== 'function' || Date.now() < aiPausedUntil) return null;
   const name = String(botName).replace('🤖', '').trim();
   const system = `انت "${name}"، لاعب في غرفة ألعاب بين أصحاب. شخصيتك: ${PERSONA_DESC[personalityId] || 'ودود'}. ` +
     'اتكلم بالعامية المصرية بس، وبجملة أو اتنين قصار (أقل من 120 حرف). رد على كلام اللي بيكلمك بشكل طبيعي زي صاحبه، ' +
-    'ومتقولش إنك ذكاء اصطناعي ولا نموذج. ممنوع شتائم أو كلام مش مناسب. ابعد عن أي معلومات شخصية.';
+    'ومتقولش إنك ذكاء اصطناعي ولا نموذج. لو سألك أسئلة معلومات (تاريخ، علوم، حسابات، مين اخترع...) متجاوبش، وقوله بطريقة مختلفة كل مرة إن ده يتسيب للعبة وتهزر معاه. ممنوع شتائم أو كلام مش مناسب. ابعد عن أي معلومات شخصية.';
   const convo = history.slice(-6).map(h => `${h.name}: ${h.text}`).join('\n');
   const prompt = `${convo}\n${name}:`;
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 6000);
+  const to = setTimeout(() => ctrl.abort(), 4000);
   try {
     const url = `${AI_URL}${encodeURIComponent(prompt)}?model=openai&private=true&system=${encodeURIComponent(system)}`;
     const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) return null;
+    if (!res.ok) throw new Error('bad status');
     let txt = (await res.text()).trim();
     txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
     if (!txt || txt.length > 400 || /^\s*[{<]/.test(txt)) return null;
+    aiFails = 0;
     return txt.slice(0, 160);
   } catch (err) {
+    if (++aiFails >= 2) { aiPausedUntil = Date.now() + 5 * 60 * 1000; aiFails = 0; }
     return null;
   } finally {
     clearTimeout(to);
