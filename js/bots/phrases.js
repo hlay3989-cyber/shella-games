@@ -1,6 +1,8 @@
 // بنوك جمل الكمبيوتر. الجملة بتتركب من: (بداية حسب الشخصية) + (جملة أساسية للموقف) + (ختام) + (إيموجي)،
 // فبتطلع آلاف التركيبات المختلفة، وبنتجنب تكرار آخر جمل قالها نفس الكمبيوتر.
 
+import { brainReply } from './chatbrain.js';
+
 const rnd = (n) => Math.floor(Math.random() * n);
 const pick = (arr) => arr[rnd(arr.length)];
 
@@ -172,25 +174,22 @@ export function getReply(userText, botName, personalityId = 'friendly', botKey =
 
   const direct = cleanName && text.includes(cleanName);
   let line = null;
-  const hit = REPLIES.find(r => r.re.test(text));
-  if (BOT_TALK.re.test(text)) line = pick(BOT_TALK.lines);
-  else if (hit) line = pick(hit.lines);
-  else if (direct) line = pick(MENTION);
-  else {
-    // مفيش موضوع واضح: رد عام بأسلوب الشخصية، وأحياناً سؤال يكمّل الحوار
+  // نشيل اسم الكمبيوتر من الكلام عشان نفهم الباقي
+  const rest = cleanName ? text.split(cleanName).join(' ').replace(/(^|\s)يا(\s|$)/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,،:؟?!]+|[\s,،:]+$/g, '').trim() : text;
+  if (direct && rest.length < 2) line = pick(MENTION);
+  else line = brainReply(rest || text, { name: botName, personalityId, botKey });
+  if (!line) {
     line = pick(FALLBACK[personalityId] || FALLBACK.friendly);
     if (Math.random() < 0.3) line = `${line}. ${pick(FOLLOWUP)}`;
   }
-  // لو ناداه باسمه ومعاه سؤال/موضوع: نبدأ باسم الشخص مش لازم، بس نضمن الرد
   if (!line) return null;
 
   // نفس الرد ما يتكررش ورا بعض
   const key = `${botKey}:reply`;
   const recent = history.get(key) || [];
-  if (recent.includes(line)) line = pick(GENERIC);
+  if (recent.includes(line) && !line.includes(' ')) line = pick(GENERIC);
   remember(key, line);
 
-  if (Math.random() < style.p.emoji * 0.5) line = `${line} ${pick(style.emoji.mid)}`;
   return { text: line, direct: !!direct };
 }
 
