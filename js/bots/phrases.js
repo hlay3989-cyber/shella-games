@@ -1,7 +1,7 @@
 // بنوك جمل الكمبيوتر. الجملة بتتركب من: (بداية حسب الشخصية) + (جملة أساسية للموقف) + (ختام) + (إيموجي)،
 // فبتطلع آلاف التركيبات المختلفة، وبنتجنب تكرار آخر جمل قالها نفس الكمبيوتر.
 
-import { brainReply } from './chatbrain.js';
+import { brainReply, moderate } from './chatbrain.js';
 
 const rnd = (n) => Math.floor(Math.random() * n);
 const pick = (arr) => arr[rnd(arr.length)];
@@ -166,9 +166,12 @@ function normalize(t) {
 }
 
 // بيرجّع { text, direct } لو في رد مناسب، أو null. direct = اتنادى باسمه (لازم يرد).
-export function getReply(userText, botName, personalityId = 'friendly', botKey = 'x') {
+export function getReply(userText, botName, personalityId = 'friendly', botKey = 'x', userKey = 'u') {
   const text = normalize(userText);
   if (!text) return null;
+  // أي شتيمة أو لفظ جنسي: رفض وتعنيف من غير ذكاء اصطناعي ولا ردود عادية
+  const scold = moderate(text, userKey);
+  if (scold) return { text: scold, direct: true, blocked: true };
   const style = STYLE[personalityId] || STYLE.friendly;
   const cleanName = String(botName).replace('🤖', '').trim();
 
