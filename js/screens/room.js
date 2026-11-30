@@ -25,6 +25,9 @@ let gamePlayers = null;       // لاعبين اللعبة الشغالة (نف�
 let activeGameIsHost = false; // اللعبة الشغالة اتبنت وأنا قائد ولا لأ
 let stopNotified = false;     // عشان رسالة إيقاف اللعبة تظهر مرة واحدة
 let stopping = false;
+let voteTimer = null;     // مؤقت شاشة التصويت والنرد
+let driving = false;      // القائد بيقفل التصويت أو بيبدأ اللعبة دلوقتي
+const VOTE_MS = 15000;    // مدة التصويت
 
 export async function renderRoom(root, params) {
   const code = params.code;
@@ -64,6 +67,7 @@ export async function renderRoom(root, params) {
     // كل خطوة لوحدها في try عشان لو واحدة باظت الباقي يكمل (وأهمه الخروج من الغرفة)
     try { if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; } } catch (e) {}
     try { if (hostWatch) { clearInterval(hostWatch); hostWatch = null; } } catch (e) {}
+    try { stopVoteTimer(); } catch (e) {}
     try { if (unsubRoom) { unsubRoom(); unsubRoom = null; } } catch (e) { unsubRoom = null; }
     try { if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; } } catch (e) { activeGameObj = null; }
     try { cleanupChat(); } catch (e) {}
@@ -338,6 +342,7 @@ function renderUI(root, data, myUid) {
   // نقاط الحساب الدايم: بتتضاف مرة واحدة لما نرجع اللوبي بعد لعبة، وفي أي حالة تانية بنسجل نقطة البداية بس
   bankRoomPoints(currentCode, myUid, data.players, { onlyInit: status !== 'lobby' });
   checkGameViability(currentCode, data, myUid);
+  if (status !== 'lobby') stopVoteTimer();
 
   // شاشة اللعب
   if (status === 'playing') {
@@ -424,6 +429,16 @@ function renderUI(root, data, myUid) {
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
   }
 
+  // شاشة التصويت على اللعبة أو نتيجته (لسه status = lobby)
+  const voteOpen = !!data.meta?.voteStartedAt && !data.meta?.voteResult;
+  const voteRes = data.meta?.voteResult || null;
+  if (voteOpen || voteRes) {
+    renderVoteScreen(content, data, myUid, players, voteOpen, voteRes);
+    ensureVoteTimer(myUid);
+    return;
+  }
+  stopVoteTimer();
+
   // شاشة اللوبي
   const live = players.filter(p => p.online);
   const startInfo = getStartInfo(live);
@@ -452,21 +467,16 @@ function renderUI(root, data, myUid) {
       `).join('')}
     </div>
 
-    <h3 class="section-title mt-lg">اختاروا اللعبة</h3>
+    <h3 class="section-title mt-lg">الألعاب المتاحة</h3>
     <div class="games-vote-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       ${GAMES.map(g => {
         const st = gameStatus(g, live);
-        const votes = Object.values(data.meta?.votes || {}).filter(v => v === g.id).length;
-        
         return `
           <button class="menu-card vote-card ${!st.ok ? 'disabled' : ''}" data-game="${g.id}" data-reason="${st.ok ? '' : st.reason}" style="padding:12px; min-height:auto; opacity:${st.ok?1:0.5};">
             <div style="font-size:24px;">${g.icon}</div>
             <div style="font-weight:bold; font-size:14px; margin-top:4px;">${g.name}</div>
             <div style="font-size:10px; color:var(--text-muted);">${g.desc}</div>
             ${!g.allowBots ? '<div style="font-size:10px; color:var(--warning); margin-top:4px;">👥 للبشر فقط</div>' : ''}
-            <div style="margin-top:8px; font-size:12px; color:var(--primary); font-weight:bold;">
-              ${votes > 0 ? `أصوات: ${votes}` : ''}
-            </div>
             ${!st.ok ? `<div style="font-size:10px; color:var(--danger); margin-top:4px;">${st.reason}</div>` : ''}
           </button>
         `;
@@ -474,7 +484,7 @@ function renderUI(root, data, myUid) {
     </div>
 
     ${isHost ? `
-      <button class="btn btn-primary btn-block mt-lg" id="btn-start-game" ${startInfo.ok ? '' : 'disabled style="opacity:0.5;"'}>ابدأ اللعبة</button>
+      <button class="btn btn-primary btn-block mt-lg" id="btn-start-game" ${startInfo.ok ? '' : 'disabled style="opacity:0.5;"'}>ابدأ التصويت 🗳️</button>
       ${startInfo.ok ? '' : `<p class="center small mt-sm" style="color:var(--danger);">${startInfo.reason}</p>`}
     ` : `<p class="center muted small mt-lg">مستنيين القائد يبدأ...</p>`}
     <button class="btn btn-danger btn-block mt-md" id="btn-leave">🚪 خروج من الغرفة</button>
@@ -491,7 +501,7 @@ function renderUI(root, data, myUid) {
 
   if (isHost) {
     content.querySelector('#btn-add-bot')?.addEventListener('click', () => addBot(currentCode, data.players));
-    content.querySelector('#btn-start-game')?.addEventListener('click', () => startGame(currentCode, data, myUid));
+    content.querySelector('#btn-start-game')?.addEventListener('click', () => startVoting(currentCode, data, myUid));
     content.querySelectorAll('.btn-kick, .btn-kick-bot').forEach(btn => {
       btn.addEventListener('click', () => kickPlayer(currentCode, btn.dataset.uid));
     });
@@ -500,33 +510,129 @@ function renderUI(root, data, myUid) {
   content.querySelectorAll('.vote-card').forEach(btn => {
     btn.addEventListener('click', () => {
       if (btn.classList.contains('disabled')) { showToast(btn.dataset.reason || 'اللعبة دي مش متاحة دلوقتي', 'info'); return; }
-      voteForGame(currentCode, myUid, btn.dataset.game);
+      showToast('لما القائد يبدأ التصويت هتختاروا اللعبة', 'info');
     });
   });
 }
 
-// التعديل هنا: شلنا الـ setInterval من جوه الدالة، وسجلنا وقت البدء بس
-async function startGame(code, data, myUid) {
-  if (myUid !== data.meta.hostUid) return;
-  if (data.meta.status === 'countdown' || data.meta.status === 'playing') return; // عشان نمنع الدبل كليك
+// ================= التصويت على اللعبة =================
 
-  // بنختار من الألعاب اللي تنفع بالعدد الحالي بس (المتصلين)
-  const live = Object.values(data.players || {}).filter(p => p.online);
-  const playable = GAMES.filter(g => gameStatus(g, live).ok);
-  if (playable.length === 0) { showToast('مفيش لعبة تنفع بالعدد الحالي', 'error'); return; }
-  const playableIds = new Set(playable.map(g => g.id));
+function getLivePlayers(d) { return Object.values(d.players || {}).filter(p => p.online); }
+function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
-  // بنتجاهل الأصوات لألعاب مبقتش تنفع (مثلاً لاعب خرج)
-  const votes = Object.values(data.meta.votes || {}).filter(v => playableIds.has(v));
-  const voteCounts = {};
-  votes.forEach(v => voteCounts[v] = (voteCounts[v] || 0) + 1);
-  let winnerId = null, maxVotes = 0;
-  for (const [id, count] of Object.entries(voteCounts)) {
-    if (count > maxVotes) { maxVotes = count; winnerId = id; }
-  }
-  if (!winnerId) { winnerId = playable[Math.floor(Math.random() * playable.length)].id; }
-  
+// القائد بيفتح التصويت (15 ثانية) وبيمسح أي أصوات قديمة
+async function startVoting(code, data, myUid) {
+  if (myUid !== data.meta?.hostUid) return;
+  if (data.meta.status !== 'lobby' || data.meta.voteStartedAt || data.meta.voteResult) return;
   if (starting) return;
+  const live = getLivePlayers(data);
+  if (!GAMES.some(g => gameStatus(g, live).ok)) { showToast('مفيش لعبة تنفع بالعدد الحالي', 'error'); return; }
+  starting = true;
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}`), {
+      'meta/voteStartedAt': serverTimestamp(),
+      'meta/voteResult': null,
+      'meta/votes': null
+    });
+  } catch (e) {
+    showToast('معرفناش نفتح التصويت، جرّب تاني', 'error');
+  } finally { starting = false; }
+}
+
+async function voteForGame(code, uid, gameId) {
+  const m = roomData?.meta;
+  if (!m?.voteStartedAt || m?.voteResult) return; // التصويت مش مفتوح
+  const { rtdb } = await initFirebase();
+  const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  try { await update(ref(rtdb, `rooms/${code}/meta/votes`), { [uid]: gameId }); Sound.click(); } catch (e) {}
+}
+
+async function cancelVoting(code) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}`), { 'meta/voteStartedAt': null, 'meta/voteResult': null, 'meta/votes': null });
+  } catch (e) {}
+}
+
+// القائد بس: بيقفل التصويت لما الكل يصوّت أو الوقت يخلص، وبعد النتيجة بيبدأ العد التنازلي
+async function driveVoting(code, d, myUid) {
+  if (driving) return;
+  const meta = d.meta || {};
+  if (meta.status !== 'lobby' || meta.hostUid !== myUid) return;
+  const res = meta.voteResult;
+  const start = meta.voteStartedAt;
+  if (!start && !res) return;
+  const now = serverNow();
+
+  if (res) {
+    const wait = res.kind === 'dice' ? 4500 : 2500; // وقت عرض النتيجة (النرد بياخد أطول)
+    if (res.at && now >= res.at + wait) {
+      driving = true;
+      try { await beginCountdown(code, d); } finally { driving = false; }
+    }
+    return;
+  }
+
+  const live = getLivePlayers(d);
+  const playableIds = new Set(GAMES.filter(g => gameStatus(g, live).ok).map(g => g.id));
+  const humans = live.filter(p => !p.isBot);
+  const votes = meta.votes || {};
+  const allVoted = humans.length > 0 && humans.every(p => playableIds.has(votes[p.uid]));
+  if (allVoted || now >= start + VOTE_MS) {
+    driving = true;
+    try { await closeVoting(code, d); } finally { driving = false; }
+  }
+}
+
+// بنحسب النتيجة ونكتبها مرة واحدة، فالكل يشوف نفس الشيء
+async function closeVoting(code, d) {
+  const live = getLivePlayers(d);
+  const playable = GAMES.filter(g => gameStatus(g, live).ok);
+  if (playable.length === 0) {
+    await cancelVoting(code);
+    showToast('مفيش لعبة تنفع بالعدد الحالي', 'error');
+    return;
+  }
+  const ids = new Set(playable.map(g => g.id));
+  const counts = {};
+  for (const [uid, gid] of Object.entries(d.meta.votes || {})) {
+    if (d.players?.[uid] && ids.has(gid)) counts[gid] = (counts[gid] || 0) + 1;
+  }
+  const max = Math.max(0, ...Object.values(counts));
+  let kind, tied = [], gameId;
+  if (max === 0) { kind = 'random'; gameId = pickRandom(playable).id; }       // محدش صوّت
+  else {
+    tied = Object.keys(counts).filter(k => counts[k] === max);
+    if (tied.length > 1) { kind = 'dice'; gameId = pickRandom(tied); }          // تعادل: نرد
+    else { kind = 'win'; gameId = tied[0]; }
+  }
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}`), {
+      'meta/voteResult/gameId': gameId,
+      'meta/voteResult/kind': kind,
+      'meta/voteResult/tied': tied.length ? tied : null,
+      'meta/voteResult/at': serverTimestamp(),
+      'meta/voteStartedAt': null
+    });
+  } catch (e) { console.warn('قفل التصويت فشل:', e); }
+}
+
+// بعد عرض النتيجة: نتأكد إن اللعبة لسه تنفع بالعدد الحالي، وبعدين نبدأ العد التنازلي
+async function beginCountdown(code, d) {
+  if (starting) return;
+  const res = d.meta?.voteResult;
+  const live = getLivePlayers(d);
+  const g = GAMES.find(x => x.id === res?.gameId);
+  if (!g || !gameStatus(g, live).ok) {
+    await cancelVoting(code);
+    showToast('عدد اللاعبين اتغيّر، ابدأ التصويت تاني', 'info');
+    return;
+  }
   starting = true;
   try {
     const { rtdb } = await initFirebase();
@@ -534,26 +640,125 @@ async function startGame(code, data, myUid) {
     // قايمة اللي هيلعبوا اللعبة دي (اللي يدخل بعد كده بيتفرج لحد اللعبة الجاية)
     const roster = {};
     live.forEach(p => { roster[p.uid] = true; });
-    // كتابة واحدة: نبدأ العد بوقت السيرفر، ونمسح أصوات اللعبة اللي فاتت وأي بيانات قديمة
+    // كتابة واحدة: نبدأ العد بوقت السيرفر، ونمسح التصويت وأي بيانات قديمة
     await update(ref(rtdb, `rooms/${code}`), {
       'meta/status': 'countdown',
-      'meta/currentGameId': winnerId,
+      'meta/currentGameId': g.id,
       'meta/gameStartedAt': serverTimestamp(),
       'meta/votes': null,
+      'meta/voteStartedAt': null,
+      'meta/voteResult': null,
       'meta/roster': roster,
       'gameState': null
     });
   } catch (e) {
     showToast('معرفناش نبدأ اللعبة، جرّب تاني', 'error');
-  } finally {
-    starting = false;
-  }
+  } finally { starting = false; }
 }
 
-async function voteForGame(code, uid, gameId) {
-  const { rtdb } = await initFirebase();
-  const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-  try { await update(ref(rtdb, `rooms/${code}/meta/votes`), { [uid]: gameId }); Sound.click(); } catch (e) {}
+// ---------- شاشات التصويت والنتيجة ----------
+
+function stopVoteTimer() {
+  if (voteTimer) { clearInterval(voteTimer); voteTimer = null; }
+}
+
+function ensureVoteTimer(myUid) {
+  if (voteTimer) return;
+  voteTimer = setInterval(() => tickVote(myUid), 200);
+  tickVote(myUid);
+}
+
+// بيحدّث العداد والنرد من غير ما يرسم الشاشة من الأول
+function tickVote(myUid) {
+  const d = roomData;
+  if (!d || !currentCode) return;
+  const meta = d.meta || {};
+  const content = document.querySelector('#room-content');
+
+  if (content && meta.voteStartedAt && !meta.voteResult) {
+    const remaining = Math.max(0, VOTE_MS - (serverNow() - meta.voteStartedAt));
+    const t = content.querySelector('#vote-timer-text');
+    const bar = content.querySelector('#vote-bar');
+    if (t) t.textContent = `${Math.ceil(remaining / 1000)} ثانية`;
+    if (bar) bar.style.width = `${Math.min(100, (remaining / VOTE_MS) * 100)}%`;
+  } else if (content && meta.voteResult && meta.voteResult.kind === 'dice') {
+    const res = meta.voteResult;
+    const tied = Array.isArray(res.tied) ? res.tied : Object.values(res.tied || {});
+    const elapsed = serverNow() - (res.at || serverNow());
+    const landed = elapsed >= 3000;
+    const idx = Math.floor(Math.max(0, elapsed) / 160) % Math.max(1, tied.length);
+    content.querySelectorAll('.dice-card').forEach(c => {
+      const id = c.dataset.id;
+      const active = landed ? id === res.gameId : id === tied[idx];
+      c.style.boxShadow = active ? '0 0 0 3px var(--primary)' : 'none';
+      c.style.transform = active ? 'scale(1.06)' : 'scale(1)';
+      c.style.opacity = landed && !active ? '0.35' : '1';
+    });
+    const out = content.querySelector('#dice-result');
+    if (out) out.style.visibility = landed ? 'visible' : 'hidden';
+  }
+
+  if (meta.hostUid === myUid) driveVoting(currentCode, d, myUid);
+}
+
+function renderVoteScreen(content, data, myUid, players, voteOpen, res) {
+  const live = players.filter(p => p.online);
+  const votes = data.meta?.votes || {};
+
+  if (voteOpen) {
+    const playable = GAMES.filter(g => gameStatus(g, live).ok);
+    const humans = live.filter(p => !p.isBot);
+    const voted = humans.filter(p => votes[p.uid]).length;
+    const mine = votes[myUid];
+    content.innerHTML = `
+      <div class="center" style="padding-top:8px;">
+        <h2 style="font-size:22px;">🗳️ صوّتوا على اللعبة</h2>
+        <div class="small muted mt-sm" id="vote-timer-text">15 ثانية</div>
+        <div style="height:6px; background:rgba(255,255,255,0.12); border-radius:3px; margin:8px 0; overflow:hidden;">
+          <div id="vote-bar" style="height:100%; width:100%; background:var(--primary); border-radius:3px;"></div>
+        </div>
+        <p class="small muted">صوّت ${voted} من ${humans.length}</p>
+      </div>
+      <div class="games-vote-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
+        ${playable.map(g => {
+          const n = Object.entries(votes).filter(([u, v]) => v === g.id && data.players?.[u]).length;
+          return `
+            <button class="menu-card vote-card" data-game="${g.id}" style="padding:12px; min-height:auto; ${mine === g.id ? 'box-shadow:0 0 0 3px var(--primary);' : ''}">
+              <div style="font-size:24px;">${g.icon}</div>
+              <div style="font-weight:bold; font-size:14px; margin-top:4px;">${g.name}</div>
+              <div style="margin-top:8px; font-size:12px; color:var(--primary); font-weight:bold;">${n > 0 ? `أصوات: ${n}` : ''}${mine === g.id ? ' ✓' : ''}</div>
+            </button>`;
+        }).join('')}
+      </div>
+      <button class="btn btn-danger btn-block mt-lg" id="btn-leave">🚪 خروج من الغرفة</button>
+    `;
+    content.querySelectorAll('.vote-card').forEach(btn => {
+      btn.addEventListener('click', () => voteForGame(currentCode, myUid, btn.dataset.game));
+    });
+  } else {
+    const g = GAMES.find(x => x.id === res.gameId);
+    const tied = Array.isArray(res.tied) ? res.tied : Object.values(res.tied || {});
+    const winnerBox = g ? `<div style="font-size:48px;">${g.icon}</div><div style="font-weight:900; font-size:22px; margin-top:6px;">${g.name}</div>` : '';
+    let body;
+    if (res.kind === 'dice') {
+      body = `
+        <h2 style="font-size:22px;">🎲 تعادل! النرد هيختار</h2>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:16px 0;">
+          ${tied.map(id => { const x = GAMES.find(y => y.id === id); return x ? `<div class="menu-card dice-card" data-id="${id}" style="padding:12px; transition:all .15s;"><div style="font-size:24px;">${x.icon}</div><div style="font-weight:bold; font-size:14px;">${x.name}</div></div>` : ''; }).join('')}
+        </div>
+        <div id="dice-result" style="visibility:hidden;">${winnerBox}</div>`;
+    } else if (res.kind === 'random') {
+      body = `<h2 style="font-size:20px;">محدش صوّت.. اخترنا لعبة عشوائي 🎯</h2><div class="mt-md">${winnerBox}</div>`;
+    } else {
+      body = `<h2 style="font-size:20px;">🏆 اللعبة اللي كسبت التصويت</h2><div class="mt-md">${winnerBox}</div>`;
+    }
+    content.innerHTML = `<div class="center" style="padding-top:24px;">${body}</div>`;
+  }
+
+  content.querySelector('#btn-leave')?.addEventListener('click', async () => {
+    const ok = await confirmLeave();
+    if (ok) navigate('home', {}, { replace: true });
+  });
 }
 
 async function addBot(code, currentPlayers) {
