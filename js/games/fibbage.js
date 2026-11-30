@@ -19,7 +19,7 @@ export function createFibbage(roomCode, myUid, players, isHost) {
         const { get, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
         const snap = await get(stateRef);
         if (!snap.exists()) {
-          const q = generateQuestion('medium', []);
+          const q = generateQuestion('medium', [], { noMath: true });
           await set(stateRef, {
             phase: 'writing',
             round: 1,
@@ -180,7 +180,7 @@ function renderGame(root, state, myUid, players, isHost, roomCode, onEnd) {
              await update(ref(rtdb, `rooms/${roomCode}/gameState`), { phase: 'finished' });
              if (isHost) onEnd();
           } else {
-             const q = generateQuestion('medium', [state.question.id]);
+             const q = generateQuestion('medium', [state.question.id], { noMath: true });
              await update(ref(rtdb, `rooms/${roomCode}/gameState`), {
                phase: 'writing', round: nextRound, question: q, answers: null, votes: null, options: null
              });
