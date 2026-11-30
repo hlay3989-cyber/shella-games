@@ -63,11 +63,10 @@ export async function bankRoomPoints(code, uid, players, opts = {}) {
     if (inFlight) return;
     if (!opts.force && Date.now() < retryAfter) return;
 
-    // لاعب بشري واحد بس مع كمبيوتر: النقاط بنص القيمة
-    const all = Object.values(players);
-    const humans = all.filter(p => !p.isBot).length;
-    const bots = all.length - humans;
-    if (humans === 1 && bots > 0) delta = Math.floor(delta / 2);
+    // لاعب بشري واحد بس (لوحده أو مع كمبيوتر): النقاط بنص القيمة
+    const humans = Object.values(players).filter(p => !p.isBot).length;
+    const mode = humans === 1 ? 'solo' : 'group'; // فردي ولا جماعي
+    if (mode === 'solo') delta = Math.floor(delta / 2);
     delta = Math.min(delta, MAX_PER_BANK);
 
     // بنسجل إننا حسبنا قبل الكتابة، عشان مفيش حساب مزدوج
@@ -76,8 +75,8 @@ export async function bankRoomPoints(code, uid, players, opts = {}) {
 
     inFlight = true;
     try {
-      await addLifetimePoints(delta, `${code}_${uid}_${Date.now()}`);
-      showToast(`+${delta} نقطة اتضافت لحسابك`, 'success');
+      await addLifetimePoints(delta, `${code}_${uid}_${Date.now()}`, mode);
+      showToast(`+${delta} نقطة ${mode === 'solo' ? 'فردي' : 'جماعي'} اتضافت لحسابك`, 'success');
     } catch (e) {
       console.warn('فشل حفظ النقاط الدايمة:', e);
       writeBanked(code, uid, banked); // نرجّع النقطة القديمة عشان نحاول تاني
