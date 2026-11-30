@@ -9,6 +9,21 @@ let retryAfter = 0;            // لو الحفظ فشل، نستنى شوية �
 
 function bankKey(code, uid) { return `shella_banked_${code}_${uid}`; }
 
+function epochKey(code, uid) { return `shella_epoch_${code}_${uid}`; }
+
+function readEpoch(code, uid) {
+  try {
+    const v = localStorage.getItem(epochKey(code, uid));
+    if (v === null) return null;
+    const n = Number(v);
+    return isNaN(n) ? null : n;
+  } catch (e) { return null; }
+}
+
+function writeEpoch(code, uid, n) {
+  try { localStorage.setItem(epochKey(code, uid), String(n)); } catch (e) {}
+}
+
 function readBanked(code, uid) {
   try {
     const v = localStorage.getItem(bankKey(code, uid));
@@ -28,6 +43,13 @@ export async function bankRoomPoints(code, uid, players, opts = {}) {
     if (!code || !uid || !players || !players[uid]) return;
     const myScore = Number(players[uid].score) || 0;
     const banked = readBanked(code, uid);
+
+    // لو القائد صفّر النقاط أو رجّعها (ريستارت/تراجع)، رقم الدورة بيتغير، فنبدأ العد من النقاط الحالية
+    // من غير ما نزوّد حسابك حاجة (عشان النقاط مترجعش تتحسب مرتين)
+    const ep = Number(opts.epoch) || 0;
+    const storedEp = readEpoch(code, uid);
+    if (storedEp === null) writeEpoch(code, uid, ep);
+    else if (storedEp !== ep) { writeEpoch(code, uid, ep); writeBanked(code, uid, myScore); return; }
 
     // أول مرة نشوف الغرفة دي على الجهاز ده: نسجل نقطة البداية
     if (banked === null) { writeBanked(code, uid, myScore); return; }
