@@ -224,13 +224,14 @@ function anyUnseen(seen) {
 // ---------- الدالة الرئيسية ----------
 // difficulty: 'easy' | 'medium' | 'hard'
 // usedIds: أرقام أسئلة اتسألت في الغرفة دي (تتضاف على اللي محفوظ في الجهاز)
-export function generateQuestion(difficulty = 'medium', usedIds = []) {
+// opts.noMath: بدون أسئلة حسبة ومتواليات (للألعاب اللي اللاعب بيكتب فيها إجابة كدابة زي فبركها)
+export function generateQuestion(difficulty = 'medium', usedIds = [], opts = {}) {
   const diff = LEVELS[difficulty] ? difficulty : 'medium';
   const seen = loadSeen();
   (usedIds || []).forEach(id => seen.add(id));
 
   // الأسئلة الثابتة أكتر، وبعدها الدول، والحسبة أقل شوية
-  const sources = [fromStatic, fromStatic, fromStatic, fromStatic, fromWorld, fromWorld, fromWorld, fromMath];
+  const sources = [fromStatic, fromStatic, fromStatic, fromStatic, fromWorld, fromWorld, fromWorld, opts.noMath ? fromWorld : fromMath];
   for (let t = 0; t < 16; t++) {
     const q = pick(sources)(diff, seen);
     if (q && !seen.has(q.id)) { seen.add(q.id); saveSeen(seen); return q; }
@@ -238,7 +239,7 @@ export function generateQuestion(difficulty = 'medium', usedIds = []) {
   // لو العشوائي ملقاش حاجة: بنفتش على أي سؤال لسه ماتسألش، وبعدين الحسبة
   const left = anyUnseen(seen);
   if (left) { seen.add(left.id); saveSeen(seen); return left; }
-  for (let t = 0; t < 40; t++) {
+  for (let t = 0; t < 40 && !opts.noMath; t++) {
     const q = fromMath(diff);
     if (q && !seen.has(q.id)) { seen.add(q.id); saveSeen(seen); return q; }
   }
@@ -250,7 +251,7 @@ export function generateQuestion(difficulty = 'medium', usedIds = []) {
     const q = pick(sources)(diff, fresh);
     if (q) { saveSeen(new Set([q.id])); return q; }
   }
-  return arithmetic(diff);
+  return opts.noMath ? fromWorld(diff, new Set()) : arithmetic(diff);
 }
 
 // نولد مجموعة أسئلة مرة واحدة
