@@ -4,6 +4,7 @@
 
 import { resolveBot } from './personalities.js';
 import { getPhrase, getReply } from './phrases.js';
+import { isProfane } from './chatbrain.js';
 import { initFirebase } from '../firebase-config.js';
 
 const DB_URL = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
@@ -42,10 +43,53 @@ function niceRound(v) {
 
 // ---------- الدردشة ----------
 
-export async function sendBotChat(roomCode, bot, text) {
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// مؤشر "بيكتب..." (بيظهر عند اللاعبين في الشات) ورسالة "اتقرأت"
+async function setTyping(roomCode, uid, on) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, set, remove } = await import(DB_URL);
+    const r = ref(rtdb, `rooms/${roomCode}/typing/${uid}`);
+    if (on) await set(r, Date.now()); else await remove(r);
+  } catch (e) {}
+}
+async function markRead(roomCode, uid, key) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, set } = await import(DB_URL);
+    await set(ref(rtdb, `rooms/${roomCode}/reads/${uid}`), key);
+  } catch (e) {}
+}
+
+// الكمبيوتر بيكتب زي البني آدم: بيبان إنه بيكتب، وبعدين الرسالة تظهر. الجمل الطويلة أحياناً بتتقسم لرسالتين.
+export async function sendBotChatHuman(roomCode, bot, text, alive = () => true) {
+  if (!text) return;
+  let parts = [String(text)];
+  const m = parts[0].match(/^(.{18,}?[.،,!؟?])\s+(.{8,})$/);
+  if (m && parts[0].length > 40 && Math.random() < 0.25) parts = [m[1], m[2]];
+  for (let i = 0; i < parts.length; i++) {
+    if (!alive()) return;
+    const typeMs = clamp(parts[i].length * (55 + rnd(40)) + rnd(600), 900, 7000);
+    let waited = 0;
+    await setTyping(roomCode, bot.uid, true);
+    while (waited < typeMs) {
+      const step = Math.min(3500, typeMs - waited);
+      await sleep(step); waited += step;
+      if (!alive()) { setTyping(roomCode, bot.uid, false); return; }
+      if (waited < typeMs) setTyping(roomCode, bot.uid, true); // تجديد المؤشر
+    }
+    await setTyping(roomCode, bot.uid, false);
+    await sendBotChat(roomCode, bot, parts[i], true);
+    if (i < parts.length - 1) await sleep(500 + rnd(900));
+  }
+}
+
+export async function sendBotChat(roomCode, bot, text, force = false) {
   if (!text) return;
   const now = Date.now();
-  if (now - (lastSpoke.get(bot.uid) || 0) < 2500) return; // مفيش رغي ورا بعض
+  if (!force && now - (lastSpoke.get(bot.uid) || 0) < 2500) return; // مفيش رغي ورا بعض
   lastSpoke.set(bot.uid, now);
   try {
     const { rtdb } = await initFirebase();
@@ -64,7 +108,7 @@ export async function sendBotChat(roomCode, bot, text) {
 // كمبيوتر بيقول جملة حسب الموقف
 export function botSay(roomCode, bot, situation) {
   const { personalityId } = resolveBot(bot);
-  return sendBotChat(roomCode, bot, getPhrase(situation, personalityId, bot.uid));
+  return sendBotChatHuman(roomCode, bot, getPhrase(situation, personalityId, bot.uid));
 }
 
 // واحد أو أكتر من الكمبيوتر يتفاعل مع موقف (بعد تأخير عشوائي) - الألعاب هتستخدمه
@@ -147,7 +191,8 @@ export async function startBotChat(roomCode, ctx) {
     const m = snap.val();
     if (!m || !m.text || m.audio || String(m.uid).startsWith('bot_')) return;
     if (!ctx.isHost()) return;
-    history.push({ name: m.name || 'لاعب', text: String(m.text).slice(0, 200) });
+    // الكلام الوحش ما بيدخلش سياق الذكاء الاصطناعي
+    history.push({ name: m.name || 'لاعب', text: isProfane(m.text) ? '(كلام مرفوض)' : String(m.text).slice(0, 200) });
     if (history.length > 12) history.shift();
 
     const bots = Object.values(ctx.getPlayers() || {}).filter(p => p.isBot && p.online !== false);
@@ -155,30 +200,34 @@ export async function startBotChat(roomCode, ctx) {
 
     const now = Date.now();
     let replied = 0;
+    bots.forEach(b => { if (Math.random() < 0.85) setTimeout(() => { if (!stopped) markRead(roomCode, b.uid, snap.key); }, 1500 + Math.random() * 6000); });
     // الكمبيوتر اللي اتناده باسمه بيرد، وإلا واحد بس (أو اتنين أحياناً) عشان الدردشة متتزحمش
     const maxReplies = bots.some(b => m.text.includes(String(b.name).replace('🤖', '').trim())) ? 1 : (Math.random() < 0.3 ? 2 : 1);
     for (const bot of shuffle(bots)) {
       if (replied >= maxReplies) break;
       if (now - (lastSpoke.get(bot.uid) || 0) < 3000) continue;
       const { personality, personalityId } = resolveBot(bot);
-      const reply = getReply(m.text, bot.name, personalityId, bot.uid) || { text: '', direct: false };
+      const reply = getReply(m.text, bot.name, personalityId, bot.uid, m.uid) || { text: '', direct: false };
       // بيرد على معظم الكلام: ٩٥٪ لو في حوار شغال معاه، وإلا حسب كلامه
       const inTalk = now - (lastSpoke.get(bot.uid) || 0) < 90000;
       const chance = reply.direct ? 1 : inTalk ? 0.95 : Math.min(0.9, 0.6 + personality.chat * 0.3);
-      if (Math.random() > Math.max(chance, 0.9)) continue; // بيرد على تقريباً كل الكلام
+      if (!reply.blocked && Math.random() > Math.max(chance, 0.9)) continue; // بيرد على تقريباً كل الكلام (والشتيمة دايماً بتتعنّف)
       replied++;
       const snapshot = history.slice();
+      const msgKey = snap.key;
       const t = setTimeout(async () => {
         timers.delete(t);
         if (stopped || !ctx.isHost()) return;
-        // الأول الذكاء الاصطناعي، ولو فشل الرد الجاهز
-        let text = await aiReply(snapshot, bot.name, personalityId);
+        // الأول بيقرا الرسالة (اتقرأت)، وبعدين بيبدأ يكتب
+        markRead(roomCode, bot.uid, msgKey);
+        let text = null;
+        if (!reply.blocked) text = await aiReply(snapshot, bot.name, personalityId);
         if (!text) text = reply.text;
         if (!text || stopped || !ctx.isHost()) return;
         history.push({ name: String(bot.name).replace('🤖', '').trim(), text });
         if (history.length > 12) history.shift();
-        sendBotChat(roomCode, bot, text);
-      }, 800 + Math.random() * 1200);
+        sendBotChatHuman(roomCode, bot, text, () => !stopped && ctx.isHost());
+      }, 1000 + Math.random() * 2200 + Math.min(String(m.text).length, 100) * 25);
       timers.add(t);
     }
   });
