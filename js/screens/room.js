@@ -8,6 +8,7 @@ import { initFirebase } from '../firebase-config.js';
 import { initChat, cleanupChat } from '../core/chat.js';
 import { bankRoomPoints } from '../core/scoring.js';
 import { getExplain } from '../games/explain.js';
+import { PENALTIES } from '../content/penalties.js';
 
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
@@ -30,6 +31,8 @@ let prevPlayers = null;   // عشان إشعارات الدخول والخروج
 let prevRestart = null;   // آخر طلب ريستارت شفناه
 let prevEpoch = 0;
 let restartBusy = false;
+let penBusy = false;
+let prevPen = {};          // حالة العقوبات اللي شفناها قبل كده
 let voteTimer = null;     // مؤقت شاشة التصويت والنرد
 let driving = false;      // القائد بيقفل التصويت أو بيبدأ اللعبة دلوقتي
 const VOTE_MS = 15000;    // مدة التصويت
@@ -44,7 +47,7 @@ export async function renderRoom(root, params) {
   hostOfflineSince = null;
   offlineSince.clear();
   gamePlayers = null; activeGameIsHost = false; stopNotified = false;
-  prevPlayers = null; prevRestart = null; prevEpoch = 0;
+  prevPlayers = null; prevRestart = null; prevEpoch = 0; prevPen = {};
   const myUid = getUid();
   const profile = getProfile();
   
@@ -81,6 +84,8 @@ export async function renderRoom(root, params) {
     try { cleanupChat(); } catch (e) {}
     // نقاط اللعبة اللي لعبناها لحد لحظة الخروج بتتضاف لحسابنا (من غير ما نستنى عشان الخروج ميتأخرش)
     try { bankRoomPoints(code, getUid(), roomData?.players, { force: true, epoch: roomData?.meta?.scoreEpoch || 0 }); } catch (e) {}
+    // لو خرجت بإرادتك في نص لعبة شغالة ووقفتها، بتاخد كارت عقوبة (بنكتبه قبل ما نشيلك من الغرفة)
+    try { await Promise.race([maybeIssuePenalty(code, getUid()), new Promise(res => setTimeout(res, 3000))]); } catch (e) {}
     try { await leaveRoom(code, getUid()); } catch (e) {}
     offlineSince.clear();
     gamePlayers = null;
@@ -133,6 +138,19 @@ export async function renderRoom(root, params) {
     prevRestart = propNow;
     prevEpoch = epNow;
 
+    // العقوبات: لو اتسامح أو اتنفذت
+    const penNow = {};
+    for (const [u, p] of Object.entries(data.penalties || {})) penNow[u] = p.status;
+    for (const [u, st] of Object.entries(penNow)) {
+      if (prevPen[u] === 'pending' && st === 'forgiven') {
+        if (u === myUid) showForgiveAnimation();
+        else showToast(`الشلة سامحت ${escapeHtml(data.players?.[u]?.name || 'اللاعب')} 🤝`, 'success');
+      } else if (prevPen[u] === 'pending' && st === 'done' && u !== myUid) {
+        showToast(`${escapeHtml(data.players?.[u]?.name || 'اللاعب')} نفّذ العقوبة ✅`, 'info');
+      }
+    }
+    prevPen = penNow;
+
     if (!data.players?.[myUid]) {
        // لو القائد طردنا، نخرج ومنرجعش تاني
        if (data.kicked?.[myUid]) {
@@ -158,6 +176,7 @@ export async function renderRoom(root, params) {
     checkHost(code, d);
     trackOffline(code, d, myUid);
     checkGameViability(code, d, myUid);
+    drivePenalties(code, d, myUid);
   }, 3000);
 }
 
@@ -289,7 +308,7 @@ function confirmLeave() {
   const inGame = st === 'playing' || st === 'countdown';
   return showModal({
     title: 'تخرج من الغرفة؟',
-    message: inGame ? 'في لعبة شغالة دلوقتي، ولو خرجت هتسيبها.' : 'هترجع للرئيسية وتسيب الغرفة.',
+    message: inGame ? 'في لعبة شغالة دلوقتي. لو خرجت واللعبة وقفت بسببك، هتاخد كارت عقوبة (للضحك بس).' : 'هترجع للرئيسية وتسيب الغرفة.',
     confirmText: 'اخرج',
     cancelText: 'خليك',
     danger: true
@@ -499,6 +518,34 @@ function renderUI(root, data, myUid) {
           : `<div class="small muted">صوتك: ${mine ? 'موافق ✅' : 'رافض ❌'}</div>`}
       </div>`;
   }
+  // كروت العقوبة: بتظهر لما اللاعب اللي عليه العقوبة يكون في الغرفة
+  let penaltyHtml = '';
+  for (const [u, p] of Object.entries(data.penalties || {})) {
+    if (p.status !== 'pending' || !data.players?.[u]?.online) continue;
+    const text = escapeHtml(PENALTIES[p.cardId] || 'اعتذر للشلة بجملة مضحكة.');
+    const eligible = live.filter(x => !x.isBot && x.uid !== u);
+    const yes = eligible.filter(x => p.votes && p.votes[x.uid] === true).length;
+    const name = escapeHtml(data.players[u].name || 'لاعب');
+    if (u === myUid) {
+      penaltyHtml += `
+        <div class="card mt-md" style="border:1px solid var(--warning);">
+          <div style="font-weight:bold; font-size:14px;">🃏 عليك عقوبة (للضحك بس)</div>
+          <div style="font-size:16px; font-weight:bold; margin:8px 0; line-height:1.7;">${text}</div>
+          <div class="small muted">الشلة بتصوّت يسامحوك ولا لأ (سامحوك ${yes} من ${eligible.length})</div>
+          <button class="btn btn-primary btn-sm btn-block mt-sm" id="btn-pen-done">عملتها ✅</button>
+        </div>`;
+    } else {
+      const voted = !!(p.votes && p.votes[myUid]);
+      penaltyHtml += `
+        <div class="card mt-md" style="border:1px solid var(--warning);">
+          <div style="font-weight:bold; font-size:14px;">🃏 ${name} عليه عقوبة</div>
+          <div style="font-size:15px; margin:6px 0; line-height:1.7;">${text}</div>
+          <div class="small muted">سامحوه ${yes} من ${eligible.length}</div>
+          ${voted ? '<div class="small mt-sm">سامحته ✅</div>' : `<button class="btn btn-secondary btn-sm btn-block mt-sm btn-pen-forgive" data-uid="${u}">سامحه 🤝</button>`}
+        </div>`;
+    }
+  }
+
   const restartBtns = prop ? '' : `
     ${anyScore ? `<button class="btn btn-secondary btn-block mt-md" id="btn-restart">🔄 ريستارت نقاط الغرفة</button>` : ''}
     ${bkValid ? `<button class="btn btn-secondary btn-block mt-sm" id="btn-undo-restart">↩️ تراجع عن الريستارت</button>` : ''}`;
@@ -510,6 +557,7 @@ function renderUI(root, data, myUid) {
       <button class="btn btn-secondary btn-sm" id="btn-copy" style="padding:6px 12px; min-height:36px; font-size:12px; background:rgba(255,255,255,0.2); color:#fff; border:none;">نسخ</button>
     </div>
 
+    ${penaltyHtml}
     ${restartHtml}
 
     <div class="row justify-between mt-md mb-sm">
@@ -554,6 +602,8 @@ function renderUI(root, data, myUid) {
     <button class="btn btn-danger btn-block mt-md" id="btn-leave">🚪 خروج من الغرفة</button>
   `;
 
+  content.querySelector('#btn-pen-done')?.addEventListener('click', () => markPenaltyDone(currentCode, myUid));
+  content.querySelectorAll('.btn-pen-forgive').forEach(b => b.addEventListener('click', () => forgivePenalty(currentCode, myUid, b.dataset.uid)));
   content.querySelector('#btn-restart')?.addEventListener('click', () => proposeRestart(currentCode, myUid, 'reset'));
   content.querySelector('#btn-undo-restart')?.addEventListener('click', () => proposeRestart(currentCode, myUid, 'undo'));
   content.querySelector('#btn-rs-yes')?.addEventListener('click', () => voteRestart(currentCode, myUid, true));
@@ -787,6 +837,91 @@ async function beginCountdown(code, d) {
   } catch (e) {
     showToast('معرفناش نبدأ اللعبة، جرّب تاني', 'error');
   } finally { starting = false; }
+}
+
+// ================= كروت العقوبة =================
+
+// لو اللاعب خرج بإرادته في نص لعبة شغالة، واللي فضلوا مش كفاية للعبة دي (يعني خرجته هي اللي وقفتها)
+async function maybeIssuePenalty(code, uid) {
+  const d = roomData;
+  if (!d || d.meta?.status !== 'playing' || !d.players?.[uid] || !inRoster(d.meta, uid)) return;
+  const g = GAMES.find(x => x.id === d.meta.currentGameId);
+  if (!g) return;
+  const now = Date.now();
+  const rest = Object.values(d.players).filter(p => p.uid !== uid && inRoster(d.meta, p.uid)).filter(p => {
+    if (p.isBot || p.online) return true;
+    const since = offlineSince.get(p.uid);
+    return !since || now - since <= 60000;
+  });
+  if (gameStatus(g, rest).ok) return; // اللعبة هتكمل من غيرك: مفيش عقوبة
+
+  const { rtdb } = await initFirebase();
+  const { ref, set, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+  await set(ref(rtdb, `rooms/${code}/penalties/${uid}`), {
+    cardId: Math.floor(Math.random() * PENALTIES.length),
+    at: serverTimestamp(),
+    status: 'pending'
+  });
+}
+
+async function forgivePenalty(code, myUid, targetUid) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}/penalties/${targetUid}/votes`), { [myUid]: true });
+    Sound.click();
+  } catch (e) { showToast('معرفناش نسجّل صوتك، جرّب تاني', 'error'); }
+}
+
+async function markPenaltyDone(code, myUid) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await set(ref(rtdb, `rooms/${code}/penalties/${myUid}/status`), 'done');
+    Sound.click();
+  } catch (e) { showToast('معرفناش نسجّلها، جرّب تاني', 'error'); }
+}
+
+// القائد بس: لو أغلبية اللاعبين الباقيين سامحوه، العقوبة تتلغي
+async function drivePenalties(code, d, myUid) {
+  if (penBusy || d.meta?.hostUid !== myUid) return;
+  const entries = Object.entries(d.penalties || {}).filter(([u, p]) => p.status === 'pending' && d.players?.[u]?.online);
+  if (!entries.length) return;
+  penBusy = true;
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    for (const [u, p] of entries) {
+      const eligible = Object.values(d.players).filter(x => x.online && !x.isBot && x.uid !== u);
+      if (eligible.length === 0) continue; // مفيش حد يسامحه
+      const yes = eligible.filter(x => p.votes && p.votes[x.uid] === true).length;
+      if (yes >= Math.floor(eligible.length / 2) + 1) await set(ref(rtdb, `rooms/${code}/penalties/${u}/status`), 'forgiven');
+    }
+  } catch (e) { console.warn('العقوبات:', e); }
+  finally { penBusy = false; }
+}
+
+// أنيميشن لطيف لما الشلة تسامحك
+function showForgiveAnimation() {
+  try {
+    if (!document.getElementById('shella-forgive-style')) {
+      const st = document.createElement('style');
+      st.id = 'shella-forgive-style';
+      st.textContent = `
+        @keyframes shellaPop { 0% { transform: scale(.3); opacity: 0; } 35% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+        @keyframes shellaFloat { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-160px); opacity: 0; } }`;
+      document.head.appendChild(st);
+    }
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; flex-direction:column; background:rgba(0,0,0,0.55); pointer-events:none;';
+    const hearts = ['💜', '✨', '🤝', '💫', '💜', '✨'];
+    ov.innerHTML = `
+      <div style="font-size:72px; animation: shellaPop .6s ease-out both;">🤝</div>
+      <div style="font-size:24px; font-weight:900; color:#fff; margin-top:10px; animation: shellaPop .6s .1s ease-out both;">الشلة سامحتك!</div>
+      ${hearts.map((h, i) => `<span style="position:absolute; bottom:35%; left:${15 + i * 14}%; font-size:26px; animation: shellaFloat 2s ${i * 0.15}s ease-out both;">${h}</span>`).join('')}`;
+    document.body.appendChild(ov);
+    setTimeout(() => ov.remove(), 2800);
+  } catch (e) {}
 }
 
 // ================= ريستارت نقاط الغرفة =================
