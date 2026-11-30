@@ -85,6 +85,45 @@ function maybeSay(roomCode, bot, situation, chance) {
   setTimeout(() => botSay(roomCode, bot, situation), 500 + Math.random() * 2500);
 }
 
+// ---------- ذكاء اصطناعي مجاني (اختياري) ----------
+// بيكلم خدمة مجانية خارجية من غير مفتاح. لو وقعت أو اتأخرت أكتر من 6 ثواني بنرجع للردود الجاهزة.
+// ملحوظة: الخدمة دي مش تبعنا ومش مضمونة، فالردود الجاهزة دايماً هي الاحتياطي.
+const AI_ENABLED = true;
+const AI_URL = 'https://text.pollinations.ai/';
+const PERSONA_DESC = {
+  funny: 'مرح وبتهزر كتير',
+  serious: 'جدي وهادي',
+  adventurous: 'مغامر ومتحمس',
+  cautious: 'حذر وبتفكر قبل ما تتكلم',
+  mischief: 'مشاغب وبتحب تتريق بلطف',
+  friendly: 'ودود وطيب'
+};
+
+async function aiReply(history, botName, personalityId) {
+  if (!AI_ENABLED || typeof fetch !== 'function') return null;
+  const name = String(botName).replace('🤖', '').trim();
+  const system = `انت "${name}"، لاعب في غرفة ألعاب بين أصحاب. شخصيتك: ${PERSONA_DESC[personalityId] || 'ودود'}. ` +
+    'اتكلم بالعامية المصرية بس، وبجملة أو اتنين قصار (أقل من 120 حرف). رد على كلام اللي بيكلمك بشكل طبيعي زي صاحبه، ' +
+    'ومتقولش إنك ذكاء اصطناعي ولا نموذج. ممنوع شتائم أو كلام مش مناسب. ابعد عن أي معلومات شخصية.';
+  const convo = history.slice(-6).map(h => `${h.name}: ${h.text}`).join('\n');
+  const prompt = `${convo}\n${name}:`;
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const url = `${AI_URL}${encodeURIComponent(prompt)}?model=openai&private=true&system=${encodeURIComponent(system)}`;
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) return null;
+    let txt = (await res.text()).trim();
+    txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
+    if (!txt || txt.length > 400 || /^\s*[{<]/.test(txt)) return null;
+    return txt.slice(0, 160);
+  } catch (err) {
+    return null;
+  } finally {
+    clearTimeout(to);
+  }
+}
+
 // بيسمع الدردشة ويرد على كلام البشر (القائد بس). بيرجّع دالة بتوقف الاستماع.
 export async function startBotChat(roomCode, ctx) {
   const { rtdb } = await initFirebase();
@@ -97,6 +136,7 @@ export async function startBotChat(roomCode, ctx) {
 
   let stopped = false;
   const timers = new Set();
+  const history = []; // آخر الرسائل عشان الذكاء الاصطناعي يفهم سياق الكلام
 
   const unsub = onChildAdded(q, (snap) => {
     if (stopped) return;
@@ -104,26 +144,38 @@ export async function startBotChat(roomCode, ctx) {
     const m = snap.val();
     if (!m || !m.text || String(m.uid).startsWith('bot_')) return;
     if (!ctx.isHost()) return;
+    history.push({ name: m.name || 'لاعب', text: String(m.text).slice(0, 200) });
+    if (history.length > 12) history.shift();
 
     const bots = Object.values(ctx.getPlayers() || {}).filter(p => p.isBot && p.online !== false);
     if (!bots.length) return;
 
     const now = Date.now();
     let replied = 0;
+    // الكمبيوتر اللي اتناده باسمه بيرد، وإلا واحد بس (أو اتنين أحياناً) عشان الدردشة متتزحمش
+    const maxReplies = bots.some(b => m.text.includes(String(b.name).replace('🤖', '').trim())) ? 1 : (Math.random() < 0.3 ? 2 : 1);
     for (const bot of shuffle(bots)) {
-      if (replied >= 2) break;
-      if (now - (lastSpoke.get(bot.uid) || 0) < 6000) continue;
+      if (replied >= maxReplies) break;
+      if (now - (lastSpoke.get(bot.uid) || 0) < 3000) continue;
       const { personality, personalityId } = resolveBot(bot);
-      const reply = getReply(m.text, bot.name, personalityId, bot.uid);
-      if (!reply) continue;
-      const chance = reply.direct ? 1 : Math.min(0.9, 0.25 + personality.chat * 0.5);
-      if (Math.random() > chance) continue;
+      const reply = getReply(m.text, bot.name, personalityId, bot.uid) || { text: '', direct: false };
+      // بيرد على معظم الكلام: ٩٥٪ لو في حوار شغال معاه، وإلا حسب كلامه
+      const inTalk = now - (lastSpoke.get(bot.uid) || 0) < 90000;
+      const chance = reply.direct ? 1 : inTalk ? 0.95 : Math.min(0.9, 0.6 + personality.chat * 0.3);
+      if (Math.random() > Math.max(chance, 0.9)) continue; // بيرد على تقريباً كل الكلام
       replied++;
-      const delay = 1200 + Math.random() * 2500 + Math.min(reply.text.length, 80) * 30; // وقت "الكتابة"
-      const t = setTimeout(() => {
+      const snapshot = history.slice();
+      const t = setTimeout(async () => {
         timers.delete(t);
-        if (!stopped && ctx.isHost()) sendBotChat(roomCode, bot, reply.text);
-      }, delay);
+        if (stopped || !ctx.isHost()) return;
+        // الأول الذكاء الاصطناعي، ولو فشل الرد الجاهز
+        let text = await aiReply(snapshot, bot.name, personalityId);
+        if (!text) text = reply.text;
+        if (!text || stopped || !ctx.isHost()) return;
+        history.push({ name: String(bot.name).replace('🤖', '').trim(), text });
+        if (history.length > 12) history.shift();
+        sendBotChat(roomCode, bot, text);
+      }, 800 + Math.random() * 1200);
       timers.add(t);
     }
   });
