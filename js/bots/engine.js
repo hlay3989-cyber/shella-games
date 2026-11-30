@@ -5,7 +5,7 @@
 import { resolveBot } from './personalities.js';
 import { getPhrase, getReply } from './phrases.js';
 import { isProfane } from './chatbrain.js';
-import { GEMINI_KEY, GEMINI_MODEL } from './ai-config.js';
+import { getGeminiKey, GEMINI_MODEL } from './ai-config.js';
 import { initFirebase } from '../firebase-config.js';
 
 const DB_URL = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
@@ -147,6 +147,7 @@ const PERSONA_DESC = {
 
 // Gemini من Google (لو المفتاح موجود). بيرجّع نص أو null لو فشل.
 async function geminiReply(system, convo, name) {
+  const GEMINI_KEY = getGeminiKey();
   if (!GEMINI_KEY || typeof fetch !== 'function') return null;
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 7000);
@@ -181,7 +182,7 @@ async function aiReply(history, botName, personalityId) {
     'ومتقولش إنك ذكاء اصطناعي ولا نموذج. لو سألك أسئلة معلومات (تاريخ، علوم، حسابات، مين اخترع...) متجاوبش، وقوله بطريقة مختلفة كل مرة إن ده يتسيب للعبة وتهزر معاه. ممنوع شتائم أو كلام مش مناسب. ابعد عن أي معلومات شخصية.';
   const convo = history.slice(-6).map(h => `${h.name}: ${h.text}`).join('\n');
   const prompt = `${convo}\n${name}:`;
-  if (GEMINI_KEY) {
+  {
     const g = await geminiReply(system, convo, name);
     if (g) return g;
   }
