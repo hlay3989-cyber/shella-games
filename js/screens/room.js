@@ -681,13 +681,15 @@ async function startExplain(code, d) {
   } catch (e) { console.warn('فتح شاشة الشرح فشل:', e); }
 }
 
-async function markReady(code, uid) {
+// بيسجّل إنك جاهز، أو بيرجّعك لـ "مش جاهز" لو لسه العد التنازلي ماتبدأش
+async function setReady(code, uid, value) {
   try {
     const { rtdb } = await initFirebase();
-    const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-    await update(ref(rtdb, `rooms/${code}/meta/ready`), { [uid]: true });
+    const { ref, update, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    if (value) await update(ref(rtdb, `rooms/${code}/meta/ready`), { [uid]: true });
+    else await remove(ref(rtdb, `rooms/${code}/meta/ready/${uid}`));
     Sound.click();
-  } catch (e) { showToast('معرفناش نسجّل إنك جاهز، جرّب تاني', 'error'); }
+  } catch (e) { showToast('معرفناش نسجّل اختيارك، جرّب تاني', 'error'); }
 }
 
 // بعد الشرح: نتأكد إن اللعبة لسه تنفع بالعدد الحالي، وبعدين نبدأ العد التنازلي
@@ -801,14 +803,16 @@ function renderExplainScreen(content, data, myUid, players, isHost) {
           <div style="font-size:12px;">${p.isBot || ready[p.uid] ? '✅' : '⏳'}</div>
         </div>`).join('')}
     </div>
-    <button class="btn btn-primary btn-block mt-lg" id="btn-ready" ${iAmReady ? 'disabled style="opacity:0.6;"' : ''}>
-      ${iAmReady ? `مستنيين الباقيين (${readyCount}/${humans.length})` : 'فهمت، جاهز ✅'}
-    </button>
+    ${iAmReady
+      ? `<p class="center small muted mt-lg">إنت جاهز ✅ مستنيين الباقيين (${readyCount}/${humans.length})</p>
+         <button class="btn btn-secondary btn-block mt-sm" id="btn-unready">مش جاهز، رجّعني</button>`
+      : `<button class="btn btn-primary btn-block mt-lg" id="btn-ready">فهمت، جاهز ✅</button>`}
     ${isHost && !allReady ? `<button class="btn btn-secondary btn-block mt-sm" id="btn-force-start">ابدأ دلوقتي (من غير انتظار)</button>` : ''}
     <button class="btn btn-danger btn-block mt-md" id="btn-leave">🚪 خروج من الغرفة</button>
   `;
 
-  content.querySelector('#btn-ready')?.addEventListener('click', () => { if (!iAmReady) markReady(currentCode, myUid); });
+  content.querySelector('#btn-ready')?.addEventListener('click', () => setReady(currentCode, myUid, true));
+  content.querySelector('#btn-unready')?.addEventListener('click', () => setReady(currentCode, myUid, false));
   content.querySelector('#btn-force-start')?.addEventListener('click', () => beginCountdown(currentCode, roomData || data));
   content.querySelector('#btn-leave')?.addEventListener('click', async () => {
     const ok = await confirmLeave();
