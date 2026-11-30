@@ -5,6 +5,7 @@
 import { resolveBot } from './personalities.js';
 import { getPhrase, getReply } from './phrases.js';
 import { isProfane } from './chatbrain.js';
+import { GEMINI_KEY, GEMINI_MODEL } from './ai-config.js';
 import { initFirebase } from '../firebase-config.js';
 
 const DB_URL = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
@@ -144,6 +145,34 @@ const PERSONA_DESC = {
   friendly: 'ودود وطيب'
 };
 
+// Gemini من Google (لو المفتاح موجود). بيرجّع نص أو null لو فشل.
+async function geminiReply(system, convo, name) {
+  if (!GEMINI_KEY || typeof fetch !== 'function') return null;
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 7000);
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: convo + `\n${name}:` }] }],
+        generationConfig: { maxOutputTokens: 90, temperature: 1.0 }
+      })
+    });
+    if (!res.ok) throw new Error('gemini ' + res.status);
+    const j = await res.json();
+    let txt = (((j.candidates || [])[0] || {}).content || {}).parts;
+    txt = txt && txt[0] && txt[0].text ? String(txt[0].text).trim() : '';
+    txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
+    if (!txt) return null;
+    return txt.slice(0, 160);
+  } catch (err) {
+    console.warn('Gemini فشل:', err && err.message);
+    return null;
+  } finally { clearTimeout(to); }
+}
+
 async function aiReply(history, botName, personalityId) {
   if (!AI_ENABLED || typeof fetch !== 'function' || Date.now() < aiPausedUntil) return null;
   const name = String(botName).replace('🤖', '').trim();
@@ -152,6 +181,10 @@ async function aiReply(history, botName, personalityId) {
     'ومتقولش إنك ذكاء اصطناعي ولا نموذج. لو سألك أسئلة معلومات (تاريخ، علوم، حسابات، مين اخترع...) متجاوبش، وقوله بطريقة مختلفة كل مرة إن ده يتسيب للعبة وتهزر معاه. ممنوع شتائم أو كلام مش مناسب. ابعد عن أي معلومات شخصية.';
   const convo = history.slice(-6).map(h => `${h.name}: ${h.text}`).join('\n');
   const prompt = `${convo}\n${name}:`;
+  if (GEMINI_KEY) {
+    const g = await geminiReply(system, convo, name);
+    if (g) return g;
+  }
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 4000);
   try {
