@@ -33,10 +33,21 @@ export async function renderAccount(root) {
           <p class="muted small" style="margin: 0;">${email ? email : 'حساب ضيف (مش مربوط)'}</p>
         </div>
       </div>
-      <div class="row justify-between" style="background: var(--bg-elevated); padding: 12px; border-radius: 8px;">
-        <span class="small">إجمالي النقاط الدائمة:</span>
-        <span style="font-weight: bold; color: var(--warning);">${profile.lifetimeScore || 0} نقطة</span>
+      <div class="row justify-between" style="background: var(--bg-elevated); padding: 12px; border-radius: 8px; margin-bottom: 8px;">
+        <span class="small">🏆 نقاطك كلها:</span>
+        <span style="font-weight: bold; color: var(--warning);">${fmt(profile.lifetimeScore)} نقطة</span>
       </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+        <div style="background: var(--bg-elevated); padding: 12px; border-radius: 8px; text-align: center;">
+          <div class="small muted">🎯 نقاط اللعب الفردي</div>
+          <div style="font-weight: bold; font-size: 18px; margin-top: 4px;">${fmt(profile.soloScore)}</div>
+        </div>
+        <div style="background: var(--bg-elevated); padding: 12px; border-radius: 8px; text-align: center;">
+          <div class="small muted">👥 نقاط اللعب الجماعي</div>
+          <div style="font-weight: bold; font-size: 18px; margin-top: 4px;">${fmt(profile.groupScore)}</div>
+        </div>
+      </div>
+      <p class="small muted" style="margin: 10px 0 0;">النقاط دي محفوظة في حسابك ومالهاش علاقة بأي غرفة.</p>
     </div>
 
     ${!linked ? `
@@ -148,7 +159,13 @@ export async function renderAccount(root) {
   }
 
   root.querySelector('#btn-back').addEventListener('click', () => navigate('home'));
-          }
+}
+
+// بيعرض الرقم بشكل مرتب (والقيمة الفاضية تبقى صفر)
+function fmt(n) {
+  const v = Number(n) || 0;
+  try { return v.toLocaleString('ar-EG'); } catch (e) { return String(v); }
+}
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
