@@ -9,6 +9,8 @@ import { initChat, cleanupChat } from '../core/chat.js';
 import { bankRoomPoints } from '../core/scoring.js';
 import { getExplain } from '../games/explain.js';
 import { PENALTIES } from '../content/penalties.js';
+import { startBotChat, botSay, botsReact } from '../bots/engine.js';
+import { makeBot, resolveBot, LEVELS, LEVEL_ORDER } from '../bots/personalities.js';
 
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
@@ -32,6 +34,7 @@ let prevRestart = null;   // آخر طلب ريستارت شفناه
 let prevEpoch = 0;
 let restartBusy = false;
 let penBusy = false;
+let stopBotChat = null;       // بيوقف استماع الكمبيوتر للدردشة
 let prevPen = {};          // حالة العقوبات اللي شفناها قبل كده
 let voteTimer = null;     // مؤقت شاشة التصويت والنرد
 let driving = false;      // القائد بيقفل التصويت أو بيبدأ اللعبة دلوقتي
@@ -74,6 +77,12 @@ export async function renderRoom(root, params) {
   await initServerClock(); // ساعة السيرفر عشان العد التنازلي يبقى واحد عند الكل
   initChat(code);
 
+  // الكمبيوتر بيرد على الدردشة (القائد بس هو اللي بيشغّله فعلياً)
+  startBotChat(code, {
+    isHost: () => roomData?.meta?.hostUid === myUid,
+    getPlayers: () => roomData?.players || {}
+  }).then(stop => { if (currentCode === code) stopBotChat = stop; else stop(); }).catch(() => {});
+
   setCleanup(async () => {
     // كل خطوة لوحدها في try عشان لو واحدة باظت الباقي يكمل (وأهمه الخروج من الغرفة)
     try { if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; } } catch (e) {}
@@ -81,6 +90,7 @@ export async function renderRoom(root, params) {
     try { stopVoteTimer(); } catch (e) {}
     try { if (unsubRoom) { unsubRoom(); unsubRoom = null; } } catch (e) { unsubRoom = null; }
     try { if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; } } catch (e) { activeGameObj = null; }
+    try { if (stopBotChat) { stopBotChat(); stopBotChat = null; } } catch (e) {}
     try { cleanupChat(); } catch (e) {}
     // نقاط اللعبة اللي لعبناها لحد لحظة الخروج بتتضاف لحسابنا (من غير ما نستنى عشان الخروج ميتأخرش)
     try { bankRoomPoints(code, getUid(), roomData?.players, { force: true, epoch: roomData?.meta?.scoreEpoch || 0 }); } catch (e) {}
@@ -271,6 +281,10 @@ function missingText(n) {
 }
 
 // بيقرر هل اللعبة دي تنفع بالعدد الحالي (المتصلين بس) ولو لأ بيقول ليه
+// ألعاب بتتلعب لاعب واحد لوحده من غير ما نضطر نضيف كمبيوتر (لما نعمل ألعاب جديدة بتتحط هنا أو soloOk: true في games/index.js)
+const SOLO_OK = { price: true, killer: true };
+function isSoloOk(g) { return !!(g.soloOk || SOLO_OK[g.id]); }
+
 function gameStatus(g, live) {
   const humans = live.filter(p => !p.isBot).length;
   const bots = live.length - humans;
@@ -280,7 +294,8 @@ function gameStatus(g, live) {
     return { ok: true };
   }
   if (humans < g.minHuman) return { ok: false, reason: `محتاجين ${g.minHuman} لاعبين حقيقيين على الأقل، لسه ناقص ${missingText(g.minHuman - humans)}` };
-  if (live.length < g.minTotal) return { ok: false, reason: `محتاجين ${g.minTotal} لاعبين على الأقل (مع الكمبيوتر)، لسه ناقص ${missingText(g.minTotal - live.length)}` };
+  const minTotal = isSoloOk(g) ? Math.min(g.minTotal, g.minHuman) : g.minTotal;
+  if (live.length < minTotal) return { ok: false, reason: `محتاجين ${minTotal} لاعبين على الأقل (مع الكمبيوتر)، لسه ناقص ${missingText(minTotal - live.length)}` };
   return { ok: true };
 }
 
@@ -408,6 +423,7 @@ function renderUI(root, data, myUid) {
     if (activeGameObj) { syncGamePlayers(data, isHost); return; }
     gamePlayers = gameRosterMap(data);
     activeGameIsHost = isHost;
+    if (isHost) botsReact(currentCode, gamePlayers, 'game_start', 1);
     
     const gameId = data.meta.currentGameId;
     const onEnd = () => endGame(currentCode);
@@ -495,6 +511,8 @@ function renderUI(root, data, myUid) {
   // شاشة اللوبي
   const live = players.filter(p => p.online);
   const startInfo = getStartInfo(live);
+  // لو إنت البشري الوحيد (لوحدك أو مع كمبيوتر): مفيش تصويت، بتضغط على اللعبة وتبدأ على طول
+  const soloMode = live.filter(p => !p.isBot).length === 1;
 
   // ريستارت نقاط الغرفة: طلب شغال أو أزرار
   const prop = data.restart?.proposal || null;
@@ -571,6 +589,7 @@ function renderUI(root, data, myUid) {
           ${p.uid === hostUid ? '<div class="leader-badge" style="font-size:10px;">👑</div>' : ''}
           ${renderAvatar(p, 'avatar-sm')}
           <div class="player-name" style="font-size:12px; margin-top:4px;">${escapeHtml(p.name)}</div>
+          ${p.isBot ? (() => { const b = resolveBot(p); return `<div class="bot-chip" data-uid="${p.uid}" data-level="${b.levelId}" style="font-size:10px; opacity:0.85; ${isHost ? 'cursor:pointer; text-decoration:underline;' : ''}">${b.personality.emoji} ${b.personality.name} · ${b.level.name}</div>`; })() : ''}
           ${isHost && p.uid !== myUid && !p.isBot ? `<button class="btn-kick" data-uid="${p.uid}" style="position:absolute; top:2px; left:2px; background:red; color:white; border-radius:50%; width:18px; height:18px; font-size:10px; padding:0;">×</button>` : ''}
           ${isHost && p.isBot ? `<button class="btn-kick-bot" data-uid="${p.uid}" style="position:absolute; top:2px; left:2px; background:red; color:white; border-radius:50%; width:18px; height:18px; font-size:10px; padding:0;">×</button>` : ''}
           ${p.score > 0 ? `<div style="font-size:10px; color:var(--warning);">${p.score}ن</div>` : ''}
@@ -578,7 +597,7 @@ function renderUI(root, data, myUid) {
       `).join('')}
     </div>
 
-    <h3 class="section-title mt-lg">الألعاب المتاحة</h3>
+    <h3 class="section-title mt-lg">${soloMode ? 'اختار اللعبة' : 'الألعاب المتاحة'}</h3>
     <div class="games-vote-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       ${orderedGames(data.meta).map(g => {
         const st = gameStatus(g, live);
@@ -594,7 +613,7 @@ function renderUI(root, data, myUid) {
       }).join('')}
     </div>
 
-    ${isHost ? `
+    ${isHost && soloMode ? `<p class="center small muted mt-lg">${startInfo.ok ? 'إنت البشري الوحيد، فمفيش تصويت. اضغط على أي لعبة وهتبدأ على طول.' : startInfo.reason}</p>` : isHost ? `
       <button class="btn btn-primary btn-block mt-lg" id="btn-start-game" ${startInfo.ok ? '' : 'disabled style="opacity:0.5;"'}>ابدأ التصويت 🗳️</button>
       ${startInfo.ok ? '' : `<p class="center small mt-sm" style="color:var(--danger);">${startInfo.reason}</p>`}
     ` : `<p class="center muted small mt-lg">مستنيين القائد يبدأ...</p>`}
@@ -620,6 +639,9 @@ function renderUI(root, data, myUid) {
 
   if (isHost) {
     content.querySelector('#btn-add-bot')?.addEventListener('click', () => addBot(currentCode, data.players));
+    content.querySelectorAll('.bot-chip').forEach(chip => {
+      chip.addEventListener('click', () => cycleBotLevel(currentCode, chip.dataset.uid, chip.dataset.level));
+    });
     content.querySelector('#btn-start-game')?.addEventListener('click', () => startVoting(currentCode, data, myUid));
     content.querySelectorAll('.btn-kick, .btn-kick-bot').forEach(btn => {
       btn.addEventListener('click', () => kickPlayer(currentCode, btn.dataset.uid));
@@ -629,12 +651,26 @@ function renderUI(root, data, myUid) {
   content.querySelectorAll('.vote-card').forEach(btn => {
     btn.addEventListener('click', () => {
       if (btn.classList.contains('disabled')) { showToast(btn.dataset.reason || 'اللعبة دي مش متاحة دلوقتي', 'info'); return; }
+      if (soloMode) {
+        if (isHost) startSolo(currentCode, roomData || data, btn.dataset.game);
+        else showToast('لحظة، القيادة بتتنقل ليك', 'info');
+        return;
+      }
       showToast('لما القائد يبدأ التصويت هتختاروا اللعبة', 'info');
     });
   });
 }
 
 // ================= التصويت على اللعبة =================
+
+// بشري واحد بس: بيبدأ اللعبة اللي داس عليها على طول (من غير تصويت ولا شاشة شرح)
+async function startSolo(code, d, gameId) {
+  const m = d.meta || {};
+  if (m.status !== 'lobby' || m.voteStartedAt || m.voteResult || m.explain) return;
+  const g = GAMES.find(x => x.id === gameId);
+  if (!g || !gameStatus(g, getLivePlayers(d)).ok) { showToast('اللعبة دي مش متاحة دلوقتي', 'info'); return; }
+  await beginCountdown(code, { ...d, meta: { ...m, explain: { gameId } } });
+}
 
 // اللعبة اللي اتلعبت لسه بتتحط في آخر القايمة
 function orderedGames(meta) {
@@ -854,6 +890,7 @@ async function maybeIssuePenalty(code, uid) {
     return !since || now - since <= 60000;
   });
   if (gameStatus(g, rest).ok) return; // اللعبة هتكمل من غيرك: مفيش عقوبة
+  if (!rest.some(p => !p.isBot)) return; // مفيش حد بشري تاني اتأثر: مفيش عقوبة
 
   const { rtdb } = await initFirebase();
   const { ref, set, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
@@ -1164,11 +1201,27 @@ async function addBot(code, currentPlayers) {
   if (Object.keys(currentPlayers).length >= 10) return;
   const { rtdb } = await initFirebase();
   const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-  const botId = 'bot_' + Math.random().toString(36).substring(7);
-  const botName = 'بوت ' + Math.floor(Math.random()*100);
-  await set(ref(rtdb, `rooms/${code}/players/${botId}`), {
-    uid: botId, name: botName, avatarId: 0, color: '#555', isBot: true, joinedAt: Date.now(), online: true, score: 0
-  });
+  const botId = 'bot_' + Math.random().toString(36).substring(2, 9);
+  // كمبيوتر باسم بشري وشخصية ثابتة ومستوى (القائد يقدر يغيّره من الكارت)
+  const info = makeBot(Object.values(currentPlayers).map(p => p.name));
+  const bot = {
+    uid: botId, name: info.name, avatarId: 0, color: info.color, isBot: true,
+    personality: info.personality, level: info.level,
+    joinedAt: Date.now(), online: true, score: 0
+  };
+  await set(ref(rtdb, `rooms/${code}/players/${botId}`), bot);
+  setTimeout(() => botSay(code, bot, 'greeting'), 1500 + Math.random() * 2000);
+}
+
+// القائد بيغيّر مستوى الكمبيوتر (سهل ← متوسط ← صعب ← عبقري ← سهل)
+async function cycleBotLevel(code, botUid, current) {
+  const next = LEVEL_ORDER[(LEVEL_ORDER.indexOf(current) + 1) % LEVEL_ORDER.length];
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await set(ref(rtdb, `rooms/${code}/players/${botUid}/level`), next);
+    Sound.click();
+  } catch (e) { showToast('معرفناش نغيّر المستوى، جرّب تاني', 'error'); }
 }
 
 async function kickPlayer(code, uid) {
