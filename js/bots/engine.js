@@ -5,7 +5,15 @@
 import { resolveBot } from './personalities.js';
 import { getPhrase, getReply } from './phrases.js';
 import { isProfane } from './chatbrain.js';
-import { getGeminiKey, loadSharedKey, GEMINI_MODEL } from './ai-config.js';
+
+// إعدادات الذكاء الاصطناعي بتتحمّل بشكل اختياري: لو الملف ناقص أو فيه مشكلة، الموقع يشتغل عادي بالردود الجاهزة
+let aiCfg = null;
+async function cfg() {
+  if (aiCfg) return aiCfg;
+  try { aiCfg = await import('./ai-config.js'); }
+  catch (e) { aiCfg = {}; }
+  return aiCfg;
+}
 import { initFirebase } from '../firebase-config.js';
 
 const DB_URL = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
@@ -147,7 +155,9 @@ const PERSONA_DESC = {
 
 // Gemini من Google (لو المفتاح موجود). بيرجّع نص أو null لو فشل.
 async function geminiReply(system, convo, name) {
-  const GEMINI_KEY = getGeminiKey();
+  const A = await cfg();
+  const GEMINI_KEY = A.getGeminiKey ? A.getGeminiKey() : '';
+  const GEMINI_MODEL = A.GEMINI_MODEL || 'gemini-2.5-flash';
   if (!GEMINI_KEY || typeof fetch !== 'function') return null;
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 7000);
@@ -207,7 +217,7 @@ async function aiReply(history, botName, personalityId) {
 
 // بيسمع الدردشة ويرد على كلام البشر (القائد بس). بيرجّع دالة بتوقف الاستماع.
 export async function startBotChat(roomCode, ctx) {
-  loadSharedKey(); // بيجيب مفتاح الذكاء الاصطناعي من قاعدة البيانات (لو موجود)
+  cfg().then(A => { if (A.loadSharedKey) A.loadSharedKey(); }); // بيجيب مفتاح الذكاء الاصطناعي من قاعدة البيانات (لو موجود)
   const { rtdb } = await initFirebase();
   const { ref, query, limitToLast, get, onChildAdded } = await import(DB_URL);
   const q = query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(1));
