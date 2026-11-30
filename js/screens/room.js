@@ -26,9 +26,15 @@ let gamePlayers = null;       // لاعبين اللعبة الشغالة (نف�
 let activeGameIsHost = false; // اللعبة الشغالة اتبنت وأنا قائد ولا لأ
 let stopNotified = false;     // عشان رسالة إيقاف اللعبة تظهر مرة واحدة
 let stopping = false;
+let prevPlayers = null;   // عشان إشعارات الدخول والخروج
+let prevRestart = null;   // آخر طلب ريستارت شفناه
+let prevEpoch = 0;
+let restartBusy = false;
 let voteTimer = null;     // مؤقت شاشة التصويت والنرد
 let driving = false;      // القائد بيقفل التصويت أو بيبدأ اللعبة دلوقتي
 const VOTE_MS = 15000;    // مدة التصويت
+const RESTART_VOTE_MS = 30000;   // مدة تصويت الريستارت
+const RESTART_UNDO_MS = 5 * 60 * 1000; // مدة التراجع
 
 export async function renderRoom(root, params) {
   const code = params.code;
@@ -38,6 +44,7 @@ export async function renderRoom(root, params) {
   hostOfflineSince = null;
   offlineSince.clear();
   gamePlayers = null; activeGameIsHost = false; stopNotified = false;
+  prevPlayers = null; prevRestart = null; prevEpoch = 0;
   const myUid = getUid();
   const profile = getProfile();
   
@@ -73,7 +80,7 @@ export async function renderRoom(root, params) {
     try { if (activeGameObj) { activeGameObj.cleanup(); activeGameObj = null; } } catch (e) { activeGameObj = null; }
     try { cleanupChat(); } catch (e) {}
     // نقاط اللعبة اللي لعبناها لحد لحظة الخروج بتتضاف لحسابنا (من غير ما نستنى عشان الخروج ميتأخرش)
-    try { bankRoomPoints(code, getUid(), roomData?.players, { force: true }); } catch (e) {}
+    try { bankRoomPoints(code, getUid(), roomData?.players, { force: true, epoch: roomData?.meta?.scoreEpoch || 0 }); } catch (e) {}
     try { await leaveRoom(code, getUid()); } catch (e) {}
     offlineSince.clear();
     gamePlayers = null;
@@ -106,7 +113,26 @@ export async function renderRoom(root, params) {
       showToast('إنت بقيت القائد الجديد!', 'info');
     }
     checkHost(code, data);
-    
+
+    // إشعار لما حد يدخل أو يخرج من الغرفة
+    const nowPlayers = {};
+    Object.values(data.players || {}).forEach(p => { if (!p.isBot) nowPlayers[p.uid] = p.name; });
+    if (prevPlayers) {
+      for (const [u, n] of Object.entries(nowPlayers)) if (!(u in prevPlayers) && u !== myUid) showToast(`${escapeHtml(n)} دخل الغرفة 👋`, 'info');
+      for (const [u, n] of Object.entries(prevPlayers)) if (!(u in nowPlayers) && u !== myUid) showToast(`${escapeHtml(n)} خرج من الغرفة`, 'info');
+    }
+    prevPlayers = nowPlayers;
+
+    // نتيجة تصويت الريستارت: اتنفذ ولا ما اتوافقش عليه
+    const propNow = data.restart?.proposal || null;
+    const epNow = data.meta?.scoreEpoch || 0;
+    if (prevRestart && !propNow) {
+      if (epNow !== prevEpoch) showToast(prevRestart.type === 'undo' ? 'اتراجعنا، والنقاط رجعت ↩️' : 'نقاط الغرفة اتصفّرت 🔄', 'success');
+      else if ((data.meta?.status || 'lobby') === 'lobby') showToast('التصويت ما اتوافقش عليه، النقاط زي ما هي', 'info');
+    }
+    prevRestart = propNow;
+    prevEpoch = epNow;
+
     if (!data.players?.[myUid]) {
        // لو القائد طردنا، نخرج ومنرجعش تاني
        if (data.kicked?.[myUid]) {
@@ -341,7 +367,7 @@ function renderUI(root, data, myUid) {
   const status = data.meta?.status || 'lobby';
 
   // نقاط الحساب الدايم: بتتضاف مرة واحدة لما نرجع اللوبي بعد لعبة، وفي أي حالة تانية بنسجل نقطة البداية بس
-  bankRoomPoints(currentCode, myUid, data.players, { onlyInit: status !== 'lobby' });
+  bankRoomPoints(currentCode, myUid, data.players, { onlyInit: status !== 'lobby', epoch: data.meta?.scoreEpoch || 0 });
   checkGameViability(currentCode, data, myUid);
   if (status !== 'lobby') stopVoteTimer();
 
@@ -445,17 +471,46 @@ function renderUI(root, data, myUid) {
     ensureVoteTimer(myUid);
     return;
   }
-  stopVoteTimer();
+  if (data.restart?.proposal) ensureVoteTimer(myUid); else stopVoteTimer();
 
   // شاشة اللوبي
   const live = players.filter(p => p.online);
   const startInfo = getStartInfo(live);
+
+  // ريستارت نقاط الغرفة: طلب شغال أو أزرار
+  const prop = data.restart?.proposal || null;
+  const anyScore = players.some(p => (p.score || 0) > 0);
+  const bk = data.restartBackup;
+  const bkValid = !!(bk && bk.at && serverNow() - bk.at < RESTART_UNDO_MS);
+  let restartHtml = '';
+  if (prop) {
+    const humans = live.filter(p => !p.isBot);
+    const rv = data.restart.votes || {};
+    const yes = humans.filter(p => rv[p.uid] === true).length;
+    const no = humans.filter(p => rv[p.uid] === false).length;
+    const by = escapeHtml(data.players?.[prop.by]?.name || 'لاعب');
+    const mine = rv[myUid];
+    restartHtml = `
+      <div class="card mt-md" style="border:1px solid var(--primary);">
+        <div style="font-weight:bold; font-size:14px;">${prop.type === 'undo' ? '↩️ التراجع عن الريستارت' : '🔄 ريستارت نقاط الغرفة'}</div>
+        <div class="small" style="margin:6px 0;">${by} طلب ${prop.type === 'undo' ? 'نرجّع النقاط زي ما كانت' : 'نصفّر نقاط الغرفة'}. موافقين ${yes} · رافضين ${no} (من ${humans.length})</div>
+        ${mine === undefined
+          ? `<div class="row" style="gap:8px;"><button class="btn btn-primary btn-sm" id="btn-rs-yes" style="flex:1;">موافق ✅</button><button class="btn btn-secondary btn-sm" id="btn-rs-no" style="flex:1;">لأ ❌</button></div>`
+          : `<div class="small muted">صوتك: ${mine ? 'موافق ✅' : 'رافض ❌'}</div>`}
+      </div>`;
+  }
+  const restartBtns = prop ? '' : `
+    ${anyScore ? `<button class="btn btn-secondary btn-block mt-md" id="btn-restart">🔄 ريستارت نقاط الغرفة</button>` : ''}
+    ${bkValid ? `<button class="btn btn-secondary btn-block mt-sm" id="btn-undo-restart">↩️ تراجع عن الريستارت</button>` : ''}`;
+
   content.innerHTML = `
     <div class="room-code-box" style="padding: 16px;">
       <div class="room-code-label">كود الغرفة</div>
       <div class="room-code" style="font-size:32px; margin:8px 0;">${currentCode}</div>
       <button class="btn btn-secondary btn-sm" id="btn-copy" style="padding:6px 12px; min-height:36px; font-size:12px; background:rgba(255,255,255,0.2); color:#fff; border:none;">نسخ</button>
     </div>
+
+    ${restartHtml}
 
     <div class="row justify-between mt-md mb-sm">
       <h3 style="font-size:16px;">اللاعبين (${players.length}/10)</h3>
@@ -495,8 +550,14 @@ function renderUI(root, data, myUid) {
       <button class="btn btn-primary btn-block mt-lg" id="btn-start-game" ${startInfo.ok ? '' : 'disabled style="opacity:0.5;"'}>ابدأ التصويت 🗳️</button>
       ${startInfo.ok ? '' : `<p class="center small mt-sm" style="color:var(--danger);">${startInfo.reason}</p>`}
     ` : `<p class="center muted small mt-lg">مستنيين القائد يبدأ...</p>`}
+    ${restartBtns}
     <button class="btn btn-danger btn-block mt-md" id="btn-leave">🚪 خروج من الغرفة</button>
   `;
+
+  content.querySelector('#btn-restart')?.addEventListener('click', () => proposeRestart(currentCode, myUid, 'reset'));
+  content.querySelector('#btn-undo-restart')?.addEventListener('click', () => proposeRestart(currentCode, myUid, 'undo'));
+  content.querySelector('#btn-rs-yes')?.addEventListener('click', () => voteRestart(currentCode, myUid, true));
+  content.querySelector('#btn-rs-no')?.addEventListener('click', () => voteRestart(currentCode, myUid, false));
 
   content.querySelector('#btn-copy')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); } catch (e) {}
@@ -728,6 +789,90 @@ async function beginCountdown(code, d) {
   } finally { starting = false; }
 }
 
+// ================= ريستارت نقاط الغرفة =================
+
+// أي لاعب يقترح ريستارت (أو تراجع عنه)، وكل البشر يصوّتوا
+async function proposeRestart(code, uid, type) {
+  const d = roomData;
+  if (!d || (d.meta?.status || 'lobby') !== 'lobby' || d.restart?.proposal) return;
+  if (type === 'reset' && !Object.values(d.players || {}).some(p => (p.score || 0) > 0)) {
+    showToast('نقاط الغرفة كلها صفر أصلاً', 'info'); return;
+  }
+  if (type === 'undo' && !(d.restartBackup?.at && serverNow() - d.restartBackup.at < RESTART_UNDO_MS)) {
+    showToast('وقت التراجع خلص', 'info'); return;
+  }
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}`), {
+      'restart/proposal': { by: uid, type, at: serverTimestamp() },
+      [`restart/votes/${uid}`]: true
+    });
+  } catch (e) { showToast('معرفناش نبعت الطلب، جرّب تاني', 'error'); }
+}
+
+async function voteRestart(code, uid, yes) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}/restart/votes`), { [uid]: yes });
+    Sound.click();
+  } catch (e) { showToast('معرفناش نسجّل صوتك، جرّب تاني', 'error'); }
+}
+
+// القائد بس: بيعدّ الأصوات وينفّذ لو الأغلبية وافقت (أكتر من النص)، أو يلغي لو الوقت خلص أو الأغلبية مستحيلة
+async function driveRestart(code, d, myUid) {
+  if (restartBusy || d.meta?.hostUid !== myUid) return;
+  const prop = d.restart?.proposal;
+  const bk = d.restartBackup;
+  const bkExpired = !!(bk && bk.at && serverNow() - bk.at >= RESTART_UNDO_MS);
+  if (!prop && !bkExpired) return;
+
+  restartBusy = true;
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    const root = ref(rtdb, `rooms/${code}`);
+
+    if (!prop) { await update(root, { restartBackup: null }); return; } // نسخة التراجع قديمة
+
+    // لو اللعبة بدأت وإحنا في نص تصويت: نلغيه
+    if ((d.meta?.status || 'lobby') !== 'lobby') { await update(root, { restart: null }); return; }
+
+    const humans = Object.values(d.players || {}).filter(p => p.online && !p.isBot);
+    const votes = d.restart?.votes || {};
+    const yes = humans.filter(p => votes[p.uid] === true).length;
+    const no = humans.filter(p => votes[p.uid] === false).length;
+    const need = Math.floor(humans.length / 2) + 1;
+    const timeUp = prop.at && serverNow() - prop.at >= RESTART_VOTE_MS;
+
+    if (yes >= need) {
+      const epoch = (d.meta?.scoreEpoch || 0) + 1;
+      if (prop.type === 'reset') {
+        const scores = {};
+        Object.values(d.players || {}).forEach(p => { scores[p.uid] = p.score || 0; });
+        const updates = { restart: null, 'meta/scoreEpoch': epoch };
+        if (Object.values(scores).some(v => v > 0)) {
+          updates.restartBackup = { at: serverTimestamp(), scores };
+          Object.keys(d.players || {}).forEach(u => { updates[`players/${u}/score`] = 0; });
+        }
+        await update(root, updates);
+      } else {
+        const backup = d.restartBackup;
+        if (!backup?.scores || serverNow() - (backup.at || 0) >= RESTART_UNDO_MS) { await update(root, { restart: null }); return; }
+        const updates = { restart: null, restartBackup: null, 'meta/scoreEpoch': epoch };
+        for (const [u, v] of Object.entries(backup.scores)) {
+          if (d.players?.[u]) updates[`players/${u}/score`] = v; // اللي خرج مبنرجّعلوش
+        }
+        await update(root, updates);
+      }
+    } else if (timeUp || humans.length - no < need) {
+      await update(root, { restart: null }); // ما اتوافقش عليه
+    }
+  } catch (e) { console.warn('ريستارت النقاط:', e); }
+  finally { restartBusy = false; }
+}
+
 // ---------- شاشات التصويت والنتيجة ----------
 
 function stopVoteTimer() {
@@ -770,7 +915,7 @@ function tickVote(myUid) {
     if (out) out.style.visibility = landed ? 'visible' : 'hidden';
   }
 
-  if (meta.hostUid === myUid) driveVoting(currentCode, d, myUid);
+  if (meta.hostUid === myUid) { driveVoting(currentCode, d, myUid); driveRestart(currentCode, d, myUid); }
 }
 
 function renderExplainScreen(content, data, myUid, players, isHost) {
