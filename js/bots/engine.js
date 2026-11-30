@@ -5,7 +5,7 @@
 import { resolveBot } from './personalities.js';
 import { getPhrase, getReply } from './phrases.js';
 import { isProfane } from './chatbrain.js';
-import { getGeminiKey, GEMINI_MODEL } from './ai-config.js';
+import { getGeminiKey, loadSharedKey, GEMINI_MODEL } from './ai-config.js';
 import { initFirebase } from '../firebase-config.js';
 
 const DB_URL = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
@@ -207,6 +207,7 @@ async function aiReply(history, botName, personalityId) {
 
 // بيسمع الدردشة ويرد على كلام البشر (القائد بس). بيرجّع دالة بتوقف الاستماع.
 export async function startBotChat(roomCode, ctx) {
+  loadSharedKey(); // بيجيب مفتاح الذكاء الاصطناعي من قاعدة البيانات (لو موجود)
   const { rtdb } = await initFirebase();
   const { ref, query, limitToLast, get, onChildAdded } = await import(DB_URL);
   const q = query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(1));
@@ -283,7 +284,7 @@ export function runBots(roomCode, gameId, state, players, isHost) {
   if (bots.length === 0) return;
 
   bots.forEach(bot => {
-    const timerKey = `${roomCode}_${bot.uid}_${gameId}_${state.phase}_${state.round}`;
+    const timerKey = `${roomCode}_${bot.uid}_${gameId}_${state.gid || ''}_${state.phase}_${state.round}`;
     if (botTimers.has(timerKey)) return;
 
     const textLen = (state.question && state.question.text ? state.question.text.length : 0);
