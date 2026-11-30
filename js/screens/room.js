@@ -7,6 +7,7 @@ import { GAMES } from '../games/index.js';
 import { initFirebase } from '../firebase-config.js';
 import { initChat, cleanupChat } from '../core/chat.js';
 import { bankRoomPoints } from '../core/scoring.js';
+import { getExplain } from '../games/explain.js';
 
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
@@ -429,6 +430,13 @@ function renderUI(root, data, myUid) {
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
   }
 
+  // شاشة شرح اللعبة وزرار "جاهز" (لسه status = lobby)
+  if (data.meta?.explain) {
+    renderExplainScreen(content, data, myUid, players, isHost);
+    ensureVoteTimer(myUid);
+    return;
+  }
+
   // شاشة التصويت على اللعبة أو نتيجته (لسه status = lobby)
   const voteOpen = !!data.meta?.voteStartedAt && !data.meta?.voteResult;
   const voteRes = data.meta?.voteResult || null;
@@ -469,7 +477,7 @@ function renderUI(root, data, myUid) {
 
     <h3 class="section-title mt-lg">الألعاب المتاحة</h3>
     <div class="games-vote-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      ${GAMES.map(g => {
+      ${orderedGames(data.meta).map(g => {
         const st = gameStatus(g, live);
         return `
           <button class="menu-card vote-card ${!st.ok ? 'disabled' : ''}" data-game="${g.id}" data-reason="${st.ok ? '' : st.reason}" style="padding:12px; min-height:auto; opacity:${st.ok?1:0.5};">
@@ -517,6 +525,12 @@ function renderUI(root, data, myUid) {
 
 // ================= التصويت على اللعبة =================
 
+// اللعبة اللي اتلعبت لسه بتتحط في آخر القايمة
+function orderedGames(meta) {
+  const last = meta?.lastGameId;
+  return [...GAMES.filter(g => g.id !== last), ...GAMES.filter(g => g.id === last)];
+}
+
 function getLivePlayers(d) { return Object.values(d.players || {}).filter(p => p.online); }
 function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
@@ -534,6 +548,8 @@ async function startVoting(code, data, myUid) {
     await update(ref(rtdb, `rooms/${code}`), {
       'meta/voteStartedAt': serverTimestamp(),
       'meta/voteResult': null,
+      'meta/explain': null,
+      'meta/ready': null,
       'meta/votes': null
     });
   } catch (e) {
@@ -553,7 +569,7 @@ async function cancelVoting(code) {
   try {
     const { rtdb } = await initFirebase();
     const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-    await update(ref(rtdb, `rooms/${code}`), { 'meta/voteStartedAt': null, 'meta/voteResult': null, 'meta/votes': null });
+    await update(ref(rtdb, `rooms/${code}`), { 'meta/voteStartedAt': null, 'meta/voteResult': null, 'meta/explain': null, 'meta/ready': null, 'meta/votes': null });
   } catch (e) {}
 }
 
@@ -562,6 +578,25 @@ async function driveVoting(code, d, myUid) {
   if (driving) return;
   const meta = d.meta || {};
   if (meta.status !== 'lobby' || meta.hostUid !== myUid) return;
+  // شاشة الشرح: لما كل البشر يضغطوا "جاهز" نبدأ العد التنازلي
+  const ex = meta.explain;
+  if (ex) {
+    const live = getLivePlayers(d);
+    const g = GAMES.find(x => x.id === ex.gameId);
+    driving = true;
+    try {
+      if (!g || !gameStatus(g, live).ok) {
+        await cancelVoting(code);
+        showToast('عدد اللاعبين اتغيّر، ابدأ التصويت تاني', 'info');
+      } else {
+        const humans = live.filter(p => !p.isBot);
+        const ready = meta.ready || {};
+        if (humans.length > 0 && humans.every(p => ready[p.uid])) await beginCountdown(code, d);
+      }
+    } finally { driving = false; }
+    return;
+  }
+
   const res = meta.voteResult;
   const start = meta.voteStartedAt;
   if (!start && !res) return;
@@ -571,7 +606,7 @@ async function driveVoting(code, d, myUid) {
     const wait = res.kind === 'dice' ? 4500 : 2500; // وقت عرض النتيجة (النرد بياخد أطول)
     if (res.at && now >= res.at + wait) {
       driving = true;
-      try { await beginCountdown(code, d); } finally { driving = false; }
+      try { await startExplain(code, d); } finally { driving = false; }
     }
     return;
   }
@@ -622,12 +657,44 @@ async function closeVoting(code, d) {
   } catch (e) { console.warn('قفل التصويت فشل:', e); }
 }
 
-// بعد عرض النتيجة: نتأكد إن اللعبة لسه تنفع بالعدد الحالي، وبعدين نبدأ العد التنازلي
-async function beginCountdown(code, d) {
-  if (starting) return;
+// بعد نتيجة التصويت: شاشة الشرح، وكل لاعب يضغط "جاهز"
+async function startExplain(code, d) {
   const res = d.meta?.voteResult;
   const live = getLivePlayers(d);
   const g = GAMES.find(x => x.id === res?.gameId);
+  if (!g || !gameStatus(g, live).ok) {
+    await cancelVoting(code);
+    showToast('عدد اللاعبين اتغيّر، ابدأ التصويت تاني', 'info');
+    return;
+  }
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}`), {
+      'meta/explain/gameId': g.id,
+      'meta/explain/at': serverTimestamp(),
+      'meta/ready': null,
+      'meta/voteResult': null,
+      'meta/voteStartedAt': null,
+      'meta/votes': null
+    });
+  } catch (e) { console.warn('فتح شاشة الشرح فشل:', e); }
+}
+
+async function markReady(code, uid) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}/meta/ready`), { [uid]: true });
+    Sound.click();
+  } catch (e) { showToast('معرفناش نسجّل إنك جاهز، جرّب تاني', 'error'); }
+}
+
+// بعد الشرح: نتأكد إن اللعبة لسه تنفع بالعدد الحالي، وبعدين نبدأ العد التنازلي
+async function beginCountdown(code, d) {
+  if (starting) return;
+  const live = getLivePlayers(d);
+  const g = GAMES.find(x => x.id === d.meta?.explain?.gameId);
   if (!g || !gameStatus(g, live).ok) {
     await cancelVoting(code);
     showToast('عدد اللاعبين اتغيّر، ابدأ التصويت تاني', 'info');
@@ -648,6 +715,9 @@ async function beginCountdown(code, d) {
       'meta/votes': null,
       'meta/voteStartedAt': null,
       'meta/voteResult': null,
+      'meta/explain': null,
+      'meta/ready': null,
+      'meta/lastGameId': g.id,
       'meta/roster': roster,
       'gameState': null
     });
@@ -701,12 +771,57 @@ function tickVote(myUid) {
   if (meta.hostUid === myUid) driveVoting(currentCode, d, myUid);
 }
 
+function renderExplainScreen(content, data, myUid, players, isHost) {
+  const g = GAMES.find(x => x.id === data.meta.explain.gameId);
+  if (!g) return;
+  const info = getExplain(g);
+  const ready = data.meta.ready || {};
+  const live = players.filter(p => p.online);
+  const humans = live.filter(p => !p.isBot);
+  const readyCount = humans.filter(p => ready[p.uid]).length;
+  const iAmReady = !!ready[myUid];
+  const allReady = humans.length > 0 && readyCount === humans.length;
+  const row = (icon, title, text) => text ? `<div style="margin-top:12px;"><div style="font-weight:bold; font-size:14px;">${icon} ${title}</div><div class="small" style="margin-top:4px; line-height:1.7;">${escapeHtml(text)}</div></div>` : '';
+
+  content.innerHTML = `
+    <div class="center" style="padding-top:8px;">
+      <div style="font-size:48px;">${g.icon}</div>
+      <h2 style="font-size:22px; margin-top:4px;">${g.name}</h2>
+    </div>
+    <div class="card" style="margin-top:12px; text-align:right;">
+      ${row('🎯', 'الهدف', info.goal)}
+      ${row('🕹️', 'إزاي بنلعب', info.how)}
+      ${row('⭐', 'النقاط', info.points)}
+    </div>
+    <div class="row mt-md" style="flex-wrap:wrap; gap:8px; justify-content:center;">
+      ${live.map(p => `
+        <div class="center" style="width:64px;">
+          ${renderAvatar(p, 'avatar-sm')}
+          <div style="font-size:10px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(p.name)}</div>
+          <div style="font-size:12px;">${p.isBot || ready[p.uid] ? '✅' : '⏳'}</div>
+        </div>`).join('')}
+    </div>
+    <button class="btn btn-primary btn-block mt-lg" id="btn-ready" ${iAmReady ? 'disabled style="opacity:0.6;"' : ''}>
+      ${iAmReady ? `مستنيين الباقيين (${readyCount}/${humans.length})` : 'فهمت، جاهز ✅'}
+    </button>
+    ${isHost && !allReady ? `<button class="btn btn-secondary btn-block mt-sm" id="btn-force-start">ابدأ دلوقتي (من غير انتظار)</button>` : ''}
+    <button class="btn btn-danger btn-block mt-md" id="btn-leave">🚪 خروج من الغرفة</button>
+  `;
+
+  content.querySelector('#btn-ready')?.addEventListener('click', () => { if (!iAmReady) markReady(currentCode, myUid); });
+  content.querySelector('#btn-force-start')?.addEventListener('click', () => beginCountdown(currentCode, roomData || data));
+  content.querySelector('#btn-leave')?.addEventListener('click', async () => {
+    const ok = await confirmLeave();
+    if (ok) navigate('home', {}, { replace: true });
+  });
+}
+
 function renderVoteScreen(content, data, myUid, players, voteOpen, res) {
   const live = players.filter(p => p.online);
   const votes = data.meta?.votes || {};
 
   if (voteOpen) {
-    const playable = GAMES.filter(g => gameStatus(g, live).ok);
+    const playable = orderedGames(data.meta).filter(g => gameStatus(g, live).ok);
     const humans = live.filter(p => !p.isBot);
     const voted = humans.filter(p => votes[p.uid]).length;
     const mine = votes[myUid];
