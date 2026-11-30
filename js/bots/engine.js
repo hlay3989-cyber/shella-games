@@ -145,7 +145,7 @@ export async function startBotChat(roomCode, ctx) {
     if (stopped) return;
     if (lastKey && snap.key <= lastKey) return;
     const m = snap.val();
-    if (!m || !m.text || String(m.uid).startsWith('bot_')) return;
+    if (!m || !m.text || m.audio || String(m.uid).startsWith('bot_')) return;
     if (!ctx.isHost()) return;
     history.push({ name: m.name || 'لاعب', text: String(m.text).slice(0, 200) });
     if (history.length > 12) history.shift();
