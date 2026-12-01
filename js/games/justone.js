@@ -4,7 +4,7 @@
 import { initFirebase } from '../firebase-config.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 import { CATALOG, CAT_IDS } from './catalog.js';
-import { normAr } from './words.js';
+import { normAr } from '../content/banks/words.js';
 
 const CLUE_MS = 40000, GUESS_MS = 30000, REVEAL_MS = 7000, FINAL_MS = 9000, GUESS_PTS = 25, CLUE_PTS = 10;
 const key = (s) => { let k = normAr(String(s || '').trim()); if (k.length > 3 && k.startsWith('ال')) k = k.slice(2); return k; };
