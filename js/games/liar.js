@@ -1,272 +1,309 @@
-// "كذّاب" (Liar's Dice): كل لاعب معاه ٣ زهور مخفية. بالدور كل واحد بيزايد: "فيه على الأقل ك زهر من رقم ر" على مستوى كل الزهور
-// (الزيادة لازم تكون عدد أكبر، أو نفس العدد برقم أكبر). ولو مش مصدق اللي قبله يقول "كذّاب!" وتتكشف كل الزهور.
-// اللي غلط (المزايد لو كدب، أو اللي قال كذّاب لو كان المزايد صادق) بيخسر زهرة. اللي زهوره تخلص بيخرج، وآخر واحد يكسب.
-// الكاشف الصح = +٥ نقط. آخر اللعبة: +٣٠/+٢٠/+١٠. أقصى مدة حوالي ٤ دقايق ونص.
-// ملحوظة: الزهور بتتخزن في قاعدة البيانات (مخفية في الشاشة بس)، فمحدش يفتح أدوات المتصفح عشان يغش 😉.
+// "كذّاب" (نسخة المسدس 🔫): كل لاعب معاه ٣ زهور مخفية وشايف زهوره بس. بالدور واحد "بيدّعي": "على الترابيزة (كل الزهور) فيه ك زهر من رقم ر".
+// كل اللاعبين التانيين بيختاروا: "مصدّق" 😏 ولا "شك" 🤨. بعدين الزهور كلها بتتكشف:
+//   • لو المدّعي صادق (العدد فعلاً ك أو أكتر): كل واحد شك فيه بيضغط على الزناد على نفسه مرة.
+//   • لو المدّعي كدّاب: هو اللي بيضغط على الزناد على نفسه بعدد اللي شكوا فيه (مرة لكل واحد).
+//   • لو محدش شك: محدش بيضرب.
+// كل لاعب معاه مسدس بـ٦ خانات وفيها طلقة واحدة بس في مكان مجهول، وكل ضغطة بتقرّب للطلقة. اللي بتجيله الطلقة بيطلع من اللعبة 💀. آخر واحد عايش يكسب.
+// كل لاعب معاه ٣ كروت (مرة واحدة لكل كارت) بيستخدمها لما يكون عليه الدور في الضرب:
+//   🛡️ عدّيها: الضغطة دي ما تتحسبش.   ⏭️ تخطّي الجيم: الجولة كلها تتلغي ومحدش يضرب.   🔀 حوّلها: لو الطلقة جت عليك، تختار لاعب تاني ياخدها بدالك.
+// النقاط: الشاك الصح (كان المدّعي كدّاب) +٥. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل (الأخير اللي عايش الأول). أقصى مدة حوالي ٤ دقايق ونص.
+// ملحوظة: الزهور ومكان الطلقة بيتخزنوا في قاعدة البيانات (مخفيين في الشاشة بس)، فمحدش يفتح أدوات المتصفح عشان يغش 😉.
 import { initFirebase } from '../firebase-config.js';
 import { resolveBot } from '../bots/personalities.js';
 import { botsReact } from '../bots/engine.js';
-import { DB, now, esc, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
+import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
-const DICE = 3, TURN_MS = 18000, REVEAL_MS = 7000, FINAL_MS = 9000, MAX_GAME_MS = 270000, CATCH_PTS = 5;
+const DICE = 3, INTRO_MS = 5000, BID_MS = 16000, DOUBT_MS = 9000, REVEAL_MS = 6000, PRE_MS = 7000, PULL_MS = 4800, REDIR_MS = 9000, FINAL_MS = 9000, MAX_GAME_MS = 270000, DOUBT_PTS = 5;
 const FACE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+const CARD = { skip: ['🛡️', 'عدّيها', 'الضغطة دي ما تتحسبش عليك'], pass: ['⏭️', 'تخطّي الجيم', 'الجولة كلها تتلغي ومحدش يضرب'], redirect: ['🔀', 'حوّلها', 'لو الطلقة جت عليك تختار حد تاني ياخدها'] };
 const roll = (n) => Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
-const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
+const parse = (raw) => { const p = String(raw || '').split('|'); const s = Number(p[0]); if (!p[0] || isNaN(s)) return null; return { s, type: p[1] || '', a: p[2], b: p[3] }; };
+const binomGE = (n, need) => { if (need <= 0) return 1; if (need > n) return 0; let pr = 0; const C = (a, b) => { let r = 1; for (let i = 1; i <= b; i++) r = r * (a - b + i) / i; return r; }; for (let k = need; k <= n; k++) pr += C(n, k) * Math.pow(1 / 6, k) * Math.pow(5 / 6, n - k); return pr; };
 
-export function validBid(q, f, prev, total) {
-  if (!Number.isInteger(q) || !Number.isInteger(f) || q < 1 || q > total || f < 1 || f > 6) return false;
-  if (!prev) return true;
-  return q > prev.q || (q === prev.q && f > prev.f);
+const CSS = `<style>
+@keyframes lrSpin{from{transform:rotate(0)}to{transform:rotate(1080deg)}}
+@keyframes lrDrop{0%{transform:translateY(-46px);opacity:0}40%{opacity:1}100%{transform:translateY(0);opacity:1}}
+@keyframes lrFade{0%,45%{opacity:1}70%,100%{opacity:0}}
+@keyframes lrShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.lr-cyl{width:78px;height:78px}.lr-spin{transform-origin:50px 50px;animation:lrSpin 3.4s cubic-bezier(.2,.7,.2,1) 1.1s both}
+.lr-bullet{animation:lrDrop 1s ease-out both,lrFade 4.4s linear both}.lr-bang{animation:lrShake .5s 2}
+</style>`;
+function cylSvg(animate, pulls) {
+  const holes = [0, 1, 2, 3, 4, 5].map(k => { const a = k * 60 * Math.PI / 180, x = 50 + 25 * Math.sin(a), y = 50 - 25 * Math.cos(a); const used = !animate && k < (pulls || 0);
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${used ? '#475569' : '#0b1020'}" stroke="#94a3b8" stroke-width="1.5"/>`; }).join('');
+  return `<svg class="lr-cyl" viewBox="0 0 100 100"><g class="${animate ? 'lr-spin' : ''}"><circle cx="50" cy="50" r="46" fill="#1e293b" stroke="#64748b" stroke-width="3"/>${holes}<circle cx="50" cy="50" r="7" fill="#64748b"/>
+    ${animate ? '<circle class="lr-bullet" cx="50" cy="25" r="7" fill="#ef4444"/>' : ''}</g></svg>`;
 }
 
 export function createLiar(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
-  let busy = false, endedGid = null; const botMem = {};
+  let busy = false, endedGid = null, procKey = ''; const botMem = {};
+  let selQ = 1, selF = 1, selS = -1, pullTimer = null;
   const content = () => rootEl && rootEl.querySelector('#room-content');
-
-  function rollAll(counts) { const d = {}; Object.entries(counts).forEach(([u, n]) => { if (n > 0) d[u] = roll(n); }); return d; }
+  const G = (o) => { const r = {}; Object.entries(o).forEach(([k, v]) => { r[`gameState/${k}`] = v; }); return r; };
+  const nameOf = (u) => esc((kit.live[u] || {}).name || 'لاعب');
+  const presentIds = () => new Set(kit.participants().map(p => p.uid));
+  const aliveList = (st) => (st.order || []).filter(u => (st.alive || {})[u]);
+  const totalDice = (st) => aliveList(st).length * DICE;
+  const cardsOf = (st, u) => ((st.cards || {})[u]) || {};
 
   async function startIfNeeded(stateRef, get, set) {
-    const snap = await get(stateRef);
-    if (snap.exists()) return;
-    const ids = Object.values(players || kit.live).filter(p => p && p.uid).map(p => p.uid).sort(() => Math.random() - 0.5);
-    const counts = {}; ids.forEach(u => { counts[u] = DICE; });
-    await set(stateRef, { gid: Date.now(), phase: 'bid', round: 1, startedAt: now(), startCount: ids.length, order: ids, counts, dice: rollAll(counts), turn: ids[0], t: 1, bid: null, endsAt: now() + TURN_MS });
+    const snap = await get(stateRef); if (snap.exists()) return;
+    const ids = shuffle(Object.values(players || kit.live).filter(p => p && p.uid).map(p => p.uid));
+    const alive = {}, gun = {}, cards = {}, dice = {};
+    ids.forEach(u => { alive[u] = true; gun[u] = { pos: Math.floor(Math.random() * 6), n: 0 }; cards[u] = { skip: 1, pass: 1, redirect: 1 }; dice[u] = roll(DICE); });
+    await set(stateRef, { gid: Date.now(), phase: 'play', stage: 'intro', s: 1, round: 1, startedAt: now(), startCount: ids.length, order: ids, alive, gun, cards, dice, turn: ids[0], at: now(), stageEnds: now() + INTRO_MS, out: null });
   }
 
-  const nextAlive = (st, counts, from) => {
-    const ord = (st.order || []).filter(u => kit.live[u]); const i = ord.indexOf(from);
-    for (let k = 1; k <= ord.length; k++) { const u = ord[((i < 0 ? -1 : i) + k + ord.length) % ord.length]; if (counts[u] > 0) return u; }
+  function nextAliveAfter(st, from, alive) {
+    const ord = st.order || []; const i = ord.indexOf(from);
+    for (let k = 1; k <= ord.length; k++) { const u = ord[((i < 0 ? -1 : i) + k + ord.length) % ord.length]; if (alive[u]) return u; }
     return null;
-  };
-
-  async function applyBid(st, q, f) {
-    const counts = st.counts, t = (st.t || 1) + 1;
-    await writeRoom(roomCode, { 'gameState/bid': { uid: st.turn, q, f }, 'gameState/turn': nextAlive(st, counts, st.turn), 'gameState/t': t, 'gameState/answers': null, 'gameState/endsAt': now() + TURN_MS });
   }
-
-  // نهاية الجولة: loser بيخسر زهرة
-  async function resolve(st, kind, loser, extra) {
-    const counts = { ...st.counts }; const add = {};
-    counts[loser] = Math.max(0, (counts[loser] || 1) - 1);
-    if (extra && extra.winner && kit.live[extra.winner]) add[extra.winner] = CATCH_PTS;
-    const out = (st.out || []).slice();
-    if (counts[loser] === 0) out.push(loser);
-    Object.keys(counts).forEach(u => { if (counts[u] > 0 && !kit.live[u]) { counts[u] = 0; out.push(u); } });
-    const alive = Object.keys(counts).filter(u => counts[u] > 0);
-    const over = (alive.length <= 1 && (st.startCount || 1) >= 2) || alive.length === 0 || (now() - st.startedAt) > MAX_GAME_MS;
-    let ranking = null, bonus = null;
+  // جولة جديدة (أو نهاية اللعبة)
+  function roundEnd(st, alive, out, add, extra) {
+    const present = presentIds(); const al = { ...alive }; const o = out.slice();
+    Object.keys(al).forEach(u => { if (al[u] && !present.has(u)) { al[u] = false; o.push(u); } });
+    const left = Object.keys(al).filter(u => al[u]);
+    const over = (left.length <= 1 && st.startCount >= 2) || left.length === 0 || (now() - st.startedAt) > MAX_GAME_MS;
+    const up = { ...extra };
+    Object.entries(add).forEach(([u, p]) => { if (kit.live[u]) up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + p; });
     if (over) {
+      const pulls = (u) => ((st.gun[u] || {}).n || 0);
       const sc = (u) => ((kit.live[u] || {}).score || 0) + (add[u] || 0);
-      alive.sort((a, b) => (counts[b] - counts[a]) || (sc(b) - sc(a)));
-      ranking = [...alive, ...out.slice().reverse()].filter(u => kit.live[u]);
-      if ((st.startCount || 1) >= 2) { bonus = {}; ranking.slice(0, 3).forEach((u, i) => { bonus[u] = END_BONUS[i]; add[u] = (add[u] || 0) + END_BONUS[i]; }); }
+      const rankAlive = left.sort((a, b) => pulls(a) - pulls(b) || sc(b) - sc(a));
+      const ranking = [...rankAlive, ...o.slice().reverse()].filter(u => kit.live[u]);
+      let bonus = null;
+      if (st.startCount >= 2) { bonus = {}; ranking.slice(0, 3).forEach((u, i) => { bonus[u] = END_BONUS[i]; if (kit.live[u]) up[`players/${u}/score`] = (Number(up[`players/${u}/score`] !== undefined ? up[`players/${u}/score`] : kit.live[u].score) || 0) + END_BONUS[i]; }); }
+      return { ...up, ...G({ alive: al, out: o.length ? o : null, phase: 'final', ranking, bonus, finalEnds: now() + FINAL_MS, s: st.s + 1 }) };
     }
-    const up = {};
-    Object.entries(add).forEach(([u, pts]) => { if (kit.live[u]) up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + pts; });
-    Object.assign(up, { 'gameState/phase': 'reveal', 'gameState/counts': counts, 'gameState/out': out.length ? out : null, 'gameState/finished': over, 'gameState/ranking': ranking, 'gameState/bonus': bonus,
-      'gameState/reveal': { kind, loser, caller: (extra || {}).caller || null, bidder: st.bid ? st.bid.uid : null, bid: st.bid || null, actual: (extra || {}).actual === undefined ? null : extra.actual, dice: st.dice }, 'gameState/revealEnds': now() + REVEAL_MS, 'gameState/answers': null });
-    await writeRoom(roomCode, up);
-    const l = kit.live[loser];
-    if (l && l.isBot && Math.random() < 0.6) setTimeout(() => botsReact(roomCode, { [l.uid]: l }, 'got_wrong', 1), 900);
+    const dice = {}; left.forEach(u => { dice[u] = roll(DICE); });
+    return { ...up, ...G({ alive: al, out: o.length ? o : null, dice, round: st.round + 1, stage: 'bid', turn: nextAliveAfter(st, st.bid ? st.bid.uid : st.turn, al), bid: null, doubters: null, queue: null, qi: null, shooter: null, res: null, reveal: null, answers: null, at: now(), stageEnds: now() + BID_MS, s: st.s + 1 }) };
   }
 
-  async function advance(st) {
-    if (st.finished) { await writeRoom(roomCode, { 'gameState/phase': 'final', 'gameState/finalEnds': now() + FINAL_MS }); return; }
-    const counts = st.counts, r = st.reveal || {};
-    const first = counts[r.loser] > 0 ? r.loser : nextAlive(st, counts, r.loser);
-    await writeRoom(roomCode, { 'gameState/phase': 'bid', 'gameState/round': st.round + 1, 'gameState/dice': rollAll(counts), 'gameState/turn': first, 'gameState/t': (st.t || 1) + 1,
-      'gameState/bid': null, 'gameState/answers': null, 'gameState/reveal': null, 'gameState/endsAt': now() + TURN_MS, 'gameState/revealEnds': null });
+  // قراءة حركة لاعب (إنسان من answers، أو كمبيوتر بيقرر بنفسه)
+  function inp(st, u, decide) {
+    const bot = kit.live[u] && kit.live[u].isBot;
+    if (!bot) { const a = parse((st.answers || {})[u]); return a && a.s === st.s ? a : null; }
+    const k = `${st.gid}:${st.s}:${u}`; let m = botMem[k];
+    if (!m) { const { level, personality } = resolveBot(kit.live[u]); const [a, b] = level.delay; m = botMem[k] = { at: now() + 1200 + (a + Math.random() * (b - a)) * 0.7 * personality.speed, v: decide(), };
+      Object.keys(botMem).forEach(x => { if (!x.startsWith(st.gid + ':')) delete botMem[x]; }); }
+    return now() >= m.at ? m.v : null;
+  }
+  function botBid(st, u) {
+    const mine = st.dice[u] || [], total = totalDice(st), others = total - mine.length;
+    const cnt = [0, 0, 0, 0, 0, 0, 0]; mine.forEach(d => cnt[d]++);
+    let f = 1; for (let i = 1; i <= 6; i++) if (cnt[i] > cnt[f]) f = i;
+    let q = Math.round(cnt[f] + others / 6 + (Math.random() < 0.4 ? 1 : 0) - (Math.random() < 0.2 ? 1 : 0));
+    q = Math.max(1, Math.min(total, q)); return { s: st.s, type: 'B', a: String(q), b: String(f) };
+  }
+  function botDoubt(st, u) {
+    const mine = st.dice[u] || [], bid = st.bid, others = totalDice(st) - mine.length;
+    const have = mine.filter(d => d === bid.f).length, p = binomGE(others, bid.q - have);
+    const { personality } = resolveBot(kit.live[u]); const thr = 0.38 + (personality.risk || 0) * 0.1;
+    return { s: st.s, type: 'D', a: (p < thr || (p < 0.55 && Math.random() < 0.3)) ? '1' : '0' };
   }
 
-  // ---- الكمبيوتر ----
-  function botMove(st, bot) {
-    const { level, personality } = resolveBot(bot);
-    const acc = Math.min(0.95, Math.max(0.25, level.acc + personality.accMod));
-    const own = st.dice[bot.uid] || [], total = sum(st.counts), others = total - own.length;
-    const mine = (f) => own.filter(x => x === f).length;
-    const exp = (f) => mine(f) + others / 6;
-    const prev = st.bid;
-    const cands = [];
-    for (let f = 1; f <= 6; f++) { const q = (!prev) ? 1 : (f > prev.f ? prev.q : prev.q + 1); if (validBid(q, f, prev, total)) cands.push({ q, f, m: exp(f) - q }); }
-    if (!prev) {
-      const best = [1, 2, 3, 4, 5, 6].sort((a, b) => mine(b) - mine(a) || Math.random() - 0.5)[0];
-      const q = Math.max(1, Math.min(total, Math.floor(exp(best))));
-      return { q, f: best };
+  // القائد بيطبّق الحركات. كل حركة مربوطة برقم الخطوة s، والمعالجة بتتعمل مرة بس لكل خطوة (procKey).
+  function processInputs(st) {
+    const pk = `${st.gid}:${st.s}`; if (procKey === pk) return;
+    const t = now(), s = st.s, stage = st.stage, present = presentIds();
+    const alive = st.alive || {}; let up = null;
+    const stageDone = t >= (st.stageEnds || 0);
+
+    if (stage === 'intro') { if (stageDone) up = G({ stage: 'bid', at: t, stageEnds: t + BID_MS, s: s + 1 }); }
+    else if (stage === 'bid') {
+      const u = st.turn, total = totalDice(st);
+      if (!alive[u] || !present.has(u)) { up = roundEnd(st, alive, st.out || [], {}, G({})); up = { ...up, ...G({ s: s + 1 }) }; }
+      else {
+        const a = inp(st, u, () => botBid(st, u)); let q = null, f = null;
+        if (a && a.type === 'B') { q = Number(a.a); f = Number(a.b); if (!(Number.isInteger(q) && Number.isInteger(f) && q >= 1 && q <= total && f >= 1 && f <= 6)) { q = null; } }
+        if (q === null && stageDone) { q = Math.max(1, Math.round(total / 6 + Math.random() * 2)); f = 1 + Math.floor(Math.random() * 6); }
+        if (q !== null) up = G({ bid: { uid: u, q, f }, stage: 'doubt', doubters: null, answers: null, at: t, stageEnds: t + DOUBT_MS, s: s + 1 });
+      }
+    } else if (stage === 'doubt') {
+      const voters = aliveList(st).filter(u => u !== st.bid.uid && present.has(u));
+      const ans = {}; voters.forEach(u => { const a = inp(st, u, () => botDoubt(st, u)); if (a && a.type === 'D') ans[u] = a.a === '1'; });
+      if (voters.every(u => ans[u] !== undefined) || stageDone) {
+        const doubters = voters.filter(u => ans[u]);
+        const actual = aliveList(st).reduce((n, u) => n + (st.dice[u] || []).filter(d => d === st.bid.f).length, 0);
+        const ok = actual >= st.bid.q;
+        const queue = !doubters.length ? [] : (ok ? doubters : doubters.map(() => st.bid.uid));
+        const add = {}; if (!ok) doubters.forEach(u => { add[u] = DOUBT_PTS; });
+        up = G({ stage: 'reveal', reveal: { actual, ok, doubters }, queue, qi: 0, at: t, stageEnds: t + REVEAL_MS, s: s + 1, answers: null });
+        Object.entries(add).forEach(([u, p]) => { if (kit.live[u]) up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + p; });
+        const b = kit.live[st.bid.uid]; if (b && b.isBot && Math.random() < 0.6) setTimeout(() => botsReact(roomCode, { [b.uid]: b }, ok ? 'got_right' : 'got_wrong', 1), 1500);
+      }
+    } else if (stage === 'reveal') {
+      if (stageDone) up = nextPull(st, 0, alive, st.out || []);
+    } else if (stage === 'pre') {
+      const u = st.shooter, a = inp(st, u, () => botPre(st, u));
+      if (a && a.type === 'C' && (a.a === 'skip' || a.a === 'pass') && cardsOf(st, u)[a.a]) {
+        const c = { [`gameState/cards/${u}/${a.a}`]: null };
+        if (a.a === 'skip') up = { ...c, ...nextPull(st, st.qi + 1, alive, st.out || []) };
+        else up = { ...c, ...roundEnd(st, alive, st.out || [], {}, G({})) };
+      } else if ((a && a.type === 'N') || stageDone || !present.has(u)) up = startPull(st, st.qi);
+    } else if (stage === 'pull') {
+      if (stageDone) {
+        const u = st.shooter;
+        if (st.res === 'bang') {
+          const others = aliveList(st).filter(x => x !== u);
+          if (cardsOf(st, u).redirect && others.length && present.has(u)) up = G({ stage: 'redirect', at: t, stageEnds: t + REDIR_MS, s: s + 1, answers: null });
+          else up = die(st, u, alive);
+        } else up = nextPull(st, st.qi + 1, alive, st.out || []);
+      }
+    } else if (stage === 'redirect') {
+      const u = st.shooter, a = inp(st, u, () => botRedirect(st, u));
+      if (a && a.type === 'R' && alive[a.a] && a.a !== u) up = { [`gameState/cards/${u}/redirect`]: null, ...die(st, a.a, alive, u) };
+      else if (stageDone || !present.has(u)) up = die(st, u, alive);
     }
-    const pm = exp(prev.f) - prev.q;                       // لو سالب كتير يبقى المزايدة السابقة مبالغ فيها
-    const callP = 1 / (1 + Math.exp(-(-pm - 0.6) * (1.2 + acc)));
-    if (!cands.length || Math.random() < callP * (0.6 + acc * 0.5)) return { liar: true };
-    cands.sort((a, b) => b.m - a.m);
-    if (cands[0].m < -1.6 && Math.random() < acc) return { liar: true };
-    const pick = Math.random() < (1 - acc) * 0.5 ? cands[Math.floor(Math.random() * cands.length)] : cands[Math.min(cands.length - 1, Math.random() < 0.3 ? 1 : 0)];
-    return { q: pick.q, f: pick.f };
+    if (!up) return; procKey = pk; writeRoom(roomCode, up);
   }
-  function botTurn(st) {
-    const bot = kit.live[st.turn];
-    if (!bot || !bot.isBot) return;
-    const mk = `${st.gid}:${st.t}`;
-    let m = botMem[bot.uid];
-    if (!m || m.key !== mk) {
-      const { level, personality } = resolveBot(bot); const [a, b] = level.delay;
-      m = botMem[bot.uid] = { key: mk, at: now() + (a + Math.random() * (b - a)) * 1.3 * personality.speed, mv: botMove(st, bot), sent: false };
-    }
-    if (!m.sent && now() >= m.at && now() < st.endsAt - 800) {
-      m.sent = true;
-      writeRoom(roomCode, { [`gameState/answers/${bot.uid}`]: m.mv.liar ? `${st.t}:L` : `${st.t}:${m.mv.q}:${m.mv.f}` });
-    }
+  function botPre(st, u) {
+    const c = cardsOf(st, u), left = (st.queue || []).length - st.qi, n = (st.gun[u] || {}).n || 0;
+    const risk = (n + 1) / 6; const r = Math.random();
+    if (c.pass && r < risk * 0.5 && left > 1) return { s: st.s, type: 'C', a: 'pass' };
+    if (c.skip && r < risk * 0.9) return { s: st.s, type: 'C', a: 'skip' };
+    return { s: st.s, type: 'N' };
+  }
+  function botRedirect(st, u) {
+    const others = aliveList(st).filter(x => x !== u); const hum = others.filter(x => !(kit.live[x] || {}).isBot);
+    const pool = hum.length && Math.random() < 0.6 ? hum : others;
+    return { s: st.s, type: 'R', a: pool[Math.floor(Math.random() * pool.length)] };
+  }
+  // ابدأ الضغطة رقم qi (لو اللي هيضرب خرج بنعدّي)
+  function nextPull(st, qi, alive, out) {
+    const queue = st.queue || []; let i = qi;
+    while (i < queue.length && !alive[queue[i]]) i++;
+    if (i >= queue.length) return roundEnd(st, alive, out, {}, G({}));
+    const u = queue[i], c = cardsOf(st, u);
+    if (c.skip || c.pass) return G({ stage: 'pre', qi: i, shooter: u, at: now(), stageEnds: now() + PRE_MS, s: st.s + 1, answers: null });
+    return startPull(st, i);
+  }
+  function startPull(st, qi) {
+    const u = st.queue[qi], g = st.gun[u] || { pos: 0, n: 0 }, bang = g.n === g.pos;
+    return { [`gameState/gun/${u}/n`]: g.n + 1, ...G({ stage: 'pull', qi, shooter: u, res: bang ? 'bang' : 'click', at: now(), stageEnds: now() + PULL_MS, s: st.s + 1, answers: null }) };
+  }
+  function die(st, victim, alive, by) {
+    const al = { ...alive, [victim]: false }; const out = (st.out || []).concat(victim);
+    // الضغطات الباقية للي مات بتتشال
+    const queue = (st.queue || []).filter((x, i) => i <= st.qi || x !== victim);
+    const st2 = { ...st, queue };
+    const up = nextPull(st2, st.qi + 1, al, out);
+    return { ...up, ...G({ alive: al, out, queue, lastDeath: { u: victim, by: by || null, at: now() } }) };
   }
 
   function tick() {
     updateTimer();
     if (!state || !kit || !kit.amHost()) return;
-    const st = state, t = now();
-    if (st.phase === 'final') { if (t >= (st.finalEnds || 0) && endedGid !== st.gid) { endedGid = st.gid; if (onEndRef) onEndRef(); } return; }
-    if (st.phase === 'reveal') { if (!busy && t >= (st.revealEnds || 0)) { busy = true; advance(st).finally(() => { busy = false; }); } return; }
-    if (st.phase !== 'bid') return;
-    botTurn(st);
-    if (busy) return;
-    const done = (p) => { busy = true; p.finally(() => { busy = false; }); };
-    const total = sum(st.counts);
-    if (!kit.live[st.turn]) { done(resolve(st, 'timeout', st.turn)); return; }
-    const raw = (st.answers || {})[st.turn];
-    if (raw && String(raw).startsWith(`${st.t}:`)) {
-      const parts = String(raw).split(':');
-      if (parts[1] === 'L' && st.bid) {
-        const actual = Object.values(st.dice).reduce((n, d) => n + d.filter(x => x === st.bid.f).length, 0);
-        const bidTrue = actual >= st.bid.q;
-        const loser = bidTrue ? st.turn : st.bid.uid, winner = bidTrue ? st.bid.uid : st.turn;
-        done(resolve(st, 'liar', loser, { caller: st.turn, actual, winner })); return;
-      }
-      const q = Number(parts[1]), f = Number(parts[2]);
-      if (validBid(q, f, st.bid, total)) { done(applyBid(st, q, f)); return; }
-      done(writeRoom(roomCode, { 'gameState/answers': null })); return;
-    }
-    if (t >= st.endsAt) done(resolve(st, 'timeout', st.turn));
+    const st = state;
+    if (st.phase === 'final') { if (now() >= (st.finalEnds || 0) && endedGid !== st.gid) { endedGid = st.gid; if (onEndRef) onEndRef(); } return; }
+    if (st.phase === 'play') processInputs(st);
   }
-
   function updateTimer() {
-    const el = rootEl && rootEl.querySelector('#lr-timer');
-    if (!el || !state) return;
-    const left = Math.max(0, Math.ceil((((state.phase === 'bid') ? state.endsAt : state.revealEnds) - now()) / 1000));
-    el.textContent = state.phase === 'bid' ? `⏱ ${left}` : `الجاية بعد ${left}`;
-    el.style.color = state.phase === 'bid' && left <= 5 ? 'var(--danger,#ef4444)' : '';
+    const el = rootEl && rootEl.querySelector('#lr-timer'); if (!el || !state) return;
+    const left = Math.max(0, Math.ceil(((state.stageEnds || 0) - now()) / 1000)); el.textContent = `⏱ ${left}`;
+    el.style.color = left <= 3 ? 'var(--danger,#ef4444)' : '';
   }
-  const nameOf = (u) => esc((kit.live[u] || {}).name || 'لاعب');
-  const diceStr = (arr) => (arr || []).map(x => `<span style="font-size:30px;">${FACE[x]}</span>`).join(' ');
-  const bidStr = (b) => b ? `${b.q} × ${FACE[b.f]}` : '—';
   function refreshLive() { const r = rootEl && rootEl.querySelector('#lr-rank'); if (r && kit) r.innerHTML = rankingHtml(kit, myUid); }
-  function boardHtml(st) {
-    const ids = [...(st.order || []).filter(u => st.counts[u] > 0), ...(st.out || []).slice().reverse()].filter(u => kit.live[u]);
-    return ids.map(u => `<div class="row justify-between small" style="padding:5px 8px;border-radius:8px;${u === st.turn && st.phase === 'bid' ? 'background:var(--primary);color:#fff;' : u === myUid ? 'background:var(--bg-elevated);' : ''}${st.counts[u] > 0 ? '' : 'opacity:.5;'}">
-      <span>${nameOf(u)}${st.bid && st.bid.uid === u && st.phase === 'bid' ? ' 💬' : ''}</span><span>${st.counts[u] > 0 ? '🎲'.repeat(st.counts[u]) : '💀'}</span></div>`).join('');
+  async function send(val) { const { rtdb } = await initFirebase(); const { ref, set } = await import(DB); await set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), val); }
+
+  function ringHtml(st, showDice) {
+    const ids = [...(st.order || []).filter(u => (st.alive || {})[u]), ...(st.out || []).slice().reverse()].filter(u => kit.live[u]);
+    return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;">${ids.map(u => {
+      const al = (st.alive || {})[u], me = u === myUid, g = (st.gun || {})[u] || { n: 0 };
+      const d = (st.dice || {})[u] || [];
+      const diceTxt = !al ? '💀' : (me || showDice) ? d.map(x => `<span style="font-size:22px;${showDice && st.bid && x === st.bid.f ? 'background:#f59e0b;border-radius:6px;color:#000;' : ''}">${FACE[x]}</span>`).join('') : '🎲🎲🎲';
+      return `<div style="text-align:center;padding:6px;border-radius:12px;${u === st.turn && st.stage === 'bid' ? 'border:2px solid var(--primary);' : 'border:1px solid var(--border,#2a3352);'}${al ? '' : 'opacity:.45;'}">
+        <div class="small">${esc((kit.live[u] || {}).name || 'لاعب')}${me ? ' (إنت)' : ''}</div>
+        <div style="margin:3px 0;min-height:28px;">${diceTxt}</div>
+        <div class="small muted">🔫 ${al ? `${g.n}/6` : 'خرج'}</div></div>`; }).join('')}</div>`;
   }
+  const cardsHtml = (st) => { const c = cardsOf(st, myUid); return `<div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">كروتك</div><div class="row" style="gap:6px;">${Object.keys(CARD).map(k => `<div style="flex:1;text-align:center;padding:6px;border-radius:10px;border:1px solid var(--border,#2a3352);${c[k] ? '' : 'opacity:.35;'}"><div style="font-size:22px;">${CARD[k][0]}</div><div class="small"><strong>${CARD[k][1]}</strong></div><div class="small muted" style="font-size:11px;">${CARD[k][2]}</div></div>`).join('')}</div></div>`; };
 
   function render() {
-    const c = content();
-    if (!c || !state || !kit) return;
-    const st = state;
-
-    if (st.phase === 'bid') {
-      const mine = st.turn === myUid, total = sum(st.counts);
-      const sig = `b:${st.gid}:${st.t}:${JSON.stringify(st.counts)}`;
-      if (c.dataset.sig === sig) return;
-      c.dataset.sig = sig;
-      let selQ = st.bid ? st.bid.q : 1, selF = st.bid ? Math.min(6, st.bid.f + 1) : 1;
-      if (st.bid && selF <= st.bid.f) { selQ = st.bid.q + 1; selF = 1; }
-      c.innerHTML = `
-        <div class="card center">
-          <div class="row justify-between small muted"><span>الجولة ${st.round} — كل الزهور: ${total}</span><span id="lr-timer"></span></div>
-          <p class="small muted mt-sm">زهورك (محدش شايفها غيرك)</p>
-          <div>${st.counts[myUid] > 0 ? diceStr(st.dice[myUid]) : '💀'}</div>
-          <div class="mt-md" style="padding:10px;border-radius:12px;background:var(--bg-elevated);">
-            <div class="small muted">آخر مزايدة${st.bid ? ` (${nameOf(st.bid.uid)})` : ''}</div>
-            <div style="font-size:26px;font-weight:700;">${st.bid ? `${st.bid.q} × ${FACE[st.bid.f]}` : 'لسه محدش زايد'}</div>
-          </div>
-          ${mine ? `
-            <p class="mt-md"><strong>دورك!</strong></p>
-            <div class="row" style="justify-content:center;align-items:center;gap:14px;">
-              <button class="btn btn-secondary" id="lr-minus">−</button><div style="font-size:26px;min-width:90px;" id="lr-q"></div><button class="btn btn-secondary" id="lr-plus">+</button>
-            </div>
-            <div class="row mt-sm" style="justify-content:center;gap:6px;flex-wrap:wrap;">${[1, 2, 3, 4, 5, 6].map(f => `<button class="btn btn-secondary lr-f" data-f="${f}" style="font-size:24px;padding:4px 10px;">${FACE[f]}</button>`).join('')}</div>
-            <p id="lr-err" class="small" style="color:var(--danger,#ef4444);min-height:18px;margin:6px 0 0;"></p>
-            <button class="btn btn-primary btn-block" id="lr-bid">زايد</button>
-            ${st.bid ? '<button class="btn btn-block mt-sm" id="lr-liar" style="background:var(--danger,#ef4444);color:#fff;">كذّاب! 🤥</button>' : ''}` : `<p class="muted mt-md">الدور على <strong>${nameOf(st.turn)}</strong>...</p>`}
-        </div>
-        <div class="card mt-md">${boardHtml(st)}</div>`;
-      updateTimer();
-      if (mine) {
-        const qEl = c.querySelector('#lr-q'), err = c.querySelector('#lr-err');
-        const paint = () => { qEl.innerHTML = `${selQ} × ${FACE[selF]}`; c.querySelectorAll('.lr-f').forEach(b => { b.style.background = Number(b.dataset.f) === selF ? 'var(--primary)' : ''; }); };
-        paint();
-        c.querySelector('#lr-minus').addEventListener('click', () => { selQ = Math.max(1, selQ - 1); paint(); });
-        c.querySelector('#lr-plus').addEventListener('click', () => { selQ = Math.min(total, selQ + 1); paint(); });
-        c.querySelectorAll('.lr-f').forEach(b => b.addEventListener('click', () => { selF = Number(b.dataset.f); paint(); }));
-        const send = async (val) => {
-          const { rtdb } = await initFirebase();
-          const { ref, set } = await import(DB);
-          c.querySelectorAll('button').forEach(b => { b.disabled = true; });
-          await set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), `${st.t}:${val}`);
-        };
-        c.querySelector('#lr-bid').addEventListener('click', () => {
-          if (!validBid(selQ, selF, st.bid, total)) { err.textContent = 'لازم تزوّد العدد، أو تختار نفس العدد برقم أكبر'; return; }
-          send(`${selQ}:${selF}`);
-        });
-        const lb = c.querySelector('#lr-liar'); if (lb) lb.addEventListener('click', () => send('L'));
-      }
-      return;
-    }
-
-    if (st.phase === 'reveal') {
-      const sig = `r:${st.gid}:${st.round}`;
-      if (c.dataset.sig === sig) return;
-      c.dataset.sig = sig;
-      const r = st.reveal || {};
-      const rows = Object.entries(r.dice || {}).map(([u, d]) => `<div class="row justify-between" style="padding:4px 8px;${u === r.loser ? 'color:var(--danger,#ef4444);' : ''}"><span>${nameOf(u)}</span><span>${(d || []).map(x => `<span style="font-size:24px;${r.bid && x === r.bid.f ? 'background:var(--primary);border-radius:6px;padding:0 2px;color:#fff;' : ''}">${FACE[x]}</span>`).join(' ')}</span></div>`).join('');
-      const msg = r.kind === 'liar'
-        ? `${nameOf(r.caller)} قال كذّاب على ${nameOf(r.bidder)} (${bidStr(r.bid)}) — اللي طلع فعلاً: <strong>${r.actual}</strong><br><strong>${r.loser === r.caller ? 'المزايدة كانت صح، ' : 'المزايدة كانت كدب، '}${nameOf(r.loser)} خسر زهرة 🎲</strong>`
-        : `⏰ الوقت خلص على ${nameOf(r.loser)} وخسر زهرة 🎲`;
-      c.innerHTML = `
-        <div class="card center"><div class="row justify-between small muted"><span>الجولة ${st.round}</span><span id="lr-timer"></span></div>
-          <p class="mt-sm" style="line-height:1.8;">${msg}</p></div>
-        <div class="card mt-md">${rows}</div>
-        <div class="card mt-md">${boardHtml(st)}</div>
-        ${st.finished ? '<div class="card center mt-md"><strong>دي كانت الجولة الأخيرة 🏁</strong></div>' : ''}`;
-      updateTimer();
-      return;
-    }
-
+    const c = content(); if (!c || !state || !kit) return; const st = state;
     if (st.phase === 'final') {
-      const sig = `f:${st.gid}`;
-      if (c.dataset.sig === sig) { refreshLive(); return; }
-      c.dataset.sig = sig;
+      const sig = `f:${st.gid}`; if (c.dataset.sig === sig) { refreshLive(); return; } c.dataset.sig = sig;
       const rk = (st.ranking || []).filter(u => kit.live[u]);
-      const rows = rk.map((u, i) => { const b = st.bonus && st.bonus[u];
-        return `<div class="row justify-between" style="padding:6px 8px;border-radius:8px;${u === myUid ? 'background:var(--bg-elevated);' : ''}"><span>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.'} ${nameOf(u)}</span><span class="small">${st.counts[u] > 0 ? '🎲'.repeat(st.counts[u]) : '💀'} ${b ? `<strong style="color:var(--success);">+${b}</strong>` : ''}</span></div>`; }).join('');
-      c.innerHTML = `
-        <div class="card center"><h2 class="page-title" style="font-size:22px;">🏁 خلصت اللعبة</h2>${rk[0] ? `<p style="font-size:18px;">آخر واحد صمد: <strong>${nameOf(rk[0])}</strong> 🎉</p>` : ''}</div>
-        <div class="card mt-md">${rows}</div>
-        <div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">النقاط</div><div id="lr-rank"></div></div>`;
-      refreshLive();
+      const rows = rk.map((u, i) => { const b = st.bonus && st.bonus[u]; return `<div class="row justify-between" style="padding:6px 8px;border-radius:8px;${u === myUid ? 'background:var(--bg-elevated);' : ''}"><span>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.'} ${nameOf(u)} ${(st.alive || {})[u] ? '🔫' : '💀'}</span>${b ? `<strong style="color:var(--success);">+${b}</strong>` : ''}</div>`; }).join('');
+      c.innerHTML = `<div class="card center"><h2 class="page-title" style="font-size:22px;">🏁 خلصت اللعبة</h2>${rk[0] ? `<p style="font-size:18px;">آخر واحد صمد: <strong>${nameOf(rk[0])}</strong> 🎉</p>` : ''}</div><div class="card mt-md">${rows}</div><div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">النقاط</div><div id="lr-rank"></div></div>`;
+      refreshLive(); return;
     }
+    const s = st.s, stage = st.stage, bid = st.bid, me = myUid, myA = (st.alive || {})[me];
+    const myAns = parse((st.answers || {})[me]); const answered = myAns && myAns.s === s;
+    const sig = `p:${st.gid}:${s}:${answered ? myAns.type + myAns.a : ''}:${Object.keys(st.alive || {}).filter(u => st.alive[u]).length}`;
+    if (c.dataset.sig === sig) return;
+    c.dataset.sig = sig; if (pullTimer) { clearTimeout(pullTimer); pullTimer = null; }
+    if (selS !== st.round) { selS = st.round; selQ = 1; selF = 1; }
+    const total = totalDice(st);
+    let panel = '';
+    const claim = bid ? `<div style="font-size:20px;"><strong>${nameOf(bid.uid)}</strong> بيقول: فيه <strong>${bid.q}</strong> × <span style="font-size:30px;">${FACE[bid.f]}</span></div><div class="small muted">(على الترابيزة كلها: ${total} زهرة)</div>` : '';
+    if (stage === 'intro') {
+      panel = `<div class="card center"><h3>🔫 بيحطوا الطلقة في المسدسات...</h3><p class="small muted">كل مسدس فيه ٦ خانات وطلقة واحدة بس، ومحدش يعرف مكانها!</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:8px;">${(st.order || []).filter(u => kit.live[u]).map(u => `<div>${cylSvg(true)}<div class="small">${nameOf(u)}</div></div>`).join('')}</div></div>`;
+    } else if (stage === 'bid') {
+      if (st.turn === me && myA) {
+        panel = `<div class="card" style="border:2px solid var(--primary);"><div style="font-weight:700;">🎤 دورك تدّعي! (إنت شايف زهورك بس)</div>
+          <div class="small muted mt-sm">العدد (من ${total} زهرة)</div>
+          <div class="row" style="gap:8px;align-items:center;justify-content:center;margin:6px 0;"><button class="btn btn-secondary" id="lr-m">−</button><strong id="lr-q" style="font-size:28px;min-width:40px;text-align:center;">${selQ}</strong><button class="btn btn-secondary" id="lr-p">+</button></div>
+          <div class="small muted">الرقم</div><div class="row" style="gap:6px;justify-content:center;margin-top:6px;flex-wrap:wrap;">${[1, 2, 3, 4, 5, 6].map(f => `<button class="btn btn-secondary lr-f" data-f="${f}" style="font-size:26px;padding:4px 10px;${selF === f ? 'background:var(--primary);color:#fff;' : ''}">${FACE[f]}</button>`).join('')}</div>
+          <button class="btn btn-primary btn-block mt-md" id="lr-bid">ادّعي!</button></div>`;
+      } else panel = `<div class="card center muted">🎤 ${nameOf(st.turn)} بيدّعي...</div>`;
+    } else if (stage === 'doubt') {
+      if (me === bid.uid) panel = `<div class="card center">${claim}<p class="muted mt-sm">اللاعبين بيقرروا يصدّقوك ولا يشكّوا فيك... 😬</p></div>`;
+      else if (!myA) panel = `<div class="card center">${claim}<p class="muted">إنت خارج اللعبة 💀</p></div>`;
+      else panel = `<div class="card" style="border:2px solid var(--primary);"><div class="center">${claim}</div>
+        ${answered ? `<p class="center mt-md">${myAns.a === '1' ? '🤨 شكّيت' : '😏 صدّقت'} — مستني الباقيين...</p>` : `<div class="row mt-md" style="gap:8px;"><button class="btn btn-secondary lr-d" data-a="0" style="flex:1;font-size:17px;">😏 مصدّق</button><button class="btn btn-primary lr-d" data-a="1" style="flex:1;font-size:17px;background:#dc2626;">🤨 شك!</button></div><p class="small muted center mt-sm">لو شكيت وطلع صادق هتضرب نفسك، ولو طلع كدّاب هو اللي هيضرب!</p>`}</div>`;
+    } else if (stage === 'reveal') {
+      const r = st.reveal || {};
+      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">الزهور كلها اتكشفت: فيه <strong>${r.actual}</strong> × ${FACE[bid.f]}</h3>
+        <p style="font-size:19px;">${r.ok ? `✅ ${nameOf(bid.uid)} كان صادق!` : `❌ ${nameOf(bid.uid)} كدّاب!`}</p>
+        <p class="small">${(r.doubters || []).length ? `اللي شكّوا: ${(r.doubters).map(nameOf).join('، ')}<br>${r.ok ? 'كل واحد منهم هيضرب نفسه مرة 🔫' : `${nameOf(bid.uid)} هيضرب نفسه ${(r.doubters).length} مرة 🔫 (والشاكّين +${DOUBT_PTS})`}` : 'محدش شك.. محدش هيضرب 😮‍💨'}</p></div>`;
+    } else if (stage === 'pre') {
+      const u = st.shooter, mine = u === me, cc = cardsOf(st, me);
+      panel = `<div class="card center"><h3>🔫 دور ${mine ? 'إنت' : nameOf(u)} يضرب نفسه (${st.qi + 1} من ${(st.queue || []).length})</h3>${cylSvg(false, ((st.gun || {})[u] || {}).n)}
+        ${mine ? `<p class="small muted">تحب تستخدم كارت؟</p><div class="row" style="gap:6px;">${['skip', 'pass'].map(k => `<button class="btn btn-secondary lr-c" data-k="${k}" ${cc[k] ? '' : 'disabled'} style="flex:1;">${CARD[k][0]} ${CARD[k][1]}</button>`).join('')}</div><button class="btn btn-primary btn-block mt-sm lr-c" data-k="N">اضرب 🔫</button>` : '<p class="muted">بيفكر يستخدم كارت ولا يضرب...</p>'}</div>`;
+    } else if (stage === 'pull') {
+      const u = st.shooter;
+      panel = `<div class="card center" id="lr-pull"><h3>🔫 ${u === me ? 'إنت' : nameOf(u)} بيضغط على الزناد...</h3><div style="display:flex;justify-content:center;">${cylSvg(true)}</div><div id="lr-res" style="font-size:26px;font-weight:800;min-height:40px;margin-top:6px;">...</div></div>`;
+    } else if (stage === 'redirect') {
+      const u = st.shooter, mine = u === me;
+      panel = `<div class="card center" style="border:2px solid #dc2626;"><h2>💥 الطلقة جت على ${mine ? 'إنت' : nameOf(u)}!</h2>
+        ${mine ? `<p>عندك كارت 🔀 حوّلها! اختار مين ياخدها بدالك (أو سيبها تيجي عليك):</p><div class="stack">${aliveList(st).filter(x => x !== me).map(x => `<button class="btn btn-secondary btn-block lr-r" data-u="${esc(x)}">🎯 ${nameOf(x)}</button>`).join('')}</div>` : '<p class="muted">بيفكر يحوّلها لحد تاني... 😬</p>'}</div>`;
+    }
+    const dm = st.lastDeath && (now() - st.lastDeath.at) < 9000 && stage !== 'pull' ? `<div class="card center mt-md" style="border:1px solid #dc2626;">💀 ${nameOf(st.lastDeath.u)} خرج من اللعبة${st.lastDeath.by ? ` (${nameOf(st.lastDeath.by)} حوّلها عليه 😈)` : ''}</div>` : '';
+    c.innerHTML = `${CSS}<div class="card center"><div class="row justify-between small muted"><span>الجولة ${st.round}</span><span id="lr-timer"></span></div></div>
+      <div class="mt-md">${panel}</div>${dm}
+      <div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">اللاعبين والمسدسات (الأسود = ضغطات عدّت)</div>${ringHtml(st, stage === 'reveal')}</div>${cardsHtml(st)}`;
+    updateTimer();
+
+    if (stage === 'pull') {
+      const el = c.querySelector('#lr-res'); const wait = Math.max(0, 2300 - (now() - (st.at || now())));
+      pullTimer = setTimeout(() => { if (!el) return; if (st.res === 'bang') { el.textContent = '💥 بانج!!'; el.style.color = '#ef4444'; const p = c.querySelector('#lr-pull'); if (p) p.classList.add('lr-bang'); } else { el.textContent = '😮‍💨 كليك.. فاضية'; el.style.color = '#22c55e'; } }, wait);
+    }
+    const q = c.querySelector('#lr-q');
+    if (q) {
+      c.querySelector('#lr-m').addEventListener('click', () => { selQ = Math.max(1, selQ - 1); q.textContent = selQ; });
+      c.querySelector('#lr-p').addEventListener('click', () => { selQ = Math.min(total, selQ + 1); q.textContent = selQ; });
+      c.querySelectorAll('.lr-f').forEach(b => b.addEventListener('click', () => { selF = Number(b.dataset.f); c.querySelectorAll('.lr-f').forEach(x => { x.style.background = x === b ? 'var(--primary)' : ''; x.style.color = x === b ? '#fff' : ''; }); }));
+      c.querySelector('#lr-bid').addEventListener('click', (e) => { e.target.disabled = true; send(`${s}|B|${selQ}|${selF}`); });
+    }
+    c.querySelectorAll('.lr-d').forEach(b => b.addEventListener('click', () => { c.querySelectorAll('.lr-d').forEach(x => { x.disabled = true; }); send(`${s}|D|${b.dataset.a}`); }));
+    c.querySelectorAll('.lr-c').forEach(b => b.addEventListener('click', () => { c.querySelectorAll('.lr-c').forEach(x => { x.disabled = true; }); send(`${s}|${b.dataset.k === 'N' ? 'N' : 'C|' + b.dataset.k}`); }));
+    c.querySelectorAll('.lr-r').forEach(b => b.addEventListener('click', () => { c.querySelectorAll('.lr-r').forEach(x => { x.disabled = true; }); send(`${s}|R|${b.dataset.u}`); }));
   }
 
   return {
     async init(root, onEnd) {
-      rootEl = root; onEndRef = onEnd;
-      const c0 = content(); if (c0) c0.dataset.sig = '';
-      kit = await openKit(roomCode, myUid, players, isHost, () => { refreshLive(); });
-      const { rtdb } = await initFirebase();
-      const { ref, onValue, get, set } = await import(DB);
+      rootEl = root; onEndRef = onEnd; const c0 = content(); if (c0) c0.dataset.sig = '';
+      kit = await openKit(roomCode, myUid, players, isHost, () => refreshLive());
+      const { rtdb } = await initFirebase(); const { ref, onValue, get, set } = await import(DB);
       const stateRef = ref(rtdb, `rooms/${roomCode}/gameState`);
       if (kit.amHost()) await startIfNeeded(stateRef, get, set);
-      unsub = onValue(stateRef, (snap) => {
-        const st = snap.val();
-        if (!st) { if (kit.amHost()) startIfNeeded(stateRef, get, set); return; }
-        state = st; render();
-      });
-      ticker = setInterval(tick, 600);
+      unsub = onValue(stateRef, (snap) => { const st = snap.val(); if (!st) { if (kit.amHost()) startIfNeeded(stateRef, get, set); return; } state = st; render(); });
+      ticker = setInterval(tick, 500);
     },
-    cleanup() { if (unsub) unsub(); clearInterval(ticker); if (kit) kit.dispose(); }
+    cleanup() { if (unsub) unsub(); clearInterval(ticker); if (pullTimer) clearTimeout(pullTimer); if (kit) kit.dispose(); }
   };
 }
