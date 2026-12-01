@@ -6,7 +6,7 @@ export const GAMES = [
   { id: 'mafia', name: 'مافيا', icon: '🕵️‍♂️', desc: 'اعرف مين المافيا واقتله قبل ما يقتلك', minHuman: 5, minTotal: 5, allowBots: false },
   { id: 'spy', name: 'الجاسوس', icon: '🕵️', desc: 'الكل عارف الكلمة إلا واحد، والجاسوس بيمثّل إنه عارف', minHuman: 4, minTotal: 4, allowBots: false },
   { id: 'insider', name: 'إنسايدر', icon: '🤫', desc: 'واحد فيكم عارف الكلمة وعمال يوجهكم', minHuman: 4, minTotal: 4, allowBots: false },
-  { id: 'liar', name: 'كذّاب (Liar\'s Dice)', icon: '🎲', desc: 'مزايدة على الزهور.. مين هيكشف الكدب؟', minHuman: 1, minTotal: 2, allowBots: true },
+  { id: 'liar', name: 'كذّاب (بالمسدس)', icon: '🔫', desc: 'ادّعي على الزهور.. لو اتكشفت كدبتك اضرب نفسك!', minHuman: 1, minTotal: 2, allowBots: true },
   { id: 'reply', name: 'أحلى رد', icon: '😂', desc: 'ردود مضحكة والشلة بتصوت للأطرف', minHuman: 3, minTotal: 3, allowBots: false },
   { id: 'who', name: 'مين فينا؟', icon: '👀', desc: 'مين أكتر واحد فينا كذا؟', minHuman: 5, minTotal: 5, allowBots: false },
   { id: 'truth', name: 'حقيقتين وكدبة', icon: '🤔', desc: 'اكتشف الكدبة من بين الحقيقتين', minHuman: 3, minTotal: 3, allowBots: false },
