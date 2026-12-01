@@ -9,31 +9,57 @@ const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function startPause(code, { getUid, isHost, getName }) {
-  let st = {}, active = false, unsub = null, btn = null, ov = null, dead = false, ref0 = null, setFn = null;
+  let st = {}, active = false, unsub = null, btn = null, bar = null, ov = null, dead = false, ref0 = null, setFn = null;
 
+  // بيدوّر على الهيدر (العنصر العريض اللي فيه "ألعاب شيلا") عشان نحط الزرار تحته على الشمال من غير ما يعدّي الخط
+  function findHeader() {
+    const h = document.querySelector('header');
+    if (h) return h;
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode())) {
+      if (n.nodeValue && n.nodeValue.includes('ألعاب شيلا')) {
+        let el = n.parentElement;
+        while (el && el.parentElement && el.parentElement !== document.body && el.getBoundingClientRect().width < window.innerWidth * 0.95) el = el.parentElement;
+        return el;
+      }
+    }
+    return null;
+  }
   function ensureDom() {
     if (btn) return;
+    if (!document.getElementById('pause-css')) {
+      const st0 = document.createElement('style'); st0.id = 'pause-css';
+      st0.textContent = '#pause-btn{transition:transform .15s ease,background .2s ease,opacity .2s ease}#pause-btn:active{transform:scale(.88)}#pause-bar{animation:pzIn .25s ease both}#pause-ov{transition:opacity .25s ease}@keyframes pzIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}';
+      document.head.appendChild(st0);
+    }
     btn = document.createElement('button');
     btn.id = 'pause-btn'; btn.textContent = '⏸'; btn.setAttribute('aria-label', 'إيقاف مؤقت');
-    btn.style.cssText = 'position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));right:16px;z-index:9000;width:52px;height:52px;box-shadow:0 4px 14px rgba(0,0,0,.45);border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(15,18,32,.85);color:#fff;font-size:22px;display:none;cursor:pointer;';
+    btn.style.cssText = 'width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(30,35,60,.9);color:#fff;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;';
     btn.addEventListener('click', doPause);
+    // شريط صغير تحت الهيدر على الشمال (الزرار جوه الصفحة، فمبيغطيش حاجة ومبيعدّيش الخط)
+    bar = document.createElement('div');
+    bar.id = 'pause-bar'; bar.style.cssText = 'display:none;direction:ltr;justify-content:flex-start;padding:6px 12px 0;';
+    bar.appendChild(btn);
+    const hd = findHeader();
+    if (hd && hd.parentElement) hd.insertAdjacentElement('afterend', bar);
+    else { bar.style.cssText += 'position:fixed;top:150px;left:0;z-index:9000;'; document.body.appendChild(bar); }
     ov = document.createElement('div');
-    ov.id = 'pause-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(5,8,20,.92);color:#fff;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;direction:rtl;';
-    document.body.appendChild(btn); document.body.appendChild(ov);
+    ov.id = 'pause-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(5,8,20,.92);color:#fff;display:none;opacity:0;align-items:center;justify-content:center;text-align:center;padding:24px;direction:rtl;';
+    document.body.appendChild(ov);
   }
   const paused = () => !!st.by;
   const canResume = () => paused() && (isHost() || st.by === getUid());
 
   function paint() {
     ensureDom();
-    btn.style.display = (active && !paused()) ? 'block' : 'none';
+    bar.style.display = (active && !paused()) ? 'flex' : 'none';
     if (active && paused()) {
-      ov.style.display = 'flex';
+      ov.style.display = 'flex'; requestAnimationFrame(() => { if (ov) ov.style.opacity = '1'; });
       ov.innerHTML = `<div><div style="font-size:60px;">⏸</div><h2 style="margin:10px 0;">اللعبة واقفة مؤقتًا</h2>
         <p style="opacity:.8;">${esc(st.byName || 'لاعب')} وقّفها</p>
         ${canResume() ? '<button id="pause-resume" style="margin-top:14px;padding:12px 28px;border-radius:12px;border:0;background:#22c55e;color:#fff;font-size:18px;cursor:pointer;">▶️ كمّل اللعبة</button>' : '<p style="opacity:.7;margin-top:12px;">مستنيين القائد أو اللي وقّفها يكمّل...</p>'}</div>`;
       const r = ov.querySelector('#pause-resume'); if (r) r.addEventListener('click', doResume);
-    } else ov.style.display = 'none';
+    } else { ov.style.opacity = '0'; ov.style.display = 'none'; }
   }
   async function doPause() {
     if (paused() || !active) return;
@@ -66,7 +92,7 @@ export function startPause(code, { getUid, isHost, getName }) {
       if (!active && paused() && isHost()) doResume();   // اللعبة خلصت وهي واقفة: القائد بيفك الإيقاف
     },
     dispose() {
-      dead = true; if (unsub) { try { unsub(); } catch (e) {} } if (btn) btn.remove(); if (ov) ov.remove(); btn = ov = null;
+      dead = true; if (unsub) { try { unsub(); } catch (e) {} } if (bar) bar.remove(); if (ov) ov.remove(); btn = bar = ov = null;
       gameClock.since = 0; gameClock.total = 0;
     }
   };
