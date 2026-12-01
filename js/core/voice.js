@@ -6,12 +6,31 @@ import { initFirebase } from '../firebase-config.js';
 import { getToolsRow } from './toolsbar.js';
 
 const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
-export const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+export const ICE = { iceServers: STUN };
+// بيجيب بيانات TURN (خادم وسيط) من Metered لو اتظبط في voice-config.js. لو فشل بنكمّل بـ STUN بس.
+let turnCache = null;
+async function loadIce() {
+  if (turnCache && Date.now() - turnCache.t < 3600e3) return turnCache.list;
+  let list = STUN;
+  try {
+    const { TURN } = await import('./voice-config.js');
+    if (TURN && Array.isArray(TURN.iceServers) && TURN.iceServers.length) list = STUN.concat(TURN.iceServers);
+    else if (TURN && TURN.app && TURN.key) {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000);
+      const r = await fetch(`https://${TURN.app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(TURN.key)}`, { signal: ctl.signal }); clearTimeout(to);
+      const j = r.ok ? await r.json() : null;
+      if (Array.isArray(j) && j.length) list = STUN.concat(j);
+    }
+  } catch (e) {}
+  turnCache = { t: Date.now(), list };
+  return list;
+}
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = true }) {
   const me = getUid();
-  let m = null, rtdb = null, joined = false, micOn = true, deaf = false, onlyHost = false, local = null, dead = false;
+  let iceList = STUN, m = null, rtdb = null, joined = false, micOn = true, deaf = false, onlyHost = false, local = null, dead = false;
   let voiceSet = {}, vctl = {}, vself = {}, peers = {}, mutedPeers = {}, speaking = {}, actx = null, unsubs = [], meter = null, rosterTimer = null;
   let els = {}, avs = {}, menu = null, avUi = null;
   const hostUid = () => (getHostUid ? getHostUid() : null), amHost = () => hostUid() === me;
@@ -41,7 +60,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     if (wipe) { try { m.set(refOf(nodeFor(u)), null); } catch (e) {} }
   }
   function makePc(u, p) {
-    const pc = new RTCPeerConnection(ICE); p.pc = pc; p.cq = []; p.added = {}; p.sent = false;
+    const pc = new RTCPeerConnection({ iceServers: iceList }); p.pc = pc; p.cq = []; p.added = {}; p.sent = false;
     p.sender = null; local.getTracks().forEach(t => { const sn = pc.addTrack(t, local); if (t.kind === 'audio') p.sender = sn; });
     pc.ontrack = (e) => {
       const stream = e.streams[0] || new MediaStream([e.track]);
@@ -112,6 +131,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     catch (e) { say('مقدرتش أفتح المايك — اسمح للمتصفح باستخدامه'); return; }
     try { actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); const s = actx.createMediaStreamSource(local); peers.__me = {}; els.localAn = actx.createAnalyser(); els.localAn.fftSize = 512; s.connect(els.localAn); } catch (e) {}
     delete peers.__me;
+    iceList = await loadIce();
     joined = true; micOn = true; deaf = false; onlyHost = false; local.getAudioTracks().forEach(t => { t.enabled = true; });
     try {
       const mine = refOf(`voice/${me}`); await m.set(mine, Date.now()); m.onDisconnect(mine).remove(); m.onDisconnect(refOf(`vself/${me}`)).remove();
