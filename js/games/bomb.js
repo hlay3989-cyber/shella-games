@@ -1,6 +1,6 @@
 // "القنبلة": القنبلة بتتنقل بين اللاعبين. على دورك هيظهر حرفين، اكتب كلمة فيها الحرفين دول قبل ما الوقت يخلص.
-// لو الوقت خلص القنبلة بتنفجر ويضيع منك قلب 💥. كل واحد معاه ٣ قلوب، واللعبة بتفضل لحد ما يفضل لاعب واحد بس (هو الفايز).
-// الوقت: أول دور ١٠ ثواني وكل دور بينقص ثانية (لحد حد أدنى ٣ ثواني). كل كلمة صح = +٣ نقط. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل.
+// لو الوقت خلص القنبلة بتنفجر ويضيع منك قلب 💥. كل واحد معاه ٣ قلوب، واللعبة بتخلص أول ما أي لاعب قلوبه تخلص (هو الخسران، والباقي كسبانين).
+// الوقت: أول دور ١٥ ثانية وكل دور بينقص ثانية (لحد حد أدنى ٣ ثواني). كل كلمة صح = +٣ نقط. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل.
 // التحقق من الكلمة: الكلمات اللي في بنك اللعبة بتتقبل علطول، والباقي بيتشيك أونلاين في ويكاموس العربي/ويكيبيديا (لو النت وقع بتتقبل).
 import { initFirebase } from '../firebase-config.js';
 import { WORDS, normAr, isArabicWord } from '../content/banks/words.js';
@@ -9,7 +9,7 @@ import { botsReact } from '../bots/engine.js';
 import { DB, now, esc, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
 const LIVES = 3, WORD_PTS = 3, MAX_GAME_MS = 600000, FINAL_MS = 9000;
-const turnMs = (turns) => Math.max(3000, 10000 - (Math.max(1, turns) - 1) * 1000);   // دور ١ = ١٠ ثواني، دور ٢ = ٩ ... حد أدنى ٣
+const turnMs = (turns) => Math.max(3000, 15000 - (Math.max(1, turns) - 1) * 1000);   // دور ١ = ١٥ ثانية، دور ٢ = ١٤ ... حد أدنى ٣
 
 // الأزواج اللي ليها كلمات كتير (عشان الحرفين يبقوا ينفعوا)
 const PAIRS = (() => {
@@ -86,7 +86,7 @@ export function createBomb(roomCode, myUid, players, isHost) {
     // اللي خرجوا من الغرفة
     Object.keys(lives).forEach(u => { if (lives[u] > 0 && !kit.live[u]) { lives[u] = 0; out.push(u); } });
     const alive = Object.keys(lives).filter(u => lives[u] > 0);
-    const over = alive.length <= 1 && (st.startCount || 1) >= 2 || alive.length === 0 || (now() - st.startedAt) > MAX_GAME_MS;
+    const over = (out.length >= 1 && (st.startCount || 1) >= 2) || alive.length === 0 || (now() - st.startedAt) > MAX_GAME_MS;
     const last = { uid: who, kind, word: word || null };
     if (over) { await finish(st, lives, out, { add, last }); return; }
     const nxt = nextAlive(st, lives, who) || alive[0];
@@ -214,7 +214,7 @@ export function createBomb(roomCode, myUid, players, isHost) {
       const rows = rk.map((u, i) => { const b = st.bonus && st.bonus[u];
         return `<div class="row justify-between" style="padding:6px 8px;border-radius:8px;${u === myUid ? 'background:var(--bg-elevated);' : ''}"><span>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.'} ${nameOf(u)}</span><span class="small">${hearts((st.lives || {})[u] || 0)} ${b ? `<strong style="color:var(--success);">+${b}</strong>` : ''}</span></div>`; }).join('');
       c.innerHTML = `
-        <div class="card center"><h2 class="page-title" style="font-size:22px;">🏁 خلصت اللعبة</h2>${rk[0] ? `<p style="font-size:18px;">آخر واحد صمد: <strong>${nameOf(rk[0])}</strong> 🎉</p>` : ''}</div>
+        <div class="card center"><h2 class="page-title" style="font-size:22px;">🏁 خلصت اللعبة</h2>${(st.out || [])[0] && kit.live[st.out[0]] ? `<p style="font-size:18px;">الخسران: <strong>${nameOf(st.out[0])}</strong> 💥</p>` : ''}</div>
         <div class="card mt-md">${rows}</div>
         <div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">النقاط</div><div id="bm-rank"></div></div>`;
       refreshLive();
