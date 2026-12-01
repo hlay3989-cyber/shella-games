@@ -1,4 +1,4 @@
-// "السعر الصح": ٥ جولات. كل جولة منتج، والكل يخمّن سعره. الأقرب بياخد ٣٠، التاني ٢٠، التالت ١٠،
+// "السعر الصح": ٧ جولات. كل جولة منتج، والكل يخمّن سعره. الأقرب بياخد ٣٠، التاني ٢٠، التالت ١٠،
 // ومن يقرّب لحد ٥٪ من السعر الصح بياخد ٥ زيادة. الكمبيوتر بيلعب ويعلّق، والنقاط بيحسبها القائد بس.
 import { initFirebase } from '../firebase-config.js';
 import { PRICES } from '../content/banks/prices.js';
@@ -6,8 +6,8 @@ import { runBots, botsReact } from '../bots/engine.js';
 import { serverNow } from '../core/presence.js';
 
 const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
-const TOTAL_ROUNDS = 5;
-const GUESS_MS = 30000;      // وقت التخمين
+const TOTAL_ROUNDS = 7;
+const GUESS_MS = 25000;      // وقت التخمين
 const REVEAL_MS = 7000;      // وقت عرض النتيجة
 const FINAL_MS = 9000;       // وقت الترتيب النهائي
 const RANK_PTS = [30, 20, 10];
