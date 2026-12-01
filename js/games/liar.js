@@ -1,13 +1,12 @@
-// "كذّاب" (نسخة المسدس 🔫): كل لاعب معاه ٣ زهور مخفية وشايف زهوره بس. بالدور واحد "بيدّعي": "على الترابيزة (كل الزهور) فيه ك زهر من رقم ر".
-// كل اللاعبين التانيين بيختاروا: "مصدّق" 😏 ولا "شك" 🤨. بعدين الزهور كلها بتتكشف:
+// "كذّاب" (نسخة المسدس 🔫): كل لاعب معاه ٣ حبات نرد مخفية وشايف نرده بس. بالدور واحد "بيدّعي": "على الترابيزة (كل النرد) فيه ك نرد من رقم ر".
+// كل اللاعبين التانيين بيختاروا: "مصدّق" 😏 ولا "شك" 🤨. بعدين النرد كلها بتتكشف:
 //   • لو المدّعي صادق (العدد فعلاً ك أو أكتر): كل واحد شك فيه بيضغط على الزناد على نفسه مرة.
 //   • لو المدّعي كدّاب: هو اللي بيضغط على الزناد على نفسه بعدد اللي شكوا فيه (مرة لكل واحد).
 //   • لو محدش شك: محدش بيضرب.
 // كل لاعب معاه مسدس بـ٦ خانات وفيها طلقة واحدة بس في مكان مجهول، وكل ضغطة بتقرّب للطلقة. اللي بتجيله الطلقة بيطلع من اللعبة 💀. آخر واحد عايش يكسب.
-// كل لاعب معاه ٣ كروت (مرة واحدة لكل كارت) بيستخدمها لما يكون عليه الدور في الضرب:
-//   🛡️ عدّيها: الضغطة دي ما تتحسبش.   ⏭️ تخطّي الجيم: الجولة كلها تتلغي ومحدش يضرب.   🔀 حوّلها: لو الطلقة جت عليك، تختار لاعب تاني ياخدها بدالك.
+// كل لاعب معاه كارت واحد بس: 🛡️ حماية. بيستخدمه مرة واحدة لما يكون عليه الدور يضرب، والضغطة دي ما تتحسبش عليه.
 // النقاط: الشاك الصح (كان المدّعي كدّاب) +٥. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل (الأخير اللي عايش الأول). أقصى مدة حوالي ٤ دقايق ونص.
-// ملحوظة: الزهور ومكان الطلقة بيتخزنوا في قاعدة البيانات (مخفيين في الشاشة بس)، فمحدش يفتح أدوات المتصفح عشان يغش 😉.
+// ملحوظة: النرد ومكان الطلقة بيتخزنوا في قاعدة البيانات (مخفيين في الشاشة بس)، فمحدش يفتح أدوات المتصفح عشان يغش 😉.
 import { initFirebase } from '../firebase-config.js';
 import { resolveBot } from '../bots/personalities.js';
 import { botsReact } from '../bots/engine.js';
@@ -15,7 +14,7 @@ import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } fro
 
 const DICE = 3, INTRO_MS = 5000, BID_MS = 16000, DOUBT_MS = 9000, REVEAL_MS = 6000, PRE_MS = 7000, PULL_MS = 4800, REDIR_MS = 9000, FINAL_MS = 9000, MAX_GAME_MS = 270000, DOUBT_PTS = 5;
 const FACE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-const CARD = { skip: ['🛡️', 'عدّيها', 'الضغطة دي ما تتحسبش عليك'], pass: ['⏭️', 'تخطّي الجيم', 'الجولة كلها تتلغي ومحدش يضرب'], redirect: ['🔀', 'حوّلها', 'لو الطلقة جت عليك تختار حد تاني ياخدها'] };
+const CARD = { skip: ['🛡️', 'حماية', 'تحميك من ضغطة زناد واحدة (مرة واحدة بس)'] };
 const roll = (n) => Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
 const parse = (raw) => { const p = String(raw || '').split('|'); const s = Number(p[0]); if (!p[0] || isNaN(s)) return null; return { s, type: p[1] || '', a: p[2], b: p[3] }; };
 const binomGE = (n, need) => { if (need <= 0) return 1; if (need > n) return 0; let pr = 0; const C = (a, b) => { let r = 1; for (let i = 1; i <= b; i++) r = r * (a - b + i) / i; return r; }; for (let k = need; k <= n; k++) pr += C(n, k) * Math.pow(1 / 6, k) * Math.pow(5 / 6, n - k); return pr; };
@@ -51,7 +50,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
     const snap = await get(stateRef); if (snap.exists()) return;
     const ids = shuffle(Object.values(players || kit.live).filter(p => p && p.uid).map(p => p.uid));
     const alive = {}, gun = {}, cards = {}, dice = {};
-    ids.forEach(u => { alive[u] = true; gun[u] = { pos: Math.floor(Math.random() * 6), n: 0 }; cards[u] = { skip: 1, pass: 1, redirect: 1 }; dice[u] = roll(DICE); });
+    ids.forEach(u => { alive[u] = true; gun[u] = { pos: Math.floor(Math.random() * 6), n: 0 }; cards[u] = { skip: 1 }; dice[u] = roll(DICE); });
     await set(stateRef, { gid: Date.now(), phase: 'play', stage: 'intro', s: 1, round: 1, startedAt: now(), startCount: ids.length, order: ids, alive, gun, cards, dice, turn: ids[0], at: now(), stageEnds: now() + INTRO_MS, out: null });
   }
 
@@ -219,7 +218,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
         <div style="margin:3px 0;min-height:28px;">${diceTxt}</div>
         <div class="small muted">🔫 ${al ? `${g.n}/6` : 'خرج'}</div></div>`; }).join('')}</div>`;
   }
-  const cardsHtml = (st) => { const c = cardsOf(st, myUid); return `<div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">كروتك</div><div class="row" style="gap:6px;">${Object.keys(CARD).map(k => `<div style="flex:1;text-align:center;padding:6px;border-radius:10px;border:1px solid var(--border,#2a3352);${c[k] ? '' : 'opacity:.35;'}"><div style="font-size:22px;">${CARD[k][0]}</div><div class="small"><strong>${CARD[k][1]}</strong></div><div class="small muted" style="font-size:11px;">${CARD[k][2]}</div></div>`).join('')}</div></div>`; };
+  const cardsHtml = (st) => { const c = cardsOf(st, myUid); return `<div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">كارت الحماية بتاعك (بيشتغل مرة واحدة)</div><div class="row" style="gap:6px;">${Object.keys(CARD).map(k => `<div style="flex:1;text-align:center;padding:6px;border-radius:10px;border:1px solid var(--border,#2a3352);${c[k] ? '' : 'opacity:.35;'}"><div style="font-size:22px;">${CARD[k][0]}</div><div class="small"><strong>${CARD[k][1]}</strong></div><div class="small muted" style="font-size:11px;">${CARD[k][2]}</div></div>`).join('')}</div></div>`; };
 
   function render() {
     const c = content(); if (!c || !state || !kit) return; const st = state;
@@ -238,14 +237,14 @@ export function createLiar(roomCode, myUid, players, isHost) {
     if (selS !== st.round) { selS = st.round; selQ = 1; selF = 1; }
     const total = totalDice(st);
     let panel = '';
-    const claim = bid ? `<div style="font-size:20px;"><strong>${nameOf(bid.uid)}</strong> بيقول: فيه <strong>${bid.q}</strong> × <span style="font-size:30px;">${FACE[bid.f]}</span></div><div class="small muted">(على الترابيزة كلها: ${total} زهرة)</div>` : '';
+    const claim = bid ? `<div style="font-size:20px;"><strong>${nameOf(bid.uid)}</strong> بيقول: فيه <strong>${bid.q}</strong> × <span style="font-size:30px;">${FACE[bid.f]}</span></div><div class="small muted">(على الترابيزة كلها: ${total} حبة نرد)</div>` : '';
     if (stage === 'intro') {
       panel = `<div class="card center"><h3>🔫 بيحطوا الطلقة في المسدسات...</h3><p class="small muted">كل مسدس فيه ٦ خانات وطلقة واحدة بس، ومحدش يعرف مكانها!</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:8px;">${(st.order || []).filter(u => kit.live[u]).map(u => `<div>${cylSvg(true)}<div class="small">${nameOf(u)}</div></div>`).join('')}</div></div>`;
     } else if (stage === 'bid') {
       if (st.turn === me && myA) {
-        panel = `<div class="card" style="border:2px solid var(--primary);"><div style="font-weight:700;">🎤 دورك تدّعي! (إنت شايف زهورك بس)</div>
-          <div class="small muted mt-sm">العدد (من ${total} زهرة)</div>
+        panel = `<div class="card" style="border:2px solid var(--primary);"><div style="font-weight:700;">🎤 دورك تدّعي! (إنت شايف نردك بس)</div>
+          <div class="small muted mt-sm">العدد (من ${total} حبة نرد)</div>
           <div class="row" style="gap:8px;align-items:center;justify-content:center;margin:6px 0;"><button class="btn btn-secondary" id="lr-m">−</button><strong id="lr-q" style="font-size:28px;min-width:40px;text-align:center;">${selQ}</strong><button class="btn btn-secondary" id="lr-p">+</button></div>
           <div class="small muted">الرقم</div><div class="row" style="gap:6px;justify-content:center;margin-top:6px;flex-wrap:wrap;">${[1, 2, 3, 4, 5, 6].map(f => `<button class="btn btn-secondary lr-f" data-f="${f}" style="font-size:26px;padding:4px 10px;${selF === f ? 'background:var(--primary);color:#fff;' : ''}">${FACE[f]}</button>`).join('')}</div>
           <button class="btn btn-primary btn-block mt-md" id="lr-bid">ادّعي!</button></div>`;
@@ -257,13 +256,13 @@ export function createLiar(roomCode, myUid, players, isHost) {
         ${answered ? `<p class="center mt-md">${myAns.a === '1' ? '🤨 شكّيت' : '😏 صدّقت'} — مستني الباقيين...</p>` : `<div class="row mt-md" style="gap:8px;"><button class="btn btn-secondary lr-d" data-a="0" style="flex:1;font-size:17px;">😏 مصدّق</button><button class="btn btn-primary lr-d" data-a="1" style="flex:1;font-size:17px;background:#dc2626;">🤨 شك!</button></div><p class="small muted center mt-sm">لو شكيت وطلع صادق هتضرب نفسك، ولو طلع كدّاب هو اللي هيضرب!</p>`}</div>`;
     } else if (stage === 'reveal') {
       const r = st.reveal || {};
-      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">الزهور كلها اتكشفت: فيه <strong>${r.actual}</strong> × ${FACE[bid.f]}</h3>
+      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">النرد كلها اتكشفت: فيه <strong>${r.actual}</strong> × ${FACE[bid.f]}</h3>
         <p style="font-size:19px;">${r.ok ? `✅ ${nameOf(bid.uid)} كان صادق!` : `❌ ${nameOf(bid.uid)} كدّاب!`}</p>
         <p class="small">${(r.doubters || []).length ? `اللي شكّوا: ${(r.doubters).map(nameOf).join('، ')}<br>${r.ok ? 'كل واحد منهم هيضرب نفسه مرة 🔫' : `${nameOf(bid.uid)} هيضرب نفسه ${(r.doubters).length} مرة 🔫 (والشاكّين +${DOUBT_PTS})`}` : 'محدش شك.. محدش هيضرب 😮‍💨'}</p></div>`;
     } else if (stage === 'pre') {
       const u = st.shooter, mine = u === me, cc = cardsOf(st, me);
       panel = `<div class="card center"><h3>🔫 دور ${mine ? 'إنت' : nameOf(u)} يضرب نفسه (${st.qi + 1} من ${(st.queue || []).length})</h3>${cylSvg(false, ((st.gun || {})[u] || {}).n)}
-        ${mine ? `<p class="small muted">تحب تستخدم كارت؟</p><div class="row" style="gap:6px;">${['skip', 'pass'].map(k => `<button class="btn btn-secondary lr-c" data-k="${k}" ${cc[k] ? '' : 'disabled'} style="flex:1;">${CARD[k][0]} ${CARD[k][1]}</button>`).join('')}</div><button class="btn btn-primary btn-block mt-sm lr-c" data-k="N">اضرب 🔫</button>` : '<p class="muted">بيفكر يستخدم كارت ولا يضرب...</p>'}</div>`;
+        ${mine ? `<p class="small muted">عندك كارت حماية 🛡️ — تحب تستخدمه؟</p><div class="row" style="gap:6px;">${['skip'].map(k => `<button class="btn btn-secondary lr-c" data-k="${k}" ${cc[k] ? '' : 'disabled'} style="flex:1;">${CARD[k][0]} ${CARD[k][1]}</button>`).join('')}</div><button class="btn btn-primary btn-block mt-sm lr-c" data-k="N">اضرب 🔫</button>` : '<p class="muted">بيفكر يستخدم كارت ولا يضرب...</p>'}</div>`;
     } else if (stage === 'pull') {
       const u = st.shooter;
       panel = `<div class="card center" id="lr-pull"><h3>🔫 ${u === me ? 'إنت' : nameOf(u)} بيضغط على الزناد...</h3><div style="display:flex;justify-content:center;">${cylSvg(true)}</div><div id="lr-res" style="font-size:26px;font-weight:800;min-height:40px;margin-top:6px;">...</div></div>`;
