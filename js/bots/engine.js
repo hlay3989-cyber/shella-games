@@ -171,7 +171,7 @@ function diag(msg) {
     d.textContent = 'AI: ' + String(msg).slice(0, 300);
     d.addEventListener('click', () => d.remove());
     document.body.appendChild(d);
-    setTimeout(() => d.remove(), 15000);
+    setTimeout(() => d.remove(), 120000);
   } catch (e) {}
 }
 let geminiPausedUntil = 0; // لو الحد المجاني خلص، نوقف Gemini شوية ونروح للاحتياطي على طول
