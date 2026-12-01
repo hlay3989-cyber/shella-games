@@ -1,15 +1,15 @@
 // "القنبلة": القنبلة بتتنقل بين اللاعبين. على دورك هيظهر حرفين، اكتب كلمة فيها الحرفين دول قبل ما الوقت يخلص.
-// لو الوقت خلص القنبلة بتنفجر ويضيع منك قلب 💥. كل واحد معاه ٣ قلوب، واللي يفضل آخر واحد يكسب.
-// كل كلمة صح = +٣ نقط. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل. أقصى مدة حوالي ٤ دقايق ونص.
-// ملحوظة: مفيش قاموس للتحقق، أي كلمة فيها الحرفين (٣ حروف أو أكتر ومش متكررة) بتتقبل ومترددش مرتين.
+// لو الوقت خلص القنبلة بتنفجر ويضيع منك قلب 💥. كل واحد معاه ٣ قلوب، واللعبة بتفضل لحد ما يفضل لاعب واحد بس (هو الفايز).
+// الوقت: أول دور ١٠ ثواني وكل دور بينقص ثانية (لحد حد أدنى ٣ ثواني). كل كلمة صح = +٣ نقط. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل.
+// التحقق من الكلمة: الكلمات اللي في بنك اللعبة بتتقبل علطول، والباقي بيتشيك أونلاين في ويكاموس العربي/ويكيبيديا (لو النت وقع بتتقبل).
 import { initFirebase } from '../firebase-config.js';
 import { WORDS, normAr, isArabicWord } from '../content/banks/words.js';
 import { resolveBot } from '../bots/personalities.js';
 import { botsReact } from '../bots/engine.js';
 import { DB, now, esc, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
-const LIVES = 3, WORD_PTS = 3, MAX_GAME_MS = 270000, FINAL_MS = 9000;
-const turnMs = (turns) => (turns < 8 ? 12000 : turns < 18 ? 10000 : 8000);
+const LIVES = 3, WORD_PTS = 3, MAX_GAME_MS = 600000, FINAL_MS = 9000;
+const turnMs = (turns) => Math.max(3000, 10000 - (Math.max(1, turns) - 1) * 1000);   // دور ١ = ١٠ ثواني، دور ٢ = ٩ ... حد أدنى ٣
 
 // الأزواج اللي ليها كلمات كتير (عشان الحرفين يبقوا ينفعوا)
 const PAIRS = (() => {
@@ -27,6 +27,20 @@ export function checkWord(raw, prompt, used) {
   if ((used || []).includes(w)) return 'الكلمة دي اتقالت قبل كده';
   return null;
 }
+// تحقق أونلاين من إن الكلمة حقيقية (ويكاموس + ويكيبيديا العربي). لو الشبكة وقعت أو اتأخرت بنقبلها.
+const wordCache = new Map(); const WSET = new Set(WORDS.map(normAr));
+export async function isRealWord(w) {
+  if (WSET.has(w)) return true;
+  if (wordCache.has(w)) return wordCache.get(w);
+  const q = (host) => fetch(`https://${host}/w/api.php?action=query&titles=${encodeURIComponent(w)}&format=json&origin=*`)
+    .then(r => r.json()).then(j => { const pg = Object.values((j.query || {}).pages || {})[0]; return !!pg && pg.missing === undefined && pg.invalid === undefined; });
+  try {
+    const ctl = new Promise((res) => setTimeout(() => res('timeout'), 3000));
+    const r = await Promise.race([Promise.all([q('ar.wiktionary.org'), q('ar.wikipedia.org')]).then(a => a[0] || a[1]), ctl]);
+    if (r === 'timeout') return true;
+    wordCache.set(w, r); return r;
+  } catch (e) { return true; }
+}
 const hearts = (n) => (n > 0 ? '❤️'.repeat(n) : '💀');
 
 export function createBomb(roomCode, myUid, players, isHost) {
@@ -41,7 +55,7 @@ export function createBomb(roomCode, myUid, players, isHost) {
     const ids = Object.values(players || kit.live).filter(p => p && p.uid).map(p => p.uid);
     const order = ids.slice().sort(() => Math.random() - 0.5);
     const lives = {}; order.forEach(u => { lives[u] = LIVES; });
-    await set(stateRef, { gid: Date.now(), phase: 'play', startedAt: now(), order, lives, startCount: order.length, turn: order[0], t: 1, prompt: newPrompt(''), used: [], endsAt: now() + turnMs(0), out: null });
+    await set(stateRef, { gid: Date.now(), phase: 'play', startedAt: now(), order, lives, startCount: order.length, turn: order[0], t: 1, prompt: newPrompt(''), used: [], endsAt: now() + turnMs(1), out: null });
   }
 
   const nextAlive = (st, lives, from) => {
@@ -179,7 +193,9 @@ export function createBomb(roomCode, myUid, players, isHost) {
         const send = async () => {
           const e = checkWord(inp.value, st.prompt, st.used);
           if (e) { err.textContent = e; return; }
-          btn.disabled = true;
+          btn.disabled = true; err.textContent = '🔎 بتأكد من الكلمة...';
+          const real = await isRealWord(normAr(inp.value));
+          if (!real) { err.textContent = 'مش لاقي الكلمة دي في القاموس، جرّب كلمة تانية'; btn.disabled = false; return; }
           const { rtdb } = await initFirebase();
           const { ref, set } = await import(DB);
           await set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), `${st.t}:${normAr(inp.value)}`);
