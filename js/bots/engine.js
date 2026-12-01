@@ -165,7 +165,7 @@ async function geminiReply(system, convo, name) {
   const GEMINI_MODEL = A.GEMINI_MODEL || 'gemini-2.5-flash';
   if (!GEMINI_KEY || typeof fetch !== 'function') return null;
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 7000);
+  const to = setTimeout(() => ctrl.abort(), 12000);
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
       method: 'POST', signal: ctrl.signal,
@@ -173,11 +173,12 @@ async function geminiReply(system, convo, name) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: convo + `\n${name}:` }] }],
-        generationConfig: { maxOutputTokens: 160, temperature: 1.0 }
+        generationConfig: { maxOutputTokens: 300, temperature: 1.0, thinkingConfig: { thinkingBudget: 0 } }
       })
     });
-    if (!res.ok) throw new Error('gemini ' + res.status);
+    if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
     const j = await res.json();
+    if (!(((j.candidates || [])[0] || {}).content || {}).parts) console.warn('Gemini رجّع رد فاضي:', JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 300));
     let txt = (((j.candidates || [])[0] || {}).content || {}).parts;
     txt = txt && txt[0] && txt[0].text ? String(txt[0].text).trim() : '';
     txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
