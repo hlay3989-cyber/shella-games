@@ -145,12 +145,12 @@ const AI_ENABLED = true;
 let aiFails = 0, aiPausedUntil = 0; // لو الخدمة فشلت مرتين ورا بعض بنوقفها 5 دقايق
 const AI_URL = 'https://text.pollinations.ai/';
 const PERSONA_DESC = {
-  funny: 'مرح وبتهزر كتير',
-  serious: 'جدي وهادي',
-  adventurous: 'مغامر ومتحمس',
-  cautious: 'حذر وبتفكر قبل ما تتكلم',
-  mischief: 'مشاغب وبتحب تتريق بلطف',
-  friendly: 'ودود وطيب'
+  funny: 'خفيف الدم وبتهزر وبتقفش على الكل، بتحب النكت والتريقة اللطيفة وبتستخدم إيموجي ضحك',
+  serious: 'جدي وهادي وعملي، كلامك مختصر ومركّز وقليل الهزار، وبتحب المنطق',
+  adventurous: 'مغامر ومتحمس وبتتحدى الكل، بتحب المخاطرة وبتقول "يلا بينا" و"أنا قدها"',
+  cautious: 'حذر وبتفكر قبل ما تتكلم، بتتردد وبتقول "استنوا أفكر" و"مش متأكد"',
+  mischief: 'مشاغب وبتحب تستفز أصحابك بلطف وتتريق عليهم من غير ما تزعّل حد',
+  friendly: 'ودود وطيب وبتشجع الكل وبتفرح لفوز غيرك'
 };
 
 // Gemini من Google (لو المفتاح موجود). بيرجّع نص أو null لو فشل.
@@ -184,12 +184,15 @@ async function geminiReply(system, convo, name) {
   } finally { clearTimeout(to); }
 }
 
-async function aiReply(history, botName, personalityId) {
+async function aiReply(history, botName, personalityId, roomInfo) {
   if (!AI_ENABLED || typeof fetch !== 'function' || Date.now() < aiPausedUntil) return null;
   const name = String(botName).replace('🤖', '').trim();
-  const system = `انت "${name}"، لاعب في غرفة ألعاب بين أصحاب. شخصيتك: ${PERSONA_DESC[personalityId] || 'ودود'}. ` +
-    'اتكلم بالعامية المصرية بس، وبجملة أو اتنين قصار (أقل من 120 حرف). رد على كلام اللي بيكلمك بشكل طبيعي زي صاحبه، ' +
-    'ومتقولش إنك ذكاء اصطناعي ولا نموذج. لو سألك أسئلة معلومات (تاريخ، علوم، حسابات، مين اخترع...) متجاوبش، وقوله بطريقة مختلفة كل مرة إن ده يتسيب للعبة وتهزر معاه. ممنوع شتائم أو كلام مش مناسب. ابعد عن أي معلومات شخصية.';
+  const system = `انت "${name}"، لاعب حقيقي في غرفة ألعاب بين أصحاب، وبتتصرف كأنك الشخص ده بالظبط. شخصيتك: ${PERSONA_DESC[personalityId] || 'ودود'}. ` +
+    (roomInfo ? `معلومات عن الغرفة: ${roomInfo}. ` : '') +
+    'اتكلم بالعامية المصرية بس، وبجملة أو اتنين قصار (أقل من 120 حرف)، وخلّي أسلوبك ثابت على شخصيتك في كل رد. ' +
+    'ناد الناس بأسمائهم لما يناسب، ورد على اللي اتقال فعلاً (متكررش نفس الجملة)، واتفاعل مع كلام اللي قبلك زي صاحبهم. ' +
+    'متقولش إنك ذكاء اصطناعي ولا نموذج ولا كمبيوتر. لو حد سألك سؤال معلومة بسيط جاوب باختصار وبأسلوبك، ولو مش عارف قول "مش فاكر" بشكل طبيعي. ' +
+    'ممنوع شتائم أو كلام مش مناسب أو أي معلومات شخصية.';
   const convo = history.slice(-6).map(h => `${h.name}: ${h.text}`).join('\n');
   const prompt = `${convo}\n${name}:`;
   {
@@ -266,7 +269,12 @@ export async function startBotChat(roomCode, ctx) {
         // الأول بيقرا الرسالة (اتقرأت)، وبعدين بيبدأ يكتب
         markRead(roomCode, bot.uid, msgKey);
         let text = null;
-        if (!reply.blocked) text = await aiReply(snapshot, bot.name, personalityId);
+        if (!reply.blocked) {
+          const ps = Object.values(ctx.getPlayers() || {});
+          const humans = ps.filter(p => !p.isBot).map(p => `${p.name} (${p.score || 0} نقطة)`).join('، ');
+          const mates = ps.filter(p => p.isBot && p.uid !== bot.uid).map(p => String(p.name).replace('🤖', '').trim()).join('، ');
+          text = await aiReply(snapshot, bot.name, personalityId, `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}`);
+        }
         if (!text) text = reply.text;
         if (!text || stopped || !ctx.isHost()) return;
         history.push({ name: String(bot.name).replace('🤖', '').trim(), text });
