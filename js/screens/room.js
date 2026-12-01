@@ -15,6 +15,8 @@ import { makeBot, resolveBot, LEVELS, LEVEL_ORDER } from '../bots/personalities.
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
 import { createPrice } from '../games/price.js';
+import { createWordle } from '../games/wordle.js';
+import { createBomb } from '../games/bomb.js';
 
 let unsubRoom = null;
 let currentCode = null;
@@ -431,6 +433,8 @@ function renderUI(root, data, myUid) {
     if (gameId === 'fib') activeGameObj = createFibbage(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'killer') activeGameObj = createKiller(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'price') activeGameObj = createPrice(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'wordle') activeGameObj = createWordle(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'bomb') activeGameObj = createBomb(currentCode, myUid, gamePlayers, isHost);
     else {
       content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
       content.querySelector('#btn-end-mock')?.addEventListener('click', async () => {
