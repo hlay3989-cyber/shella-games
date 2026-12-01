@@ -1345,7 +1345,7 @@ async function addBot(code, currentPlayers) {
   const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
   const botId = 'bot_' + Math.random().toString(36).substring(2, 9);
   // كمبيوتر باسم بشري وشخصية ثابتة ومستوى (القائد يقدر يغيّره من الكارت)
-  const info = makeBot(Object.values(currentPlayers).map(p => p.name));
+  const info = makeBot(Object.values(currentPlayers).map(p => p.name), Object.values(currentPlayers).filter(p => p.isBot).map(p => resolveBot(p).personalityId));
   const bot = {
     uid: botId, name: info.name, avatarId: 0, color: info.color, isBot: true,
     personality: info.personality, level: info.level,
