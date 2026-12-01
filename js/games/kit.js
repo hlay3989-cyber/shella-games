@@ -4,7 +4,9 @@ import { initFirebase } from '../firebase-config.js';
 import { serverNow } from '../core/presence.js';
 
 export const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
-export const now = () => serverNow();
+// ساعة اللعبة: بتقف أثناء الإيقاف المؤقت (pause.js بيحدّث total و since)، فكل المؤقتات بتقف وتكمّل من مكانها
+export const gameClock = { total: 0, since: 0 };
+export const now = () => { const t = serverNow(); return t - gameClock.total - (gameClock.since ? Math.max(0, t - gameClock.since) : 0); };
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const fmt = (n) => { try { return Number(n).toLocaleString('ar-EG'); } catch (e) { return String(n); } };
 export const toNum = (s) => Number(String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٬,،\s]/g, '').replace('٫', '.'));
