@@ -102,7 +102,7 @@ export function createAuction(roomCode, myUid, players, isHost) {
     const st = state, t = now();
     if (st.phase === 'bidding') botsBid(st);
     if (busy) return;
-    const run = (fn) => { busy = true; fn(st).finally(() => { busy = false; }); };
+    const run = (fn) => { busy = true; fn(st).catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     if (st.phase === 'bidding') {
       const need = kit.participants(), a = st.answers || {};
       if ((need.length && need.every(p => a[p.uid] !== undefined)) || t >= st.endsAt) run(settle);
