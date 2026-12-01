@@ -198,8 +198,8 @@ async function geminiReply(system, convo, name) {
     // Google مشغولة (503) أو حد الدقيقة (429): نستنى شوية ونعيد مرة
     if (res.status === 503) { await new Promise(r => setTimeout(r, 1500)); res = await call(true); } // مشغولة: إعادة واحدة بس
     // لسه مشغولة أو الاسم اتقفل: نجرّب موديلين تانيين من نفس المفتاح
-    if (res.status === 404) { // الاسم اتقفل بس: ندوّر على اسم شغال
-      const dead = true;
+    if (res.status === 404 || res.status === 503) { // الاسم اتقفل أو الموديل مشغول: نجرّب موديل Flash تاني من نفس المفتاح
+      const dead = res.status === 404;
       const list = (await discoverModels(GEMINI_KEY)).filter(m => m !== GEMINI_MODEL).slice(0, 2);
       for (const m of list) {
         GEMINI_MODEL = m; res = await call(true);
@@ -269,8 +269,8 @@ async function groqReply(system, convo, name) {
       try {
         const lr = await fetch(ai2.url.replace(/\/chat\/completions.*$/, '/models'), { headers: { 'Authorization': 'Bearer ' + ai2.key } });
         const lj = await lr.json();
-        const ids = (lj.data || []).map(m => m.id).filter(id => /llama|qwen|mistral|gpt-oss|gemma/i.test(id) && !/(guard|whisper|tts|vision|prompt|embed)/i.test(id));
-        const best = ids.find(id => /70b|120b/i.test(id)) || ids[0];
+        const ids = (lj.data || []).map(m => m.id).filter(id => /llama|qwen|mistral|gpt-oss|gemma|deepseek/i.test(id) && !/(guard|whisper|tts|vision|prompt|embed)/i.test(id));
+        const best = ids.find(id => /flash|chat/i.test(id)) || ids.find(id => /70b|120b/i.test(id)) || ids[0];
         if (best && best !== ai2.model) { ai2.model = best; res = await call(); }
       } catch (e) {}
     }
