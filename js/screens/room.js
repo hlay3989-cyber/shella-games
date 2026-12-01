@@ -36,6 +36,7 @@ let unsubRoom = null;
 let currentCode = null;
 let pauseCtl = null;
 let voiceCtl = null;
+const VOICE_ON = true;   // اختبار: false = الصوت مقفول. رجّعها true بعد ما نعرف سبب المشكلة
 let roomData = null;
 let activeGameObj = null;
 let countdownTimer = null; // عشان نقفل العداد لو خرجنا
@@ -102,9 +103,11 @@ export async function renderRoom(root, params) {
   }).then(stop => { if (currentCode === code) stopBotChat = stop; else stop(); }).catch(() => {});
 
   try { if (pauseCtl) pauseCtl.dispose(); } catch (e) {}
-  pauseCtl = startPause(code, { getUid, isHost: () => roomData?.meta?.hostUid === getUid(), getName: () => (roomData?.players?.[getUid()] || {}).name });
+  pauseCtl = startPause(code, { getUid, isHost: () => roomData?.meta?.hostUid === getUid(), getName: () => (roomData?.players?.[getUid()] || {}).name,
+    exitLabel: () => (roomData?.meta?.hostUid === getUid() ? 'إنهاء اللعبة للكل' : 'اخرج من اللعبة'),
+    onExit: () => exitGameToWatch(code) });
   try { if (voiceCtl) voiceCtl.dispose(); } catch (e) {}
-  voiceCtl = startVoice(code, { getUid, getPlayers: () => roomData?.players || {}, getHostUid: () => roomData?.meta?.hostUid, toast: showToast });
+  if (VOICE_ON) voiceCtl = startVoice(code, { getUid, getPlayers: () => roomData?.players || {}, getHostUid: () => roomData?.meta?.hostUid, toast: showToast });
   setCleanup(async () => {
     try { if (voiceCtl) { voiceCtl.dispose(); voiceCtl = null; } } catch (e) {}
     try { if (pauseCtl) { pauseCtl.setActive(false); pauseCtl.dispose(); pauseCtl = null; } } catch (e) {}
@@ -219,7 +222,7 @@ async function requestPlay(code) {
   try {
     const { rtdb } = await initFirebase();
     const { ref, runTransaction } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
-    await runTransaction(ref(rtdb, `rooms/${code}/meta/status`), (cur) => (cur === 'countdown' ? 'playing' : undefined));
+    await runTransaction(ref(rtdb, `rooms/${code}/meta/status`), (cur) => (cur === 'countdown' || cur === null ? 'playing' : undefined));
   } catch (e) { console.warn('تحويل اللعبة لشغالة فشل:', e); }
 }
 
@@ -341,6 +344,62 @@ function getStartInfo(live) {
   return { ok: false, reason: best ? `مفيش لعبة تنفع بالعدد الحالي. أقرب لعبة (${best.g.name}): ${best.st.reason}` : 'مفيش ألعاب' };
 }
 
+// خروج من اللعبة لوحدها (من غير ما نسيب الغرفة): بنتحول لمتفرج
+async function exitGameToWatch(code) {
+  const d = roomData; const me = getUid();
+  if (!d || !code) return;
+  if (d.meta?.hostUid === me) {
+    const ok = await showModal({ title: 'تنهي اللعبة للكل؟', message: 'إنت القائد واللعبة شغالة عندك، فلو خرجت هتقف للكل. نقاطكم هتتحفظ.', confirmText: 'أنهي اللعبة', cancelText: 'كمّل لعب', danger: true });
+    if (ok) stopGame(code, true);
+    return;
+  }
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    watchMode = false;
+    await set(ref(rtdb, `rooms/${code}/players/${me}/out`), true);
+  } catch (e) { showToast('معرفناش نخرجك من اللعبة، جرّب تاني', 'error'); }
+}
+
+async function clearOut(code) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await remove(ref(rtdb, `rooms/${code}/players/${getUid()}/out`));
+  } catch (e) {}
+}
+
+let activeGameSpectator = false;
+let watchMode = false;
+let lastRoot = null;
+function rerender() { try { if (lastRoot && roomData) renderUI(lastRoot, roomData, getUid()); } catch (e) {} }
+async function joinBack() {
+  watchMode = false; showSpectBar(false);
+  await clearOut(currentCode);
+  showToast('رجعت للعبة', 'success');
+}
+// شريط ثابت تحت الشاشة وإنت بتتفرج: انضمام / خروج للغرفة
+function showSpectBar(on) {
+  let b = document.getElementById('spect-bar');
+  if (!on) { if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement('div'); b.id = 'spect-bar';
+  b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9000;background:rgba(15,20,40,.95);border-top:1px solid rgba(255,255,255,.2);color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;direction:rtl;font-size:14px;';
+  b.innerHTML = '<span>👀 بتتفرج</span><span style="display:flex;gap:8px;"><button id="spect-join" style="padding:8px 14px;border-radius:10px;border:0;background:#22c55e;color:#fff;font-size:14px;cursor:pointer;">🙋 انضمام</button><button id="spect-back" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-size:14px;cursor:pointer;">🚪 خروج للغرفة</button></span>';
+  document.body.appendChild(b);
+  b.querySelector('#spect-join').addEventListener('click', joinBack);
+  b.querySelector('#spect-back').addEventListener('click', () => { watchMode = false; showSpectBar(false); rerender(); });
+}
+// شاشة الغرفة وإنت خارج اللعبة: بيلعبوا دلوقتي + مشاهدة / انضمام (مفيش اختيار لعبة تانية)
+function renderOutScreen(content, data, myUid) {
+  const g = GAMES.find(x => x.id === data.meta?.currentGameId);
+  const list = Object.values(data.players || {}).filter(p => p && p.uid).sort((a, b) => (b.score || 0) - (a.score || 0));
+  const rows = list.map(p => `<div style="display:flex;justify-content:space-between;padding:8px 4px;border-bottom:1px solid rgba(255,255,255,.08);opacity:${p.out ? .5 : 1};"><span>${escapeHtml(p.name || '')}${p.uid === myUid ? ' (إنت)' : ''}${p.out ? ' 👀' : ''}</span><b>${Number(p.score) || 0}</b></div>`).join('');
+  content.innerHTML = `<div class="card" style="margin-top:16px;"><div style="background:#16a34a;color:#fff;border-radius:12px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;"><b>🎮 بيلعبوا دلوقتي${g ? ': ' + escapeHtml(g.name) : ''}</b><span style="display:flex;gap:6px;"><button class="btn" id="out-watch" style="padding:6px 12px;">👀 مشاهدة</button><button class="btn" id="out-join" style="padding:6px 12px;">🙋 انضمام</button></span></div><div style="margin:14px 0;">${rows}</div><p class="muted small center">مش هتقدر تختار لعبة تانية لحد ما اللعبة دي تخلص.</p></div>`;
+  content.querySelector('#out-watch')?.addEventListener('click', () => { watchMode = true; rerender(); });
+  content.querySelector('#out-join')?.addEventListener('click', joinBack);
+}
+
 // نافذة تأكيد الخروج من الغرفة (بتتعرض مع زرار الخروج وزرار الرجوع)
 function confirmLeave() {
   const st = roomData?.meta?.status;
@@ -400,10 +459,10 @@ function inRoster(meta, uid) {
 }
 
 // لاعبين اللعبة الشغالة: المتصلين واللي كانوا في القايمة وقت البداية
-function gameRosterMap(data) {
+function gameRosterMap(data, includeOffline) {
   const out = {};
   for (const [k, p] of Object.entries(data.players || {})) {
-    if (p.online && inRoster(data.meta, k)) out[k] = p;
+    if ((p.online || includeOffline) && !p.out && inRoster(data.meta, k)) out[k] = p;
   }
   return out;
 }
@@ -416,6 +475,7 @@ function onlinePlayersMap(playersObj) {
 }
 
 function renderUI(root, data, myUid) {
+  lastRoot = root;
   const content = root.querySelector('#room-content');
   if (!content) return;
 
@@ -429,6 +489,9 @@ function renderUI(root, data, myUid) {
   checkGameViability(currentCode, data, myUid);
   if (status !== 'lobby') stopVoteTimer();
   if (status !== 'playing' && pauseCtl) pauseCtl.setActive(false);
+  if (status !== 'playing') { activeGameSpectator = false; content.style.pointerEvents = ''; showSpectBar(false); }
+  // اللعبة خلصت: المتفرج بيرجع لاعب عادي
+  if (status !== 'playing' && data.players?.[myUid]?.out) { watchMode = false; clearOut(currentCode); }
 
   // شاشة اللعب
   if (status === 'playing') {
@@ -440,14 +503,38 @@ function renderUI(root, data, myUid) {
       return;
     }
 
-    if (pauseCtl) pauseCtl.setActive(true);
+    // خرجت من اللعبة وبتتفرج (لسه في الغرفة والصوت شغال)
+    const outMe = !!data.players?.[myUid]?.out && !isHost;
+    if (outMe && !watchMode) {
+      // خرجت من اللعبة: شاشة الغرفة مع "بيلعبوا دلوقتي" وزراري مشاهدة / انضمام
+      if (activeGameObj) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
+      activeGameSpectator = false; content.style.pointerEvents = ''; showSpectBar(false);
+      if (pauseCtl) pauseCtl.setActive(false);
+      renderOutScreen(content, data, myUid);
+      return;
+    }
+    const watching = outMe && watchMode;
+    if (watching) {
+      // بنفرّجه على شاشة اللعبة الحقيقية، بس من غير ما يقدر يلمس حاجة
+      if (pauseCtl) pauseCtl.setActive(false);
+      if (activeGameObj && !activeGameSpectator) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
+      activeGameSpectator = true;
+      content.style.pointerEvents = 'none';
+      showSpectBar(true);
+    } else {
+      if (activeGameSpectator && activeGameObj) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
+      activeGameSpectator = false;
+      content.style.pointerEvents = '';
+      showSpectBar(false);
+      if (pauseCtl) pauseCtl.setActive(true);
+    }
     // لو القيادة اتنقلت ليا وسط اللعبة، بنعيد بناء اللعبة وأنا قائد عشان أكمّلها
     if (activeGameObj && activeGameIsHost !== isHost) {
       try { activeGameObj.cleanup(); } catch (e) {}
       activeGameObj = null; gamePlayers = null;
     }
     if (activeGameObj) { syncGamePlayers(data, isHost); return; }
-    gamePlayers = gameRosterMap(data);
+    gamePlayers = gameRosterMap(data, true); // وقت البداية بنضم اللي النت رمش عنده لحظة
     activeGameIsHost = isHost;
     if (isHost) botsReact(currentCode, gamePlayers, 'game_start', 1);
     
@@ -895,7 +982,7 @@ async function beginCountdown(code, d) {
     const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
     // قايمة اللي هيلعبوا اللعبة دي (اللي يدخل بعد كده بيتفرج لحد اللعبة الجاية)
     const roster = {};
-    live.forEach(p => { roster[p.uid] = true; });
+    Object.values(d.players || {}).forEach(p => { if (p && p.uid) roster[p.uid] = true; }); // كل اللي في الغرفة، حتى لو الاتصال رمش لحظة
     // كتابة واحدة: نبدأ العد بوقت السيرفر، ونمسح التصويت وأي بيانات قديمة
     await update(ref(rtdb, `rooms/${code}`), {
       'meta/status': 'countdown',
