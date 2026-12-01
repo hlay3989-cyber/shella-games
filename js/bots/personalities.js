@@ -8,7 +8,11 @@ export const PERSONALITIES = {
   adventurous: { name: 'مغامر', emoji: '🔥', color: '#ef4444', speed: 0.8,  chat: 0.5,  accMod: -0.02, risk: 0.9 },
   cautious:    { name: 'حذر',   emoji: '🤔', color: '#0ea5e9', speed: 1.35, chat: 0.3,  accMod: 0.03,  risk: 0.1 },
   mischief:    { name: 'مشاغب', emoji: '😈', color: '#a855f7', speed: 0.85, chat: 0.7,  accMod: -0.03, risk: 0.6 },
-  friendly:    { name: 'ودود',  emoji: '😊', color: '#22c55e', speed: 1.0,  chat: 0.5,  accMod: 0,     risk: 0.3 }
+  friendly:    { name: 'ودود',  emoji: '😊', color: '#22c55e', speed: 1.0,  chat: 0.5,  accMod: 0,     risk: 0.3 },
+  sarcastic:   { name: 'ساخر',  emoji: '😒', color: '#ec4899', speed: 0.95, chat: 0.6,  accMod: -0.02, risk: 0.5 },
+  geek:        { name: 'دحيح',  emoji: '🤓', color: '#06b6d4', speed: 1.15, chat: 0.45, accMod: 0.07,  risk: 0.15 },
+  chill:       { name: 'رايق',  emoji: '😎', color: '#84cc16', speed: 1.25, chat: 0.4,  accMod: -0.04, risk: 0.35 },
+  competitive: { name: 'منافس', emoji: '🏆', color: '#f97316', speed: 0.85, chat: 0.55, accMod: 0.03,  risk: 0.7 }
 };
 
 // acc: احتمال الإجابة الصح، delay: وقت التفكير بالمللي ثانية، noise: حجم الغلط في التخمين الرقمي
@@ -42,11 +46,23 @@ export function resolveBot(bot) {
 }
 
 // بيعمل بيانات كمبيوتر جديد باسم مختلف عن الموجودين
-export function makeBot(takenNames = []) {
+import { CHARACTERS } from './characters.js';
+
+export function makeBot(takenNames = [], takenPersonalities = []) {
+  // الأول: شخصية كاملة من العشرة اللي لسه محدش واخدها
+  const takenSet = new Set(takenNames.map(n => String(n).replace('🤖', '').trim()));
+  const freeChars = CHARACTERS.filter(c => !takenSet.has(c.name));
+  if (freeChars.length) {
+    const c = freeChars[Math.floor(Math.random() * freeChars.length)];
+    return { name: `🤖 ${c.name}`, personality: c.personality, level: 'medium', color: PERSONALITIES[c.personality].color };
+  }
   const taken = new Set(takenNames.map(n => String(n).replace('🤖', '').trim()));
   const free = BOT_NAMES.filter(n => !taken.has(n));
   const base = (free.length ? free : BOT_NAMES)[Math.floor(Math.random() * (free.length || BOT_NAMES.length))];
   const ids = Object.keys(PERSONALITIES);
-  const personality = ids[Math.floor(Math.random() * ids.length)];
+  // نفضّل شخصية محدش واخدها، عشان الكمبيوترات يبقوا مختلفين عن بعض
+  const freeP = ids.filter(i => !takenPersonalities.includes(i));
+  const pool = freeP.length ? freeP : ids;
+  const personality = pool[Math.floor(Math.random() * pool.length)];
   return { name: `🤖 ${base}`, personality, level: 'medium', color: PERSONALITIES[personality].color };
 }
