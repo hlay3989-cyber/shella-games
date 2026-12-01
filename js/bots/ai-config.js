@@ -26,4 +26,4 @@ export function loadSharedKey() {
 export function getGeminiKey() { return sharedKey; }
 
 // اسم الموديل: لو Google غيّرته أو ظهر خطأ 404، غيّر الاسم هنا من قايمة الموديلات في aistudio.google.com
-export const GEMINI_MODEL = 'gemini-2.5-flash';
+export const GEMINI_MODEL = 'gemini-3.8-flash';
