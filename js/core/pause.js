@@ -9,7 +9,7 @@ import { getToolsRow } from './toolsbar.js';
 const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function startPause(code, { getUid, isHost, getName }) {
+export function startPause(code, { getUid, isHost, getName, onExit, exitLabel }) {
   let st = {}, active = false, unsub = null, btn = null, bar = null, ov = null, dead = false, ref0 = null, setFn = null;
 
   // بيدوّر على الهيدر (العنصر العريض اللي فيه "ألعاب شيلا") عشان نحط الزرار تحته على الشمال من غير ما يعدّي الخط
@@ -63,7 +63,9 @@ export function startPause(code, { getUid, isHost, getName }) {
       ov.style.display = 'flex'; requestAnimationFrame(() => { if (ov) ov.style.opacity = '1'; });
       ov.innerHTML = `<div><div style="font-size:60px;">⏸</div><h2 style="margin:10px 0;">اللعبة واقفة مؤقتًا</h2>
         <p style="opacity:.8;">${esc(st.byName || 'لاعب')} وقّفها</p>
-        ${canResume() ? '<button id="pause-resume" style="margin-top:14px;padding:12px 28px;border-radius:12px;border:0;background:#22c55e;color:#fff;font-size:18px;cursor:pointer;">▶️ كمّل اللعبة</button>' : '<p style="opacity:.7;margin-top:12px;">مستنيين القائد أو اللي وقّفها يكمّل...</p>'}</div>`;
+        ${canResume() ? '<button id="pause-resume" style="margin-top:14px;padding:12px 28px;border-radius:12px;border:0;background:#22c55e;color:#fff;font-size:18px;cursor:pointer;">▶️ كمّل اللعبة</button>' : '<p style="opacity:.7;margin-top:12px;">مستنيين القائد أو اللي وقّفها يكمّل...</p>'}
+        ${onExit ? '<div><button id="pause-exit" style="margin-top:12px;padding:10px 24px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font-size:16px;cursor:pointer;">🚪 ' + esc(exitLabel ? exitLabel() : 'اخرج من اللعبة') + '</button></div>' : ''}</div>`;
+      const ex = ov.querySelector('#pause-exit'); if (ex) ex.addEventListener('click', async () => { if (canResume()) { try { await doResume(); } catch (e) {} } onExit(); });
       const r = ov.querySelector('#pause-resume'); if (r) r.addEventListener('click', doResume);
     } else { ov.style.opacity = '0'; ov.style.display = 'none'; }
   }
