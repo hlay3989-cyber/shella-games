@@ -3,7 +3,7 @@
 // الكلمة والممنوعات بتظهر للواصف بس (مسار secrets). ٤ جولات بالدور. لاعبين حقيقيين بس (٤ على الأقل).
 import { initFirebase } from '../firebase-config.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS } from './kit.js';
-import { normAr } from './words.js';
+import { normAr } from '../content/banks/words.js';
 import { rootWrite, dbSet, watchSecret, G, keyOf, finalHtml, fillRank, endRanking, scoreUpdates, timerText } from './party.js';
 
 const SHOW_MS = 5000, PLAY_MS = 60000, REVEAL_MS = 6000, FINAL_MS = 9000, MAXFLAG = 3, GUESS_PTS = 20, DESC_PTS = 15;
