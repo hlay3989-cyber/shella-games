@@ -102,6 +102,7 @@ export async function renderRoom(root, params) {
     getPlayers: () => roomData?.players || {}
   }).then(stop => { if (currentCode === code) stopBotChat = stop; else stop(); }).catch(() => {});
 
+  sawFirstData = false;
   try { if (pauseCtl) pauseCtl.dispose(); } catch (e) {}
   pauseCtl = startPause(code, { getUid, isHost: () => roomData?.meta?.hostUid === getUid(), getName: () => (roomData?.players?.[getUid()] || {}).name,
     exitLabel: () => (roomData?.meta?.hostUid === getUid() ? 'إنهاء اللعبة للكل' : 'اخرج من اللعبة'),
@@ -147,6 +148,19 @@ export async function renderRoom(root, params) {
     
     // بنحسب حالة اتصال كل لاعب (متصل / أوفلاين)
     for (const p of Object.values(data.players || {})) { p.online = isOnline(p); }
+
+    // دخلت الغرفة واللعبة شغالة: أستنى في شاشة "بيلعبوا دلوقتي" (مشاهدة / انضمام) بدل ما أدخل اللعبة على طول
+    if (!sawFirstData) {
+      sawFirstData = true;
+      const meP = data.players?.[myUid];
+      if (meP && !meP.out && data.meta?.hostUid !== myUid && data.meta?.status === 'playing') {
+        meP.out = true; watchMode = false;
+        initFirebase().then(async ({ rtdb }) => {
+          const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+          await set(ref(rtdb, `rooms/${code}/players/${myUid}/out`), true);
+        }).catch(() => {});
+      }
+    }
     
     const oldHost = roomData?.meta?.hostUid;
     roomData = data;
@@ -371,6 +385,7 @@ async function clearOut(code) {
 
 let activeGameSpectator = false;
 let watchMode = false;
+let sawFirstData = false;
 let lastRoot = null;
 function rerender() { try { if (lastRoot && roomData) renderUI(lastRoot, roomData, getUid()); } catch (e) {} }
 async function joinBack() {
