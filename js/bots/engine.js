@@ -11,7 +11,7 @@ import { isProfane } from './chatbrain.js';
 let aiCfg = null;
 async function cfg() {
   if (aiCfg) return aiCfg;
-  try { aiCfg = await import('./ai-config.js'); }
+  try { aiCfg = await import('./ai-config.js?v=38'); }
   catch (e) { aiCfg = {}; }
   return aiCfg;
 }
@@ -177,7 +177,7 @@ function diag(msg) {
 async function geminiReply(system, convo, name) {
   const A = await cfg();
   const GEMINI_KEY = A.getGeminiKey ? A.getGeminiKey() : '';
-  const GEMINI_MODEL = A.GEMINI_MODEL || 'gemini-3.8-flash';
+  let GEMINI_MODEL = modelOverride || 'gemini-3.8-flash'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
   if (!GEMINI_KEY || typeof fetch !== 'function') { diag('no key loaded (config/geminiKey not read)'); return null; }
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 12000);
@@ -193,6 +193,17 @@ async function geminiReply(system, convo, name) {
     });
     let res = await call(true);
     if (res.status === 400) res = await call(false); // لو الموديل مش بيقبل إعداد التفكير نجرّب من غيره
+    // Google مشغولة (503) أو حد الدقيقة (429): نستنى شوية ونعيد مرة
+    if (res.status === 503 || res.status === 429) { await new Promise(r => setTimeout(r, 1200)); res = await call(true); }
+    // لسه مشغولة أو الاسم اتقفل: نجرّب موديلين تانيين من نفس المفتاح
+    if (res.status === 503 || res.status === 429 || res.status === 404) {
+      const dead = res.status === 404;
+      const list = (await discoverModels(GEMINI_KEY)).filter(m => m !== GEMINI_MODEL).slice(0, 2);
+      for (const m of list) {
+        GEMINI_MODEL = m; res = await call(true);
+        if (res.ok) { if (dead) modelOverride = m; break; } // لو الاسم الأساسي مقفول نثبّت الشغال
+      }
+    }
     if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
     const j = await res.json();
     if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
@@ -207,7 +218,70 @@ async function geminiReply(system, convo, name) {
   } finally { clearTimeout(to); }
 }
 
+let modelOverride = null; // لو اسم الموديل اتغيّر، بنكتشف الاسم الشغال لوحدنا
+let modelList = null; // أسماء موديلات Flash الشغالة بنفس المفتاح (بنكتشفها مرة وبنحتفظ بيها)
+async function discoverModels(key) {
+  if (modelList) return modelList;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /flash/.test(m.name) && !/(image|tts|live|audio|embed|thinking|vision|robot)/.test(m.name));
+    modelList = ok.map(m => m.name.replace('models/', '')).sort().reverse();
+    return modelList;
+  } catch (e) { return []; }
+}
 const stalled = new Map(); // آخر مرة كل كمبيوتر ماطل في سؤال (عشان يجاوب لما يتكرر)
+// مزوّد تاني للذكاء الاصطناعي (أي خدمة بتدعم شكل OpenAI زي Groq / OpenRouter / Cerebras): احتياطي بعد Gemini.
+// الإعدادات في Firebase تحت config: aiKey (المفتاح) و aiUrl (اختياري) و aiModel (اختياري). لو مفيش aiUrl بنفترض Groq.
+let ai2 = null, ai2Loading = null;
+function loadAi2() {
+  if (ai2Loading) return ai2Loading;
+  ai2Loading = (async () => {
+    try {
+      const { rtdb } = await initFirebase();
+      const { ref, get } = await import(DB_URL);
+      const c = (await get(ref(rtdb, 'config'))).val() || {};
+      const key = String(c.aiKey || c.groqKey || '').trim();
+      if (key.length > 10) ai2 = { key, url: String(c.aiUrl || 'https://api.groq.com/openai/v1/chat/completions').trim(), model: String(c.aiModel || 'llama-3.3-70b-versatile').trim() };
+    } catch (e) {}
+    return ai2;
+  })();
+  return ai2Loading;
+}
+async function groqReply(system, convo, name) {
+  await loadAi2();
+  if (!ai2 || typeof fetch !== 'function') return null;
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 12000);
+  const call = () => fetch(ai2.url, {
+    method: 'POST', signal: ctrl.signal,
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ai2.key },
+    body: JSON.stringify({ model: ai2.model, temperature: 1.0, max_tokens: 160,
+      messages: [{ role: 'system', content: system }, { role: 'user', content: `الدردشة لحد دلوقتي:\n${convo}\n\nاكتب رد ${name} الجاي بس (من غير اسمه في الأول):` }] })
+  });
+  try {
+    let res = await call();
+    if (res.status === 400 || res.status === 404) { // الموديل اتغيّر: ندوّر على موديل شغال في نفس الخدمة
+      try {
+        const lr = await fetch(ai2.url.replace(/\/chat\/completions.*$/, '/models'), { headers: { 'Authorization': 'Bearer ' + ai2.key } });
+        const lj = await lr.json();
+        const ids = (lj.data || []).map(m => m.id).filter(id => /llama|qwen|mistral|gpt-oss|gemma/i.test(id) && !/(guard|whisper|tts|vision|prompt|embed)/i.test(id));
+        const best = ids.find(id => /70b|120b/i.test(id)) || ids[0];
+        if (best && best !== ai2.model) { ai2.model = best; res = await call(); }
+      } catch (e) {}
+    }
+    if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 160); } catch (e) {} throw new Error('ai2 ' + res.status + ' ' + m); }
+    const j = await res.json();
+    let txt = String((((j.choices || [])[0] || {}).message || {}).content || '').trim();
+    txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/^["«]|["»]$/g, '').replace(/\s+/g, ' ').trim();
+    return txt ? txt.slice(0, 160) : null;
+  } catch (err) {
+    diag('AI2 failed: ' + (err && err.message));
+    return null;
+  } finally { clearTimeout(to); }
+}
+
 async function aiReply(history, botName, personalityId, roomInfo) {
   if (!AI_ENABLED || typeof fetch !== 'function' || Date.now() < aiPausedUntil) return null;
   const name = String(botName).replace('🤖', '').trim();
@@ -229,12 +303,15 @@ async function aiReply(history, botName, personalityId, roomInfo) {
            : 'لو حد سألك سؤال معلومة جاوب بالإجابة الصح باختصار وبأسلوبك، ولو مش عارف قول "مش فاكر" زي أي حد. ') +
     'لو حد سألك بجد وبجدية إنت بوت ولا إنسان، متنكرش: قول بهزار وبأسلوبك إنك لاعب كمبيوتر في الغرفة. غير كده اتصرف كإنك الشخص ده بالظبط. ' +
     'الهزار التقيل بين الأصحاب مسموح: ممكن تقول "غبي" أو "عبيط" أو "أهطل" أو "متخلف" أو "مش بتفهم حاجة" بشكل مزاح، وترد على اللي يهزر معاك بنفس المستوى. ' +
-    'ممنوع تماماً أي شتيمة فيها الأهل (أم أو أب أو أخت)، أو أي عضو حساس في الجسم، أو أي كلام جنسي. ولو حد قالها إنت مش هتردها، هتزعل وتعنّفه بجد.';
-  const convo = history.slice(-6).map(h => `${h.name}: ${h.text}`).join('\n');
+    'ممنوع تماماً أي شتيمة فيها الأهل (أم أو أب أو أخت)، أو أي عضو حساس في الجسم، أو أي كلام جنسي. ولو حد قالها إنت مش هتردها، هتزعل وتعنّفه بجد. ' +
+    'اكتب بالعامية المصرية الحقيقية مش الفصحى أبداً. أمثلة على النبرة بس (متنسخهاش): "يا عم ده إنت مش هتجيب نقطة النهاردة 😂" / "استنى بس أفتكر الاسم... ده كان في فيلم قديم" / "والله ما فاهم إنت بتهرّج ولا بتتكلم جد" / "ماشي يا سيدي، بس هتسيبلي الجولة الجاية".';
+  const convo = history.slice(-14).map(h => `${h.name}: ${h.text}`).join('\n');
   const prompt = `${convo}\n${name}:`;
   {
     const g = await geminiReply(system, convo, name);
     if (g) return g;
+    const q2 = await groqReply(system, convo, name);
+    if (q2) return q2;
   }
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 4000);
@@ -265,10 +342,15 @@ export async function startBotChat(roomCode, ctx) {
   // آخر رسالة موجودة دلوقتي: مش هنرد على القديم
   let lastKey = null;
   try { const s = await get(q); s.forEach(c => { lastKey = c.key; }); } catch (e) {}
+  // نقرا آخر رسايل الدردشة اللي فاتت عشان الكمبيوتر يفضل فاكر الكلام (حتى لو دخل بعدها)
+  const history = []; // آخر الرسائل عشان الذكاء الاصطناعي يفهم سياق الكلام
+  try {
+    const hs = await get(query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(20)));
+    hs.forEach(c => { const m = c.val(); if (m && m.text && !m.audio) history.push({ name: String(m.name || 'لاعب').replace('🤖', '').trim(), text: isProfane(m.text) ? '(كلام مرفوض)' : String(m.text).slice(0, 200) }); });
+  } catch (e) {}
 
   let stopped = false;
   const timers = new Set();
-  const history = []; // آخر الرسائل عشان الذكاء الاصطناعي يفهم سياق الكلام
 
   const unsub = onChildAdded(q, (snap) => {
     if (stopped) return;
@@ -278,7 +360,7 @@ export async function startBotChat(roomCode, ctx) {
     if (!ctx.isHost()) return;
     // الكلام الوحش ما بيدخلش سياق الذكاء الاصطناعي
     history.push({ name: m.name || 'لاعب', text: isProfane(m.text) ? '(كلام مرفوض)' : String(m.text).slice(0, 200) });
-    if (history.length > 12) history.shift();
+    if (history.length > 30) history.shift();
 
     const bots = Object.values(ctx.getPlayers() || {}).filter(p => p.isBot && p.online !== false);
     if (!bots.length) return;
@@ -315,7 +397,7 @@ export async function startBotChat(roomCode, ctx) {
         if (!text) text = reply.text;
         if (!text || stopped || !ctx.isHost()) return;
         history.push({ name: String(bot.name).replace('🤖', '').trim(), text });
-        if (history.length > 12) history.shift();
+        if (history.length > 30) history.shift();
         sendBotChatHuman(roomCode, bot, text, () => !stopped && ctx.isHost());
       }, 1000 + Math.random() * 2200 + Math.min(String(m.text).length, 100) * 25);
       timers.add(t);
