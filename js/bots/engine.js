@@ -174,11 +174,13 @@ function diag(msg) {
     setTimeout(() => d.remove(), 15000);
   } catch (e) {}
 }
+let geminiPausedUntil = 0; // لو الحد المجاني خلص، نوقف Gemini شوية ونروح للاحتياطي على طول
 async function geminiReply(system, convo, name) {
+  if (Date.now() < geminiPausedUntil) return null;
   const A = await cfg();
   const GEMINI_KEY = A.getGeminiKey ? A.getGeminiKey() : '';
   let GEMINI_MODEL = modelOverride || 'gemini-3.8-flash'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
-  if (!GEMINI_KEY || typeof fetch !== 'function') { diag('no key loaded (config/geminiKey not read)'); return null; }
+  if (!GEMINI_KEY || typeof fetch !== 'function') return null; // مفيش مفتاح Gemini: نكمل بالاحتياطي من غير إزعاج
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 12000);
   try {
@@ -194,16 +196,17 @@ async function geminiReply(system, convo, name) {
     let res = await call(true);
     if (res.status === 400) res = await call(false); // لو الموديل مش بيقبل إعداد التفكير نجرّب من غيره
     // Google مشغولة (503) أو حد الدقيقة (429): نستنى شوية ونعيد مرة
-    if (res.status === 503 || res.status === 429) { await new Promise(r => setTimeout(r, 1200)); res = await call(true); }
+    if (res.status === 503) { await new Promise(r => setTimeout(r, 1500)); res = await call(true); } // مشغولة: إعادة واحدة بس
     // لسه مشغولة أو الاسم اتقفل: نجرّب موديلين تانيين من نفس المفتاح
-    if (res.status === 503 || res.status === 429 || res.status === 404) {
-      const dead = res.status === 404;
+    if (res.status === 404) { // الاسم اتقفل بس: ندوّر على اسم شغال
+      const dead = true;
       const list = (await discoverModels(GEMINI_KEY)).filter(m => m !== GEMINI_MODEL).slice(0, 2);
       for (const m of list) {
         GEMINI_MODEL = m; res = await call(true);
         if (res.ok) { if (dead) modelOverride = m; break; } // لو الاسم الأساسي مقفول نثبّت الشغال
       }
     }
+    if (res.status === 429) { geminiPausedUntil = Date.now() + 5 * 60 * 1000; return null; } // الحد خلص: نرتاح 5 دقايق ونستخدم الاحتياطي
     if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
     const j = await res.json();
     if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
@@ -308,10 +311,10 @@ async function aiReply(history, botName, personalityId, roomInfo) {
   const convo = history.slice(-14).map(h => `${h.name}: ${h.text}`).join('\n');
   const prompt = `${convo}\n${name}:`;
   {
-    const g = await geminiReply(system, convo, name);
-    if (g) return g;
-    const q2 = await groqReply(system, convo, name);
+    const q2 = await groqReply(system, convo, name); // الأساسي: الخدمة الإضافية (GitHub) لو متظبطة
     if (q2) return q2;
+    const g = await geminiReply(system, convo, name); // الاحتياطي: Gemini
+    if (g) return g;
   }
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 4000);
