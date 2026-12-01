@@ -22,6 +22,9 @@ import { createWho } from '../games/who.js';
 import { createGuess } from '../games/guess.js';
 import { createWhoAmI } from '../games/whoami.js';
 import { createSpy } from '../games/spy.js';
+import { createReply } from '../games/reply.js';
+import { createTruth } from '../games/truth.js';
+import { createJustOne } from '../games/justone.js';
 
 let unsubRoom = null;
 let currentCode = null;
@@ -450,6 +453,9 @@ function renderUI(root, data, myUid) {
     else if (gameId === 'guess') activeGameObj = createGuess(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'whoami') activeGameObj = createWhoAmI(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'spy') activeGameObj = createSpy(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'reply') activeGameObj = createReply(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'truth') activeGameObj = createTruth(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'justone') activeGameObj = createJustOne(currentCode, myUid, gamePlayers, isHost);
     else {
       content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
       content.querySelector('#btn-end-mock')?.addEventListener('click', async () => {
