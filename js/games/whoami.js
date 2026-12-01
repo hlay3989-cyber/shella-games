@@ -10,7 +10,7 @@ import { normAr } from '../content/banks/words.js';
 import { picHtml, hydrate, preload } from '../images.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
-const TOTAL = 2, PICK_MS = 14000, ROUND_MS = 140000, TURN_MS = 25000, ANS_MS = 15000, REVEAL_MS = 9000, FINAL_MS = 9000, QLEN = 70, WIN_PTS = 40;
+const TOTAL = 2, PICK_MS = 14000, ROUND_MS = 1200000, TURN_MS = 25000, ANS_MS = 15000, REVEAL_MS = 9000, FINAL_MS = 9000, QLEN = 70, WIN_PTS = 40;
 const ANS = { y: 'أيوه ✅', n: 'لأ ❌', u: 'مش عارف 🤷', m: '🤐 سكت' };
 const SUGG = ['هل أنا حاجة بتتاكل؟', 'هل أنا في البيت؟', 'هل أنا كبير؟', 'هل أنا غالي؟', 'هل أنا مشهور في مصر؟', 'هل أنا أجنبي؟', 'هل أنا بتحرك؟', 'هل أنا بشر؟'];
 const CARDS = { q3: '🔁 ٣ أسئلة', hint: '💡 تلميح', mute: '🤐 سكوت' };
@@ -133,7 +133,7 @@ export function createWhoAmI(roomCode, myUid, players, isHost) {
     const el = rootEl && rootEl.querySelector('#wm-timer'); if (!el || !state) return;
     const L = (x) => Math.max(0, Math.ceil(((x || 0) - now()) / 1000));
     if (state.phase === 'reveal') el.textContent = `الجاية بعد ${L(state.revealEnds)}`;
-    else if (state.phase === 'play') { const l = L(state.turnEnds); el.textContent = `⏱ ${l} · الجولة ${L(state.endsAt)}`; el.style.color = l <= 5 ? 'var(--danger,#ef4444)' : ''; }
+    else if (state.phase === 'play') { const l = L(state.turnEnds); el.textContent = `⏱ ${l}`; el.style.color = l <= 5 ? 'var(--danger,#ef4444)' : ''; }
     else el.textContent = `⏱ ${L(state.endsAt)}`;
   }
   function refreshLive() {
