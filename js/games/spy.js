@@ -4,12 +4,14 @@
 // النقاط: الجاسوس ماتكشفش = +٤٠ ليه. اتكشف وخمّن الكلمة صح = +٢٥ ليه. اتكشف وغلط = +٢٠ لكل واحد صوّت عليه.
 // ملحوظة: الكلمة واسم الجاسوس متخزنين في قاعدة البيانات (مخفيين في الشاشة بس)، فبلاش غش من أدوات المتصفح 😉.
 import { initFirebase } from '../firebase-config.js';
-import { CATS, SPY_EXTRA, winnerOfVotes } from './cats.js';
+import { CATALOG, winnerOfVotes, enOf } from './catalog.js';
+import { SPY_EXTRA } from './cats.js';
+import { picHtml, hydrate } from '../images.js';
 import { normAr } from '../content/banks/words.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, rankingHtml } from './kit.js';
 
 const PICK_MS = 14000, HINT_MS = 16000, VOTE_MS = 25000, GUESS_MS = 15000, FINAL_MS = 12000;
-const CAT_LIST = [...Object.entries(CATS).map(([id, c]) => ({ id, name: c.name, icon: c.icon, words: c.items.map(i => i[0]) })),
+const CAT_LIST = [...Object.entries(CATALOG).map(([id, c]) => ({ id, name: c.name, icon: c.icon, words: c.items.map(i => i.ar), pics: true })),
   ...Object.entries(SPY_EXTRA).map(([id, c]) => ({ id, name: c.name, icon: c.icon, words: c.words }))];
 const catOf = (id) => CAT_LIST.find(c => c.id === id);
 
@@ -117,7 +119,7 @@ export function createSpy(roomCode, myUid, players, isHost) {
     const isSpy = st.spy === myUid, cat = catOf(st.cat);
     return `<div style="padding:12px;border-radius:12px;background:var(--bg-elevated);text-align:center;">
       <div class="small muted">${cat.icon} التصنيف: ${esc(cat.name)}</div>
-      ${isSpy ? '<div style="font-size:20px;font-weight:700;margin-top:4px;">🕵️ أنت الجاسوس!<br><span class="small muted">مش عارف الكلمة، مثّل إنك عارف</span></div>' : `<div class="small muted mt-sm">الكلمة السرية</div><div style="font-size:24px;font-weight:800;color:var(--primary);">${esc(st.word)}</div>`}</div>`;
+      ${isSpy ? '<div style="font-size:20px;font-weight:700;margin-top:4px;">🕵️ أنت الجاسوس!<br><span class="small muted">مش عارف الكلمة، مثّل إنك عارف</span></div>' : `<div class="small muted mt-sm">الكلمة السرية</div>${cat.pics ? `<div style="display:flex;justify-content:center;margin-top:6px;">${picHtml(st.word, { en: enOf(st.cat, st.word), w: 110, h: 110, noName: true })}</div>` : ''}<div style="font-size:24px;font-weight:800;color:var(--primary);">${esc(st.word)}</div>`}</div>`;
   };
   const hintsHtml = (st) => Object.entries(st.hints || {}).sort((a, b) => a[0] - b[0]).map(([, h]) => `<div class="row justify-between small" style="padding:4px 8px;"><span>${nameOf(h.u)}</span><strong>${esc(h.text)}</strong></div>`).join('') || '<p class="muted small center">لسه محدش كتب تلميحة</p>';
 
@@ -135,7 +137,7 @@ export function createSpy(roomCode, myUid, players, isHost) {
         <div class="card center">
           <div class="row justify-between small muted"><span>اتفقوا على التصنيف</span><span id="sp-timer"></span></div>
           <h2 class="page-title" style="font-size:20px;margin:12px 0;">اختار تصنيف الكلمة</h2>
-          <div class="stack">${st.cats.map(id => { const k = catOf(id); return `<button class="btn btn-secondary btn-block sp-cat" data-c="${id}" ${mine ? 'disabled' : ''} style="${mine === id ? 'background:var(--primary);color:#fff;' : ''}">${k.icon} ${esc(k.name)}</button>`; }).join('')}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">${st.cats.map(id => { const k = catOf(id); return `<button class="btn btn-secondary sp-cat" data-c="${id}" ${mine ? 'disabled' : ''} style="${mine === id ? 'background:var(--primary);color:#fff;' : ''}">${k.icon} ${esc(k.name)}</button>`; }).join('')}</div>
           <p class="muted small mt-md" id="sp-got"></p>
         </div>`;
       updateTimer();
@@ -162,7 +164,7 @@ export function createSpy(roomCode, myUid, players, isHost) {
             <button class="btn btn-primary btn-block" id="sp-send">إرسال</button>` : `<p class="muted mt-sm">الدور على <strong>${nameOf(who)}</strong>...</p>`}
         </div>
         <div class="card mt-md"><div class="small muted" style="margin-bottom:4px;">التلميحات</div>${hintsHtml(st)}</div>`;
-      updateTimer();
+      updateTimer(); hydrate(c);
       if (mine) {
         const inp = c.querySelector('#sp-input'), err = c.querySelector('#sp-err'), btn = c.querySelector('#sp-send');
         inp.value = keep; inp.focus();
