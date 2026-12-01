@@ -8,9 +8,10 @@
 
 import { WORLD, CONTINENTS, flagOf } from './banks/world.js';
 import { BANK_1 } from './banks/general-1.js';
+import { BANK_2 } from './banks/general-2.js';
 // لما نضيف بنوك جديدة: نعمل import لها هنا ونضيفها في BANKS تحت.
 
-const BANKS = { g1: BANK_1 };
+const BANKS = { g1: BANK_1, g2: BANK_2 };
 
 const LS_KEY = 'shella_seen_questions_v1';
 const MAX_SEEN = 4000;
