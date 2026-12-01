@@ -4,6 +4,7 @@ import { initFirebase } from '../firebase-config.js';
 import { PRICES } from '../content/banks/prices.js';
 import { runBots, botsReact } from '../bots/engine.js';
 import { serverNow } from '../core/presence.js';
+import { picHtml, hydrate } from '../images.js';
 
 const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 const TOTAL_ROUNDS = 7;
@@ -159,6 +160,7 @@ export function createPrice(roomCode, myUid, players, isHost) {
       c.innerHTML = `
         <div class="card">
           <div class="row justify-between small muted"><span>الجولة ${st.round} من ${st.total}</span><span id="price-timer"></span></div>
+          <div style="display:flex;justify-content:center;margin-top:8px;">${picHtml(st.item.item, { w: 170, h: 170, noName: true })}</div>
           <h2 class="center mt-sm" style="font-size:20px;">كام سعر: ${esc(st.item.item)}؟</h2>
           <div class="center muted small mt-sm">(السعر بالجنيه المصري)</div>
           ${!inGame ? `<p class="center muted mt-md">إنت متفرج في الجولة دي 👀</p>` : mine ? `
@@ -170,7 +172,7 @@ export function createPrice(roomCode, myUid, players, isHost) {
           <p class="center muted small mt-md" id="price-got"></p>
         </div>
         <div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">الترتيب الحالي</div><div id="price-rank"></div></div>`;
-      renderRanking(); updateTimer();
+      renderRanking(); updateTimer(); hydrate(c);
       if (inGame && !mine) {
         const input = c.querySelector('#price-guess');
         const submit = async () => {
@@ -207,12 +209,13 @@ export function createPrice(roomCode, myUid, players, isHost) {
       c.innerHTML = `
         <div class="card center">
           <div class="row justify-between small muted"><span>الجولة ${st.round} من ${st.total}</span><span id="price-timer"></span></div>
+          <div style="display:flex;justify-content:center;margin-top:8px;">${picHtml(st.item.item, { w: 110, h: 110, noName: true })}</div>
           <h2 style="font-size:18px; margin-top:8px;">${esc(st.item.item)}</h2>
           <p class="muted">السعر الصح: <strong style="color:var(--success); font-size:26px;">${fmt(st.item.price)} جنيه</strong></p>
         </div>
         <div class="card mt-md">${rows}</div>
         <div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">الترتيب الحالي</div><div id="price-rank"></div></div>`;
-      renderRanking(); updateTimer();
+      renderRanking(); updateTimer(); hydrate(c);
       return;
     }
 
