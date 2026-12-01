@@ -6,6 +6,7 @@ import { initFirebase } from '../firebase-config.js';
 import { PRICES } from '../content/banks/prices.js';
 import { resolveBot } from '../bots/personalities.js';
 import { botsReact } from '../bots/engine.js';
+import { picHtml, hydrate, preload } from '../images.js';
 import { DB, now, esc, fmt, toNum, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
 const START_CASH = 30000, BID_MS = 22000, REVEAL_MS = 7000, FINAL_MS = 9000, WIN_PTS = 10;
@@ -138,7 +139,7 @@ export function createAuction(roomCode, myUid, players, isHost) {
       c.innerHTML = `
         <div class="card center">
           <div class="row justify-between small muted"><span>المنتج ${st.round} من ${st.total}</span><span id="au-timer"></span></div>
-          <div style="font-size:46px;margin:6px 0;">🔨</div>
+          <div style="display:flex;justify-content:center;margin:8px 0;">${picHtml(item.item, { w: 170, h: 170, noName: true })}</div>
           <h2 class="page-title" style="font-size:21px;">${esc(item.item)}</h2>
           <p class="small muted">فلوسك: <strong>${fmt(cash)}</strong> جنيه</p>
           ${mine !== undefined ? `<p class="success mt-md">مزايدتك: ${fmt(mine)} جنيه ✅<br><span class="muted small">مستنيين الباقي...</span></p>` : `
@@ -149,7 +150,7 @@ export function createAuction(roomCode, myUid, players, isHost) {
           <p class="muted small mt-md" id="au-got"></p>
         </div>
         <div class="card mt-md">${wealthRows(st)}</div>`;
-      refreshLive(); updateTimer();
+      refreshLive(); updateTimer(); hydrate(c); if (st.items[st.round]) preload([st.items[st.round].item]);
       if (mine === undefined) {
         const inp = c.querySelector('#au-input'), err = c.querySelector('#au-err'), btn = c.querySelector('#au-send');
         inp.value = keep;
@@ -177,6 +178,7 @@ export function createAuction(roomCode, myUid, players, isHost) {
       c.innerHTML = `
         <div class="card center">
           <div class="row justify-between small muted"><span>المنتج ${st.round} من ${st.total}</span><span id="au-timer"></span></div>
+          <div style="display:flex;justify-content:center;">${picHtml(item.item, { w: 110, h: 110, noName: true })}</div>
           <h2 class="page-title" style="font-size:20px;margin:8px 0;">${esc(item.item)}</h2>
           <p>السعر الحقيقي: <strong class="success">${fmt(r.price)}</strong> جنيه</p>
           ${r.winner ? `<p class="mt-sm">${nameOf(r.winner)} كسبه بـ ${fmt(r.top)}${r.tied ? ' (تعادل واتحسم بالقرعة)' : ''}<br>
@@ -185,7 +187,7 @@ export function createAuction(roomCode, myUid, players, isHost) {
         <div class="card mt-md">${rows}</div>
         <div class="card mt-md">${wealthRows(st)}</div>
         ${st.round >= st.total ? '<div class="card center mt-md"><strong>دي كانت الجولة الأخيرة 🏁</strong></div>' : ''}`;
-      updateTimer();
+      updateTimer(); hydrate(c);
       return;
     }
 
