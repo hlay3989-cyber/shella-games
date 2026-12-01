@@ -31,7 +31,8 @@ async function getJson(url, ms = 6000) {
 // صورة صفحة بعينها (ملخّص ويكيبيديا)
 async function fromSummary(lang, title) {
   const j = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}?redirect=true`);
-  return (j && j.thumbnail && j.thumbnail.source) || null;
+  if (!j || j.type === 'disambiguation') return null;   // صفحة "المقصود" بتجيب صور غلط
+  return (j.thumbnail && j.thumbnail.source) || null;
 }
 // بحث بالكلمات وبياخد أول نتيجة ليها صورة
 async function fromSearch(lang, q) {
@@ -73,22 +74,29 @@ export function picHtml(name, opts = {}) {
   return `<div class="shila-pic" data-q="${esc(name)}" data-en="${esc(opts.en || '')}" style="width:${w}px;height:${h}px;border-radius:12px;background:var(--bg-elevated);background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;line-height:1.3;padding:4px;box-sizing:border-box;overflow:hidden;color:var(--text-muted,#94a3b8);${opts.style || ''}"><span class="pic-name">${opts.noName ? '' : esc(name)}</span></div>`;
 }
 
-// بيملّي كل أماكن الصور اللي في الصفحة (بيستخدم الكاش فوراً لو الصورة معروفة)
+// بيملّي كل أماكن الصور اللي في الصفحة. الصور اللي على الشاشة بس هي اللي بتتحمّل (الباقي أول ما تظهر).
+let io = null;
+function fill(el) {
+  const name = el.dataset.q, en = el.dataset.en || '';
+  const apply = (url) => {
+    if (!url || !el.isConnected) return;
+    const img = new Image();
+    img.onload = () => { if (!el.isConnected) return; el.style.backgroundImage = `url("${url}")`; const s = el.querySelector('.pic-name'); if (s) s.style.display = 'none'; };
+    img.src = url;
+  };
+  const key = (en || name || '').trim();
+  if (mem.get(key)) apply(mem.get(key)); else getImage(name, en).then(apply);
+}
 export function hydrate(root) {
   if (!root) return;
+  if (!io && typeof IntersectionObserver !== 'undefined') {
+    io = new IntersectionObserver((entries) => entries.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); fill(e.target); } }), { rootMargin: '300px' });
+  }
   root.querySelectorAll('.shila-pic:not([data-done])').forEach(el => {
     el.dataset.done = '1';
-    const name = el.dataset.q, en = el.dataset.en || '';
-    const apply = (url) => {
-      if (!url || !el.isConnected) return;
-      const img = new Image();
-      img.onload = () => { if (!el.isConnected) return; el.style.backgroundImage = `url("${url}")`; const s = el.querySelector('.pic-name'); if (s) s.style.display = 'none'; };
-      img.src = url;
-    };
-    const key = (en || name || '').trim();
-    if (mem.get(key)) apply(mem.get(key)); else getImage(name, en).then(apply);
+    if (io) io.observe(el); else fill(el);
   });
 }
 
 // بيحمّل الصور بدري (قبل ما تظهر) عشان تبقى جاهزة
-export function preload(items) { (items || []).forEach(it => { try { getImage(it.name || it, it.en); } catch (e) {} }); }
+export function preload(items) { (items || []).slice(0, 12).forEach(it => { try { getImage(it.name || it, it.en); } catch (e) {} }); }
