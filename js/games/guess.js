@@ -10,7 +10,7 @@ import { normAr } from '../content/banks/words.js';
 import { picHtml, hydrate, preload } from '../images.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
-const TOTAL = 2, PICK_MS = 14000, ROUND_MS = 100000, REVEAL_MS = 8000, FINAL_MS = 9000, MAXQ = 8, MAXG = 2, CANDS = 36, QLEN = 70;
+const TOTAL = 2, PICK_MS = 14000, ROUND_MS = 900000, ASK_MS = 40000, ANS_MS = 25000, REVEAL_MS = 8000, FINAL_MS = 9000, MAXQ = 20, MAXG = 2, CANDS = 36, QLEN = 70;
 
 const num = (a, b) => Number(a) - Number(b);
 const listOf = (obj) => Object.keys(obj || {}).sort(num).map(k => ({ n: Number(k), ...obj[k] }));
@@ -43,13 +43,13 @@ export function createGuess(roomCode, myUid, players, isHost) {
     if (snap.exists()) return;
     await set(stateRef, { gid: Date.now(), phase: 'pick', round: 0, total: TOTAL, cats: CAT_IDS, endsAt: now() + PICK_MS });
   }
-  const resetRound = { 'gameState/answers': null, 'gameState/votes': null, 'gameState/qa': null, 'gameState/gs': null, 'gameState/cnt': null, 'gameState/result': null, 'gameState/revealEnds': null };
+  const resetRound = { 'gameState/answers': null, 'gameState/votes': null, 'gameState/qa': null, 'gameState/gs': null, 'gameState/cnt': null, 'gameState/qat': null, 'gameState/result': null, 'gameState/revealEnds': null };
 
   async function startPlay(st) {
     const key = `p:${st.gid}`; if (doneKey === key) return; doneKey = key;
     const cat = winnerOfVotes(st.votes, st.cats || CAT_IDS);
     const d = dealRound(cat, liveIds());
-    await writeRoom(roomCode, { ...resetRound, 'gameState/phase': 'play', 'gameState/cat': cat, 'gameState/round': 1, 'gameState/items': d.items, 'gameState/targets': d.targets, 'gameState/cands': d.cands, 'gameState/endsAt': now() + ROUND_MS });
+    await writeRoom(roomCode, { ...resetRound, 'gameState/phase': 'play', 'gameState/cat': cat, 'gameState/round': 1, 'gameState/items': d.items, 'gameState/targets': d.targets, 'gameState/cands': d.cands, 'gameState/endsAt': now() + ROUND_MS, 'gameState/roundAt': now() });
   }
 
   async function settle(st) {
@@ -80,7 +80,7 @@ export function createGuess(roomCode, myUid, players, isHost) {
     const key = `a:${st.gid}:${st.round}`; if (doneKey === key) return; doneKey = key;
     if (st.round >= st.total) { await writeRoom(roomCode, { 'gameState/phase': 'final', 'gameState/finalEnds': now() + FINAL_MS }); return; }
     const d = dealRound(st.cat, liveIds());
-    await writeRoom(roomCode, { ...resetRound, 'gameState/phase': 'play', 'gameState/round': st.round + 1, 'gameState/items': d.items, 'gameState/targets': d.targets, 'gameState/cands': d.cands, 'gameState/endsAt': now() + ROUND_MS });
+    await writeRoom(roomCode, { ...resetRound, 'gameState/phase': 'play', 'gameState/round': st.round + 1, 'gameState/items': d.items, 'gameState/targets': d.targets, 'gameState/cands': d.cands, 'gameState/endsAt': now() + ROUND_MS, 'gameState/roundAt': now() });
   }
 
   // القائد بيستقبل أسئلة اللاعبين وردودهم ويسجّلها (اللاعبين بيكتبوا في answers/votes بتاعتهم بس)
@@ -94,8 +94,8 @@ export function createGuess(roomCode, myUid, players, isHost) {
       if (parts[0] === 'Q') {
         const n = Number(parts[1]), text = parts.slice(2).join('|').trim().slice(0, QLEN);
         if (n > (cnt.q || 0) && n <= MAXQ && text && !qaNow(u, n)) {
-          const entry = { t: text };
-          up[`gameState/qa/${u}/${n}`] = entry; up[`gameState/cnt/${u}/q`] = n;
+          const entry = { t: text, at: now() };
+          up[`gameState/qa/${u}/${n}`] = entry; up[`gameState/cnt/${u}/q`] = n; up[`gameState/qat/${u}`] = now();
         }
       } else if (parts[0] === 'G') {
         const k = Number(parts[1]), idx = Number(parts[2]);
@@ -108,7 +108,19 @@ export function createGuess(roomCode, myUid, players, isHost) {
       const rep = String((st.votes || {})[u] || '').split(':');
       if (asker && rep.length === 3 && rep[0] === asker) {
         const n = Number(rep[1]), a = rep[2], q = qaNow(asker, n);
-        if (q && q.a === undefined && ['y', 'n', 'u'].includes(a)) up[`gameState/qa/${asker}/${n}/a`] = a;
+        if (q && q.a === undefined && ['y', 'n', 'u'].includes(a)) { up[`gameState/qa/${asker}/${n}/a`] = a; up[`gameState/qat/${asker}`] = now(); }
+      }
+    });
+    // الوقت الوحيد: وقت كل سؤال. لو اللي بيجاوب اتأخر، السؤال بيتعدّي بـ "مش عارف". ولو السائل اتأخر، سؤاله بيفوت.
+    kit.participants().forEach(p => {
+      const u = p.uid, qs = qsOf(st, u); const pend = qs.find(q => q.a === undefined);
+      const over = !!solvedBy(st, u) || gsOf(st, u).length >= MAXG;
+      if (pend) { if (pend.at && now() - pend.at > ANS_MS && up[`gameState/qa/${u}/${pend.n}/a`] === undefined) { up[`gameState/qa/${u}/${pend.n}/a`] = 'u'; up[`gameState/qat/${u}`] = now(); } return; }
+      if (over || (up[`gameState/qa/${u}/${qs.length + 1}`])) return;
+      const last = (st.qat || {})[u] || st.roundAt || 0;
+      if (now() - last > ASK_MS && !(String((st.answers || {})[u] || '').startsWith(`Q|${qs.length + 1}|`))) {
+        if (qs.length < MAXQ) { up[`gameState/qa/${u}/${qs.length + 1}`] = { t: '⏰ الوقت خلص', a: 'u', at: now() }; up[`gameState/cnt/${u}/q`] = qs.length + 1; up[`gameState/qat/${u}`] = now(); }
+        else { const gs = gsOf(st, u), left = st.cands.map((n, i) => i).filter(i => !gs.some(g => g.i === i)); if (left.length) { up[`gameState/gs/${u}/${gs.length + 1}`] = { i: left[Math.floor(Math.random() * left.length)], q: qs.length }; up[`gameState/cnt/${u}/g`] = gs.length + 1; up[`gameState/qat/${u}`] = now(); } }
       }
     });
     if (Object.keys(up).length) writeRoom(roomCode, up);
@@ -134,11 +146,19 @@ export function createGuess(roomCode, myUid, players, isHost) {
 
   function updateTimer() {
     const el = rootEl && rootEl.querySelector('#gs-timer');
-    if (!el || !state) return;
-    const end = (state.phase === 'reveal') ? state.revealEnds : state.endsAt;
-    const left = Math.max(0, Math.ceil(((end || 0) - now()) / 1000));
-    el.textContent = state.phase === 'reveal' ? `الجاية بعد ${left}` : `⏱ ${left}`;
-    el.style.color = state.phase === 'play' && left <= 10 ? 'var(--danger,#ef4444)' : '';
+    if (!el || !state || !kit) return;
+    const L = (x) => Math.max(0, Math.ceil(x / 1000));
+    const st = state; let txt = '', left = 99;
+    if (st.phase === 'reveal') txt = `الجاية بعد ${L((st.revealEnds || 0) - now())}`;
+    else if (st.phase === 'pick') { left = L((st.endsAt || 0) - now()); txt = `⏱ ${left}`; }
+    else if (st.phase === 'play') {
+      const asker = inverse(st)[myUid], pendTo = asker ? qsOf(st, asker).find(q => q.a === undefined) : null;
+      const mine = qsOf(st, myUid), pend = mine.find(q => q.a === undefined);
+      if (pendTo) { left = L(ANS_MS - (now() - (pendTo.at || now()))); txt = `⏱ رد خلال ${left}`; }
+      else if (pend) { left = L(ANS_MS - (now() - (pend.at || now()))); txt = `⏳ مستني الرد (${left})`; }
+      else if (!(solvedBy(st, myUid) || gsOf(st, myUid).length >= MAXG)) { left = L(ASK_MS - (now() - (((st.qat || {})[myUid]) || st.roundAt || now()))); txt = `⏱ سؤالك خلال ${left}`; }
+    }
+    el.textContent = txt; el.style.color = left <= 8 ? 'var(--danger,#ef4444)' : '';
   }
   const nameOf = (u) => esc((kit.live[u] || {}).name || 'لاعب');
   function othersHtml(st) {
