@@ -159,11 +159,26 @@ const PERSONA_DESC = {
 };
 
 // Gemini من Google (لو المفتاح موجود). بيرجّع نص أو null لو فشل.
+// بيعرض سبب فشل الذكاء الاصطناعي على الشاشة (للقائد بس، مرة لكل سبب) عشان نعرف المشكلة من غير Console
+const shownDiag = new Set();
+function diag(msg) {
+  try {
+    console.warn('AI:', msg);
+    if (shownDiag.has(msg) || typeof document === 'undefined') return;
+    shownDiag.add(msg);
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:8px;left:8px;right:8px;z-index:99999;background:#7f1d1d;color:#fff;padding:10px 12px;border-radius:10px;font-size:13px;direction:ltr;text-align:left;word-break:break-word;';
+    d.textContent = 'AI: ' + String(msg).slice(0, 300);
+    d.addEventListener('click', () => d.remove());
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 15000);
+  } catch (e) {}
+}
 async function geminiReply(system, convo, name) {
   const A = await cfg();
   const GEMINI_KEY = A.getGeminiKey ? A.getGeminiKey() : '';
   const GEMINI_MODEL = A.GEMINI_MODEL || 'gemini-2.5-flash';
-  if (!GEMINI_KEY || typeof fetch !== 'function') return null;
+  if (!GEMINI_KEY || typeof fetch !== 'function') { diag('no key loaded (config/geminiKey not read)'); return null; }
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 12000);
   try {
@@ -178,14 +193,14 @@ async function geminiReply(system, convo, name) {
     });
     if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
     const j = await res.json();
-    if (!(((j.candidates || [])[0] || {}).content || {}).parts) console.warn('Gemini رجّع رد فاضي:', JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 300));
+    if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
     let txt = (((j.candidates || [])[0] || {}).content || {}).parts;
     txt = txt && txt[0] && txt[0].text ? String(txt[0].text).trim() : '';
     txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
     if (!txt) return null;
     return txt.slice(0, 160);
   } catch (err) {
-    console.warn('Gemini فشل:', err && err.message);
+    diag('Gemini failed: ' + (err && err.message));
     return null;
   } finally { clearTimeout(to); }
 }
