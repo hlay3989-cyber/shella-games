@@ -177,20 +177,22 @@ function diag(msg) {
 async function geminiReply(system, convo, name) {
   const A = await cfg();
   const GEMINI_KEY = A.getGeminiKey ? A.getGeminiKey() : '';
-  const GEMINI_MODEL = A.GEMINI_MODEL || 'gemini-2.5-flash';
+  const GEMINI_MODEL = A.GEMINI_MODEL || 'gemini-3.8-flash';
   if (!GEMINI_KEY || typeof fetch !== 'function') { diag('no key loaded (config/geminiKey not read)'); return null; }
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 12000);
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+    const call = (withThinking) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
       method: 'POST', signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: convo + `\n${name}:` }] }],
-        generationConfig: { maxOutputTokens: 300, temperature: 1.0, thinkingConfig: { thinkingBudget: 0 } }
+        generationConfig: Object.assign({ maxOutputTokens: 300, temperature: 1.0 }, withThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {})
       })
     });
+    let res = await call(true);
+    if (res.status === 400) res = await call(false); // لو الموديل مش بيقبل إعداد التفكير نجرّب من غيره
     if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
     const j = await res.json();
     if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
