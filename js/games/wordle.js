@@ -1,6 +1,7 @@
 // "سباق الكلمة": كلمة سرية من ٤ حروف، والكل بيخمّن نفس الكلمة في ٦ محاولات.
 // 🟩 حرف صح في مكانه، 🟨 حرف موجود في مكان تاني، ⬛ مش موجود. ٣ جولات.
 // النقاط: لو لقيتها = ١٠ + (٧ - عدد محاولاتك) × ٥ ، ومن لقاها بأقل محاولات ياخد +١٠. الآخر مكافأة ٣٠/٢٠/١٠.
+// فيه تلميحات بتظهر مع الوقت (الحرف الأول، الأخير، التالت).
 // ملحوظة: مفيش قاموس للتحقق من الكلمة، أي ٤ حروف عربي بتتقبل كمحاولة.
 import { initFirebase } from '../firebase-config.js';
 import { WORDS4, normAr, isArabicWord } from '../content/banks/words.js';
@@ -18,6 +19,13 @@ export function feedback(guess, word) {
   for (let i = 0; i < word.length; i++) { if (guess[i] === word[i]) res[i] = 'g'; else left[word[i]] = (left[word[i]] || 0) + 1; }
   for (let i = 0; i < guess.length; i++) { if (res[i] === 'g') continue; if (left[guess[i]] > 0) { res[i] = 'y'; left[guess[i]]--; } }
   return res;
+}
+// تلميحات بتظهر مع الوقت: الحرف الأول من البداية، الأخير بعد ٢٥ ثانية، التالت بعد ٥٠ ثانية
+export function hintText(word, elapsedMs) {
+  const show = [0];
+  if (elapsedMs >= 25000) show.push(word.length - 1);
+  if (elapsedMs >= 50000) show.push(2);
+  return Array.from(word).map((ch, i) => (show.includes(i) ? ch : '＿')).join(' ');
 }
 const attemptsOf = (s) => (s ? String(s).split(',').filter(Boolean) : []);
 
@@ -113,11 +121,15 @@ export function createWordle(roomCode, myUid, players, isHost) {
   }
 
   function updateTimer() {
+    if (!state) return;
     const el = rootEl && rootEl.querySelector('#wd-timer');
-    if (!el || !state) return;
-    const left = Math.max(0, Math.ceil((((state.phase === 'play') ? state.endsAt : state.revealEnds) - now()) / 1000));
-    el.textContent = state.phase === 'play' ? `⏱ ${left}` : `الجاية بعد ${left}`;
-    el.style.color = state.phase === 'play' && left <= 10 ? 'var(--danger,#ef4444)' : '';
+    if (el) {
+      const left = Math.max(0, Math.ceil((((state.phase === 'play') ? state.endsAt : state.revealEnds) - now()) / 1000));
+      el.textContent = state.phase === 'play' ? `⏱ ${left}` : `الجاية بعد ${left}`;
+      el.style.color = state.phase === 'play' && left <= 10 ? 'var(--danger,#ef4444)' : '';
+    }
+    const h = rootEl && rootEl.querySelector('#wd-hint');
+    if (h && state.phase === 'play') h.textContent = hintText(state.word, now() - (state.endsAt - ROUND_MS));
   }
 
   const cell = (ch, c) => `<div style="width:46px;height:46px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#fff;background:${c ? COLORS[c] : 'transparent'};border:2px solid ${c ? COLORS[c] : 'var(--border,#475569)'};">${esc(ch || '')}</div>`;
@@ -156,7 +168,8 @@ export function createWordle(roomCode, myUid, players, isHost) {
       c.innerHTML = `
         <div class="card center">
           <div class="row justify-between small muted"><span>الجولة ${st.round} من ${total}</span><span id="wd-timer"></span></div>
-          <p class="small muted mt-sm">كلمة من ${LEN} حروف</p>
+          <p class="small muted mt-sm">كلمة من ${LEN} حروف — تلميح:</p>
+          <div id="wd-hint" style="font-size:24px;font-weight:700;letter-spacing:6px;color:var(--primary);direction:rtl;"></div>
           <div class="mt-sm">${rows.join('')}</div>
           ${over ? `<p class="${solved ? 'success' : 'muted'} mt-sm">${solved ? 'لقيتها! 🎉 مستنيين الباقي...' : 'خلصت محاولاتك، مستنيين الباقي...'}</p>` : `
             <input id="wd-input" class="input mt-sm" maxlength="8" placeholder="اكتب كلمة من ${LEN} حروف" autocomplete="off" style="text-align:center;font-size:20px;">
