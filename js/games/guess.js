@@ -1,25 +1,25 @@
 // "خمّن اللي معاه": الأول بتتفقوا على تصنيف (أجهزة كهربائية / أثاث / أكل / مشروبات) بالتصويت.
 // بعدين كل واحد بيبقى معاه حاجة من التصنيف (بتشوفها إنت بس)، ومهمتك تعرف الحاجة اللي مع لاعب تاني معيّن ليك.
 // إنت بتكتب أي سؤال (زي "هل هي في المطبخ؟ بتتاكل؟") واللاعب التاني بيرد بـ أيوه / لأ / مش عارف.
-// لو اللاعب التاني كمبيوتر بيرد تلقائي. وبعد ما تحس إنك عرفتها بتخمّن من الصور (محاولتين بس).
+// لاعبين حقيقيين بس (من غير كمبيوتر). وبعد ما تحس إنك عرفتها بتخمّن من الصور (محاولتين بس) وفيه بحث بالاسم.
 // النقاط: لو لقيتها = ٤٠ - (٤ × عدد أسئلتك قبل التخمين الصح) وبحد أدنى ١٠. جولتين، وآخر اللعبة +٣٠/+٢٠/+١٠.
 // ملحوظة: الحاجات متخزنة في قاعدة البيانات (مخفية في الشاشة بس)، فبلاش غش من أدوات المتصفح 😉.
 import { initFirebase } from '../firebase-config.js';
-import { CATS, CAT_IDS, answerFor, winnerOfVotes, enOf, autoAnswer } from './cats.js';
+import { CATALOG, CAT_IDS, winnerOfVotes, enOf } from './catalog.js';
+import { normAr } from '../content/banks/words.js';
 import { picHtml, hydrate, preload } from '../images.js';
-import { resolveBot } from '../bots/personalities.js';
-import { botsReact } from '../bots/engine.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
-const TOTAL = 2, PICK_MS = 14000, ROUND_MS = 100000, REVEAL_MS = 8000, FINAL_MS = 9000, MAXQ = 8, MAXG = 2, CANDS = 12, QLEN = 70;
+const TOTAL = 2, PICK_MS = 14000, ROUND_MS = 100000, REVEAL_MS = 8000, FINAL_MS = 9000, MAXQ = 8, MAXG = 2, CANDS = 36, QLEN = 70;
 
 const num = (a, b) => Number(a) - Number(b);
 const listOf = (obj) => Object.keys(obj || {}).sort(num).map(k => ({ n: Number(k), ...obj[k] }));
+const SUGG = ['هل هي بتتاكل؟','هل هي في البيت؟','هل هي كبيرة؟','هل هي غالية؟','هل هي بتتحرك؟','هل هي مشهورة في مصر؟','هل هي أجنبية؟','هل هي ليها لون معين؟'];
 const ANS = { y: 'أيوه ✅', n: 'لأ ❌', u: 'مش عارف 🤷' };
 
 export function createGuess(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
-  let busy = false, doneKey = '', endedGid = null; const botMem = {};
+  let busy = false, doneKey = '', endedGid = null;
   const content = () => rootEl && rootEl.querySelector('#room-content');
 
   const inverse = (st) => { const inv = {}; Object.entries(st.targets || {}).forEach(([a, t]) => { inv[t] = a; }); return inv; };
@@ -28,7 +28,7 @@ export function createGuess(roomCode, myUid, players, isHost) {
   const solvedBy = (st, u) => { const truth = st.items[st.targets[u]]; return gsOf(st, u).slice(0, MAXG).find(g => st.cands[g.i] === truth) || null; };
 
   function dealRound(cat, uids) {
-    const pool = shuffle(CATS[cat].items.map(i => i[0]));
+    const pool = shuffle(CATALOG[cat].items.map(i => i.ar));
     const items = {}; uids.forEach((u, i) => { items[u] = pool[i % pool.length]; });
     const order = shuffle(uids), targets = {};
     order.forEach((u, i) => { targets[u] = order[(i + 1) % order.length]; });
@@ -74,10 +74,6 @@ export function createGuess(roomCode, myUid, players, isHost) {
     Object.entries(add).forEach(([u, pts]) => { if (kit.live[u]) up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + pts; });
     Object.assign(up, { 'gameState/phase': 'reveal', 'gameState/result': result, 'gameState/ranking': ranking, 'gameState/bonus': bonus, 'gameState/revealEnds': now() + REVEAL_MS });
     await writeRoom(roomCode, up);
-    const bots = Object.values(kit.live).filter(p => p.isBot);
-    const ok = bots.find(b => result[b.uid] && result[b.uid].solved), no = bots.find(b => result[b.uid] && !result[b.uid].solved);
-    if (ok && Math.random() < 0.6) setTimeout(() => botsReact(roomCode, { [ok.uid]: ok }, 'got_right', 1), 900);
-    else if (no && Math.random() < 0.6) setTimeout(() => botsReact(roomCode, { [no.uid]: no }, 'got_wrong', 1), 900);
   }
 
   async function advance(st) {
@@ -99,8 +95,6 @@ export function createGuess(roomCode, myUid, players, isHost) {
         const n = Number(parts[1]), text = parts.slice(2).join('|').trim().slice(0, QLEN);
         if (n > (cnt.q || 0) && n <= MAXQ && text && !qaNow(u, n)) {
           const entry = { t: text };
-          const tg = kit.live[st.targets[u]];
-          if (tg && tg.isBot) entry.a = autoAnswer(st.cat, st.items[tg.uid], text);   // الكمبيوتر بيرد تلقائي
           up[`gameState/qa/${u}/${n}`] = entry; up[`gameState/cnt/${u}/q`] = n;
         }
       } else if (parts[0] === 'G') {
@@ -120,58 +114,11 @@ export function createGuess(roomCode, myUid, players, isHost) {
     if (Object.keys(up).length) writeRoom(roomCode, up);
   }
 
-  // الكمبيوتر وهو بيسأل: بيسأل أسئلة من القايمة ويتابع إجاباتها، وبعدها بيخمّن
-  function botsPlay(st) {
-    Object.values(kit.live).filter(p => p && p.isBot).forEach(bot => {
-      const target = st.targets[bot.uid]; if (!target) return;
-      const mk = `${st.gid}:${st.round}`;
-      let m = botMem[bot.uid];
-      if (!m || m.key !== mk) {
-        const { level, personality } = resolveBot(bot);
-        const acc = Math.min(0.95, Math.max(0.25, level.acc + personality.accMod));
-        m = botMem[bot.uid] = { key: mk, nextAt: now() + 4000 + Math.random() * 3000, busy: false, plannedQ: 2 + Math.floor(Math.random() * 3) + (acc > 0.8 ? 1 : 0), acc };
-      }
-      const qs = qsOf(st, bot.uid), gs = gsOf(st, bot.uid);
-      const truth = st.items[target];
-      if (m.busy || gs.some(g => st.cands[g.i] === truth) || gs.length >= MAXG || now() < m.nextAt) return;
-      if (qs.some(q => q.a === undefined)) return;                        // مستني رد اللاعب
-      const cat = st.cat, c = CATS[cat];
-      const cons = st.cands.map((n, i) => ({ n, i })).filter(x => !gs.some(g => g.i === x.i) &&
-        qs.every(q => q.k === undefined || q.a === 'u' || answerFor(cat, x.n, q.k) === (q.a === 'y')));
-      const { level, personality } = resolveBot(bot); const [a, b] = level.delay;
-      m.nextAt = now() + (a + Math.random() * (b - a)) * 1.2 * personality.speed + 1200;
-      m.busy = true;
-      if (qs.length < Math.min(MAXQ, m.plannedQ) && cons.length > 1) {
-        const asked = qs.map(q => q.k).filter(k => k !== undefined);
-        const unasked = c.questions.map((_, i) => i).filter(i => !asked.includes(i));
-        const qi = Math.random() < m.acc
-          ? unasked.map(i => ({ i, d: Math.abs(cons.filter(x => answerFor(cat, x.n, i)).length - cons.length / 2) })).sort((x, y) => x.d - y.d)[0].i
-          : unasked[Math.floor(Math.random() * unasked.length)];
-        const n = qs.length + 1, tg = kit.live[target];
-        const entry = { t: c.questions[qi][1], k: qi };
-        if (tg && tg.isBot) entry.a = answerFor(cat, truth, qi) ? 'y' : 'n';
-        writeRoom(roomCode, { [`gameState/qa/${bot.uid}/${n}`]: entry }).finally(() => { m.busy = false; });
-      } else {
-        const all = st.cands.map((n, i) => ({ n, i })).filter(x => !gs.some(g => g.i === x.i));
-        const arr = (cons.length && Math.random() < m.acc) ? cons : all;
-        const pick = arr[Math.floor(Math.random() * arr.length)];
-        writeRoom(roomCode, { [`gameState/gs/${bot.uid}/${gs.length + 1}`]: { i: pick.i, q: qs.length } }).finally(() => { m.busy = false; });
-      }
-    });
-  }
-
   function tick() {
     updateTimer();
     if (!state || !kit || !kit.amHost()) return;
     const st = state, t = now();
-    if (st.phase === 'pick') {
-      Object.values(kit.live).filter(p => p && p.isBot).forEach(b => {
-        const m = botMem['v' + b.uid] = botMem['v' + b.uid] || { key: st.gid, at: now() + 1500 + Math.random() * 5000, sent: false };
-        if (m.key !== st.gid) { m.key = st.gid; m.sent = false; m.at = now() + 1500 + Math.random() * 5000; }
-        if (!m.sent && now() >= m.at && (st.votes || {})[b.uid] === undefined) { m.sent = true; writeRoom(roomCode, { [`gameState/votes/${b.uid}`]: CAT_IDS[Math.floor(Math.random() * CAT_IDS.length)] }); }
-      });
-    }
-    if (st.phase === 'play') { processInputs(st); botsPlay(st); }
+    if (st.phase === 'play') { processInputs(st); }
     if (busy) return;
     const run = (fn) => { busy = true; fn(st).finally(() => { busy = false; }); };
     if (st.phase === 'pick') {
@@ -223,7 +170,7 @@ export function createGuess(roomCode, myUid, players, isHost) {
         <div class="card center">
           <div class="row justify-between small muted"><span>اتفقوا على التصنيف</span><span id="gs-timer"></span></div>
           <h2 class="page-title" style="font-size:20px;margin:12px 0;">اختار تصنيف اللعبة</h2>
-          <div class="stack">${(st.cats || CAT_IDS).map(id => `<button class="btn btn-secondary btn-block gs-cat" data-c="${id}" ${mine ? 'disabled' : ''} style="${mine === id ? 'background:var(--primary);color:#fff;' : ''}">${CATS[id].icon} ${esc(CATS[id].name)}</button>`).join('')}</div>
+          <div class="stack">${(st.cats || CAT_IDS).map(id => `<button class="btn btn-secondary btn-block gs-cat" data-c="${id}" ${mine ? 'disabled' : ''} style="${mine === id ? 'background:var(--primary);color:#fff;' : ''}">${CATALOG[id].icon} ${esc(CATALOG[id].name)}</button>`).join('')}</div>
           <p class="muted small mt-md">التصنيف اللي ياخد أكتر أصوات هو اللي هيتلعب</p><p class="muted small" id="gs-got"></p>
         </div>`;
       refreshLive(); updateTimer();
@@ -235,14 +182,14 @@ export function createGuess(roomCode, myUid, players, isHost) {
     }
 
     if (st.phase === 'play') {
-      const target = st.targets[myUid], truth = st.items[target], cat = CATS[st.cat];
+      const target = st.targets[myUid], truth = st.items[target], cat = CATALOG[st.cat];
       const myQs = qsOf(st, myUid), myGs = gsOf(st, myUid);
       const solved = !!solvedBy(st, myUid), over = solved || myGs.length >= MAXG;
       const pendingMine = myQs.some(q => q.a === undefined);
       const asker = inverse(st)[myUid];
       const toMe = asker ? qsOf(st, asker) : [];
       const pendingToMe = toMe.find(q => q.a === undefined) || null;
-      if (c.dataset.pre !== `${st.gid}:${st.round}`) { c.dataset.pre = `${st.gid}:${st.round}`; preload((st.cands || []).map(n => ({ name: n, en: enOf(n) }))); }
+      if (c.dataset.pre !== `${st.gid}:${st.round}`) { c.dataset.pre = `${st.gid}:${st.round}`; preload((st.cands || []).slice(0, 12).map(n => ({ name: n, en: enOf(st.cat, n) }))); }
       const sig = `p:${st.gid}:${st.round}:${myQs.map(q => q.n + (q.a || '-')).join(',')}:${myGs.map(g => g.i).join(',')}:${toMe.map(q => q.n + (q.a || '-')).join(',')}`;
       if (c.dataset.sig === sig) { refreshLive(); return; }
       const oldInp = c.querySelector('#gs-input'); const keepVal = oldInp ? oldInp.value : ''; const hadFocus = oldInp && document.activeElement === oldInp;
@@ -252,7 +199,7 @@ export function createGuess(roomCode, myUid, players, isHost) {
         <div class="card center">
           <div class="row justify-between small muted"><span>${cat.icon} ${esc(cat.name)} — الجولة ${st.round} من ${st.total}</span><span id="gs-timer"></span></div>
           <p class="small muted mt-sm">الحاجة اللي معاك (الباقيين بيحاولوا يعرفوها)</p>
-          <div style="display:flex;justify-content:center;margin-top:6px;">${picHtml(st.items[myUid], { en: enOf(st.items[myUid]), w: 130, h: 130, noName: true })}</div>
+          <div style="display:flex;justify-content:center;margin-top:6px;">${picHtml(st.items[myUid], { en: enOf(st.cat, st.items[myUid]), w: 130, h: 130, noName: true })}</div>
           <div style="font-size:20px;font-weight:700;margin-top:6px;">${esc(st.items[myUid])}</div>
         </div>
         ${pendingToMe ? `<div class="card mt-md" style="border:2px solid var(--primary);">
@@ -265,13 +212,14 @@ export function createGuess(roomCode, myUid, players, isHost) {
           ${over ? `<p class="${solved ? 'success' : 'muted'} center mt-md">${solved ? 'لقيتها! 🎉 مستنيين الباقي...' : 'خلصت تخميناتك، مستنيين الباقي...'}</p>` : `
             <div class="small muted mt-md">اسأل ${esc(kit.live[target] ? (kit.live[target].name || '') : '')} سؤال بيتجاوب بأيوه أو لأ (باقي ${qLeft} أسئلة)</div>
             <div class="row mt-sm" style="gap:6px;"><input id="gs-input" class="input" maxlength="${QLEN}" placeholder="${pendingMine ? 'مستني رد على سؤالك...' : 'مثلاً: هل هي في المطبخ؟'}" autocomplete="off" ${(pendingMine || qLeft <= 0) ? 'disabled' : ''} style="flex:1;"><button class="btn btn-primary" id="gs-ask" ${(pendingMine || qLeft <= 0) ? 'disabled' : ''}>اسأل</button></div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${cat.questions.map((q, i) => `<button class="btn btn-secondary gs-sug" data-i="${i}" ${(pendingMine || qLeft <= 0) ? 'disabled' : ''} style="font-size:12px;padding:4px 8px;">${esc(q[1])}</button>`).join('')}</div>`}
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${SUGG.map((q, i) => `<button class="btn btn-secondary gs-sug" data-i="${i}" ${(pendingMine || qLeft <= 0) ? 'disabled' : ''} style="font-size:12px;padding:4px 8px;">${esc(q)}</button>`).join('')}</div>`}
         </div>
         <div class="card mt-md">
           <div class="small muted" style="margin-bottom:6px;">خمّن الحاجة (${MAXG - Math.min(MAXG, myGs.length)} محاولات)</div>
+          <input id="gs-find" class="input" placeholder="🔍 دوّر بالاسم..." autocomplete="off" style="width:100%;margin-bottom:8px;" ${over ? 'disabled' : ''}>
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">${st.cands.map((n, i) => {
             const used = myGs.some(g => g.i === i);
-            return `<button class="gs-g" data-i="${i}" ${(used || over) ? 'disabled' : ''} style="all:unset;cursor:pointer;text-align:center;${used ? 'opacity:.35;' : ''}${over ? 'pointer-events:none;' : ''}">${picHtml(n, { en: enOf(n), w: 96, h: 96, noName: true, style: 'width:100%;height:auto;aspect-ratio:1/1;' })}<div class="small" style="margin-top:3px;${used ? 'text-decoration:line-through;' : ''}">${esc(n)}</div></button>`;
+            return `<button class="gs-g" data-n="${esc(n)}" data-i="${i}" ${(used || over) ? 'disabled' : ''} style="all:unset;cursor:pointer;text-align:center;${used ? 'opacity:.35;' : ''}${over ? 'pointer-events:none;' : ''}">${picHtml(n, { en: enOf(st.cat, n), w: 96, h: 96, noName: true, style: 'width:100%;height:auto;aspect-ratio:1/1;' })}<div class="small" style="margin-top:3px;${used ? 'text-decoration:line-through;' : ''}">${esc(n)}</div></button>`;
           }).join('')}</div>
         </div>
         <div class="card mt-md"><div class="small muted" style="margin-bottom:4px;">الباقيين</div><div id="gs-others"></div></div>`;
@@ -286,7 +234,9 @@ export function createGuess(roomCode, myUid, players, isHost) {
       };
       const askBtn = c.querySelector('#gs-ask');
       if (askBtn) { askBtn.addEventListener('click', () => sendQ(inp.value)); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendQ(inp.value); } }); }
-      c.querySelectorAll('.gs-sug').forEach(b => b.addEventListener('click', () => sendQ(cat.questions[Number(b.dataset.i)][1])));
+      c.querySelectorAll('.gs-sug').forEach(b => b.addEventListener('click', () => sendQ(SUGG[Number(b.dataset.i)])));
+      const find = c.querySelector('#gs-find');
+      if (find) find.addEventListener('input', () => { const q = normAr(find.value); c.querySelectorAll('.gs-g').forEach(b => { b.style.display = (!q || normAr(b.dataset.n).includes(q)) ? '' : 'none'; }); });
       c.querySelectorAll('.gs-g').forEach(b => b.addEventListener('click', () => {
         c.querySelectorAll('.gs-g').forEach(x => { x.style.pointerEvents = 'none'; });
         dbSet(`answers/${myUid}`, `G|${myGs.length + 1}|${b.dataset.i}`);
@@ -303,7 +253,7 @@ export function createGuess(roomCode, myUid, players, isHost) {
       if (c.dataset.sig === sig) return;
       c.dataset.sig = sig;
       const rows = Object.entries(st.result || {}).map(([u, r]) => `<div class="row justify-between" style="padding:6px 8px;border-radius:8px;${u === myUid ? 'background:var(--bg-elevated);' : ''}">
-        <span style="display:flex;align-items:center;gap:8px;">${picHtml(r.truth, { en: enOf(r.truth), w: 44, h: 44, noName: true })}<span>${r.solved ? '✅' : '❌'} ${nameOf(u)} ← ${nameOf(r.target)}: <strong>${esc(r.truth)}</strong></span></span>
+        <span style="display:flex;align-items:center;gap:8px;">${picHtml(r.truth, { en: enOf(st.cat, r.truth), w: 44, h: 44, noName: true })}<span>${r.solved ? '✅' : '❌'} ${nameOf(u)} ← ${nameOf(r.target)}: <strong>${esc(r.truth)}</strong></span></span>
         <span class="small">${r.solved ? `<strong style="color:var(--success);">+${r.pts}</strong>` : 'ما لقاهاش'}</span></div>`).join('');
       c.innerHTML = `
         <div class="card center"><div class="row justify-between small muted"><span>الجولة ${st.round} من ${st.total}</span><span id="gs-timer"></span></div><h2 class="page-title" style="font-size:19px;margin-top:8px;">الحاجات كانت...</h2></div>
