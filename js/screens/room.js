@@ -25,6 +25,11 @@ import { createSpy } from '../games/spy.js';
 import { createReply } from '../games/reply.js';
 import { createTruth } from '../games/truth.js';
 import { createJustOne } from '../games/justone.js';
+import { createInsider } from '../games/insider.js';
+import { createTaboo } from '../games/taboo.js';
+import { createWavelength } from '../games/wavelength.js';
+import { createMafia } from '../games/mafia.js';
+import { createCodenames } from '../games/codenames.js';
 
 let unsubRoom = null;
 let currentCode = null;
@@ -456,6 +461,11 @@ function renderUI(root, data, myUid) {
     else if (gameId === 'reply') activeGameObj = createReply(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'truth') activeGameObj = createTruth(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'justone') activeGameObj = createJustOne(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'insider') activeGameObj = createInsider(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'taboo') activeGameObj = createTaboo(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'wavelength') activeGameObj = createWavelength(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'mafia') activeGameObj = createMafia(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'codenames') activeGameObj = createCodenames(currentCode, myUid, gamePlayers, isHost);
     else {
       content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
       content.querySelector('#btn-end-mock')?.addEventListener('click', async () => {
