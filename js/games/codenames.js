@@ -4,7 +4,7 @@
 import { initFirebase } from '../firebase-config.js';
 import { DB, now, esc, shuffle, openKit, writeRoom } from './kit.js';
 import { CATALOG, CAT_IDS } from './catalog.js';
-import { normAr } from './words.js';
+import { normAr } from '../content/banks/words.js';
 import { rootWrite, dbSet, watchSecret, G, finalHtml, fillRank, scoreUpdates, timerText } from './party.js';
 
 const CLUE_MS = 45000, GUESS_MS = 50000, FINAL_MS = 10000, MAXT = 14, WIN_PTS = 40, LEAD_PTS = 10;
