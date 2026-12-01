@@ -358,6 +358,9 @@ export function initChat(roomCode) {
   S.cleanups.push(() => document.removeEventListener('visibilitychange', onVis));
 
   // ----- "شافها" بصور صغيرة (زي ماسنجر) -----
+  // بنجمّع طلبات تحديث "تم القراءة" عشان ما نعيد الرسم مع كل تغيير في اللاعبين
+  let seenTimer = null;
+  function renderSeenSoon() { if (seenTimer) return; seenTimer = setTimeout(() => { seenTimer = null; if (!S.stopped) renderSeen(); }, 300); }
   function renderSeen() {
     const me = getUid();
     const rowsArr = [...S.rows.entries()]; // مرتبة زمنياً
@@ -374,6 +377,9 @@ export function initChat(roomCode) {
     rowsArr.forEach(([k, row]) => {
       const box = row._seen; if (!box) return;
       const uids = perKey.get(k) || [];
+      const sigK = uids.join(',') + '|' + uids.map(u => (S.players[u] || {}).name || '').join(',');
+      if (box._sig === sigK) return;            // مفيش تغيير: ما نلمسش الشاشة (بيخفف الهنج)
+      box._sig = sigK;
       box.textContent = '';
       uids.forEach(uid => {
         const p = S.players[uid] || {};
@@ -400,9 +406,10 @@ export function initChat(roomCode) {
     av.style.background = (first.color && /^#[0-9a-f]{3,8}$/i.test(first.color)) ? first.color : nameColor(who[0]);
     $('.wc-typing-who', typingEl).textContent = names.length > 2 ? 'كذا واحد بيكتبوا...' : names.join(' و ') + (names.length > 1 ? ' بيكتبوا...' : ' بيكتب...');
     const stick = nearBottom(200);
+    const wasOn = typingEl.classList.contains('on');
     typingEl.classList.add('on');
-    msgs.appendChild(typingEl);
-    if (stick) msgs.scrollTop = msgs.scrollHeight;
+    if (msgs.lastElementChild !== typingEl) msgs.appendChild(typingEl);
+    if (stick && !wasOn) msgs.scrollTop = msgs.scrollHeight;
   }
   S.typingTimer = setInterval(renderTyping, 1000);
 
@@ -681,7 +688,7 @@ export function initChat(roomCode) {
         S.players = snap.val() || {};
         const online = Object.values(S.players).filter(p => p && p.online !== false).length;
         subt.innerHTML = `الغرفة <bdi>${String(roomCode).replace(/[^A-Za-z0-9]/g, '')}</bdi> · ${online} متصل`;
-        renderSeen(); renderTyping();
+        renderSeenSoon(); renderTyping();
       }));
       // مين بيكتب
       S.unsubs.push(onValue(ref(rtdb, `rooms/${roomCode}/typing`), (snap) => {
@@ -694,9 +701,9 @@ export function initChat(roomCode) {
         renderTyping();
       }));
       // مين قرا لحد فين
-      S.unsubs.push(onValue(ref(rtdb, `rooms/${roomCode}/reads`), (snap) => { S.reads = snap.val() || {}; renderSeen(); }));
+      S.unsubs.push(onValue(ref(rtdb, `rooms/${roomCode}/reads`), (snap) => { S.reads = snap.val() || {}; renderSeenSoon(); }));
 
-      const q = query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(40));
+      const q = query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(25));
       try { const snap = await get(q); snap.forEach(c => { S.initial.add(c.key); }); } catch (e) {}
       if (S.stopped) return;
       S.unsubs.push(onChildAdded(q, (snap) => {
