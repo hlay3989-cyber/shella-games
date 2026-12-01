@@ -116,3 +116,51 @@ export const EN = {
   'لبن': 'Milk', 'مياه': 'Drinking water', 'عصير برتقال': 'Orange juice', 'ميلك شيك': 'Milkshake', 'قمر الدين': 'Qamar al-Din', 'نعناع': 'Mentha'
 };
 export const enOf = (name) => EN[name] || '';
+
+// ===== رد الكمبيوتر على أسئلة مكتوبة بحرية =====
+// بنطابق كلمات السؤال مع خصائص الحاجة. لو مفهمناش السؤال بنرد "مش عارف" (ما بنغشش ولا بنخمّن).
+import { normAr } from '../content/banks/words.js';
+const KW = {
+  appliances: {
+    kitchen: ['مطبخ', 'طبخ'], heat: ['سخن', 'تسخين', 'حراره', 'سخونه', 'يسخن', 'بيسخن'], cool: ['تبريد', 'يبرد', 'بيبرد', 'تلج', 'تكييف'],
+    screen: ['شاشه'], sound: ['صوت', 'يطلع صوت'], big: ['كبير', 'حجم', 'ضخم'], battery: ['بطاريه', 'يتشحن', 'شحن'], wall: ['حيط', 'يتعلق', 'معلق'],
+    water: ['ميه', 'مياه', 'ماء'], spin: ['يلف', 'بتلف', 'دوران', 'يدور'], fun: ['تسليه', 'ترفيه', 'لعب', 'يتفرج'], clean: ['تنضيف', 'تنظيف', 'نضافه', 'يتنضف']
+  },
+  furniture: {
+    bed: ['تنام', 'نوم', 'ننام'], sit: ['تقعد', 'قعاد', 'جلوس', 'نقعد'], store: ['تخزين', 'تخزن', 'نخزن', 'نحط فيه', 'تحط فيه', 'درج'], wood: ['خشب'],
+    big: ['كبير', 'حجم', 'ضخم'], legs: ['رجول', 'ارجل', 'رجلين'], wall: ['حيط', 'يتعلق', 'معلق'], cloth: ['قماش', 'جلد'], glass: ['زجاج', 'مرايا', 'ازاز'],
+    living: ['صالون', 'ريسبشن', 'الصاله'], bedroom: ['اوضه النوم', 'غرفه النوم', 'اوضة'], eat: ['نحط عليه', 'تحط عليه', 'سفره', 'نكل عليه', 'ناكل عليه']
+  },
+  food: {
+    sweet: ['حلو', 'حلويات', 'سكر', 'حلوه'], salty: ['مالح', 'ملح', 'مسلوق'], cooked: ['يتطبخ', 'يتسوي', 'مطبوخ', 'تتطبخ', 'نار', 'يتسوى', 'يتشوي', 'مشوي'],
+    cold: ['بارد', 'ساقع', 'تلج', 'يتاكل بارد'], meat: ['لحمه', 'فراخ', 'سمك', 'لحوم', 'بروتين'], veg: ['خضار', 'فاكهه', 'خضره', 'خضروات'],
+    spoon: ['معلقه', 'ملعقه'], breakfast: ['فطار', 'الصبح', 'صباح'], egypt: ['مصري', 'مصر', 'شعبي'], fried: ['يتقلي', 'مقلي', 'قلي', 'تتقلي', 'بيتقلي'],
+    bread: ['عيش', 'عجين', 'دقيق'], hand: ['ايدينا', 'ايد', 'بايدينا', 'بايدنا']
+  },
+  drinks: {
+    hot: ['سخن', 'ساخن', 'سخنه', 'حار'], cold: ['ساقع', 'بارد', 'تلج', 'ساقعه'], caffeine: ['كافيين'], sweet: ['حلو', 'سكر', 'حلوه'],
+    fruit: ['فاكهه', 'فاكهة', 'فواكه'], milk: ['لبن', 'حليب'], fizzy: ['غاز', 'فوار', 'غازي', 'فوارة'], herb: ['اعشاب', 'عشب', 'نبات'],
+    egypt: ['مصري', 'مصر', 'شعبي'], ramadan: ['رمضان'], juice: ['عصير'], green: ['اخضر', 'اصفر']
+  }
+};
+const GENERIC = {
+  eat: ['تتاكل', 'يتاكل', 'تاكله', 'ناكله', 'ياكل', 'بتتاكل', 'بناكل'],
+  drink: ['تتشرب', 'يتشرب', 'تشربه', 'نشربه', 'بتتشرب', 'بنشرب', 'مشروب'],
+  electric: ['كهربا', 'كهرباء', 'كهربائي', 'فيش', 'بيشتغل بالكهربا']
+};
+const KWN = {}; Object.entries(KW).forEach(([cat, m]) => { KWN[cat] = {}; Object.entries(m).forEach(([tag, ws]) => { KWN[cat][tag] = ws.map(normAr); }); });
+const GN = Object.fromEntries(Object.entries(GENERIC).map(([k, ws]) => [k, ws.map(normAr)]));
+
+// بيرجّع 'y' (أيوه) أو 'n' (لأ) أو 'u' (مش عارف/مش فاهم السؤال)
+export function autoAnswer(cat, itemName, text) {
+  const t = normAr(text); if (!t) return 'u';
+  const it = CATS[cat].items.find(i => i[0] === itemName); if (!it) return 'u';
+  let best = null, bestLen = 0;
+  Object.entries(KWN[cat]).forEach(([tag, ws]) => ws.forEach(w => { if (w.length >= 2 && t.includes(w) && w.length > bestLen) { best = { kind: 'tag', tag }; bestLen = w.length; } }));
+  Object.entries(GN).forEach(([g, ws]) => ws.forEach(w => { if (t.includes(w) && w.length > bestLen) { best = { kind: 'gen', g }; bestLen = w.length; } }));
+  if (!best) return 'u';
+  if (best.kind === 'tag') return hasTag(it, best.tag) ? 'y' : 'n';
+  if (best.g === 'eat') return cat === 'food' ? 'y' : 'n';
+  if (best.g === 'drink') return cat === 'drinks' ? 'y' : 'n';
+  return cat === 'appliances' ? 'y' : 'n';
+}
