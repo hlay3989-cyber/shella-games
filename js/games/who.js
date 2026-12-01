@@ -1,12 +1,11 @@
-// "مين فينا؟": كل جولة سؤال زي "مين أكتر واحد فينا بينسى؟". الكل بيصوّت على واحد من اللاعبين (ممكن نفسك 😅).
+// "مين فينا؟": لاعبين حقيقيين بس (٥ على الأقل، من غير كمبيوتر).
+// كل جولة واحد من اللاعبين (بالدور) بيكتب سؤال زي "مين أكتر واحد فينا بينسى؟" (أو بيختار من اقتراحات). وبعدين الكل بيصوّت على واحد من اللاعبين (ممكن نفسك 😅).
 // اللي أخد أكتر أصوات هو "الفايز باللقب". لو صوّتك راح لنفس الفايز (أو للفايزين لو تعادلوا) = +١٠.
-// ٨ جولات. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل في النقاط.
+// عدد الجولات = عدد اللاعبين (٦ بحد أقصى). آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل في النقاط.
 import { initFirebase } from '../firebase-config.js';
-import { resolveBot } from '../bots/personalities.js';
-import { botsReact } from '../bots/engine.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
-const TOTAL = 8, VOTE_MS = 16000, REVEAL_MS = 7000, FINAL_MS = 9000, MATCH_PTS = 10;
+const MAXR = 6, WRITE_MS = 30000, QLEN = 80, VOTE_MS = 16000, REVEAL_MS = 7000, FINAL_MS = 9000, MATCH_PTS = 10;
 
 const PROMPTS = [
   'مين أكتر واحد فينا بينسى مواعيده؟', 'مين أكتر واحد هيفضل صاحي لحد الفجر؟', 'مين أكتر واحد بيتأخر على أي معاد؟',
@@ -28,14 +27,23 @@ const PROMPTS = [
 
 export function createWho(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
-  let busy = false, doneKey = '', endedGid = null; const botMem = {};
+  let busy = false, doneKey = '', endedGid = null;
   const content = () => rootEl && rootEl.querySelector('#room-content');
 
   async function startIfNeeded(stateRef, get, set) {
     const snap = await get(stateRef);
     if (snap.exists()) return;
-    const prompts = shuffle(PROMPTS).slice(0, TOTAL);
-    await set(stateRef, { gid: Date.now(), phase: 'vote', round: 1, total: TOTAL, prompts, endsAt: now() + VOTE_MS });
+    const order = shuffle(kit.participants().map(p => p.uid));
+    const total = Math.min(MAXR, order.length);
+    await set(stateRef, { gid: Date.now(), phase: 'write', round: 1, total, order, asker: order[0], fallback: shuffle(PROMPTS).slice(0, MAXR), endsAt: now() + WRITE_MS });
+  }
+
+  // بعد ما السائل يكتب (أو الوقت يخلص) السؤال بيتثبّت وبيبدأ التصويت
+  async function startVote(st) {
+    const key = `w:${st.gid}:${st.round}`; if (doneKey === key) return; doneKey = key;
+    const raw = String((st.answers || {})[st.asker] || '').split('|');
+    const text = (Number(raw[0]) === st.round ? raw.slice(1).join('|').trim().slice(0, QLEN) : '') || st.fallback[st.round - 1];
+    await writeRoom(roomCode, { 'gameState/phase': 'vote', 'gameState/text': text, 'gameState/votes': null, 'gameState/endsAt': now() + VOTE_MS });
   }
 
   async function settle(st) {
@@ -58,44 +66,26 @@ export function createWho(roomCode, myUid, players, isHost) {
     Object.entries(add).forEach(([u, pts]) => { if (kit.live[u]) up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + pts; });
     Object.assign(up, { 'gameState/phase': 'reveal', 'gameState/result': { tally, top, matched }, 'gameState/ranking': ranking, 'gameState/bonus': bonus, 'gameState/revealEnds': now() + REVEAL_MS });
     await writeRoom(roomCode, up);
-    const w = top.map(u => kit.live[u]).find(p => p && p.isBot);
-    if (w && Math.random() < 0.7) setTimeout(() => botsReact(roomCode, { [w.uid]: w }, 'teasing', 1), 900);
   }
 
   async function advance(st) {
     const key = `a:${st.gid}:${st.round}`;
     if (doneKey === key) return; doneKey = key;
     if (st.round >= st.total) { await writeRoom(roomCode, { 'gameState/phase': 'final', 'gameState/finalEnds': now() + FINAL_MS }); return; }
-    await writeRoom(roomCode, { 'gameState/phase': 'vote', 'gameState/round': st.round + 1, 'gameState/votes': null, 'gameState/result': null, 'gameState/endsAt': now() + VOTE_MS, 'gameState/revealEnds': null });
-  }
-
-  function botsVote(st) {
-    const ids = kit.participants().map(p => p.uid);
-    Object.values(kit.live).filter(p => p && p.isBot).forEach(bot => {
-      const mk = `${st.gid}:${st.round}`;
-      let m = botMem[bot.uid];
-      if (!m || m.key !== mk) {
-        const { level, personality } = resolveBot(bot);
-        const humans = ids.filter(u => kit.live[u] && !kit.live[u].isBot);
-        // بيصوّت غالباً على بني آدم (أطرف)، والمشاغب بيصوّت على نفسه أحياناً
-        let pool = (humans.length && Math.random() < 0.65) ? humans : ids;
-        let target = pool[Math.floor(Math.random() * pool.length)];
-        if (personality.risk > 0.5 && Math.random() < 0.12) target = bot.uid;
-        const [a, b] = level.delay;
-        m = botMem[bot.uid] = { key: mk, at: now() + (a + Math.random() * (b - a)) * 1.2 * personality.speed, target, sent: false };
-      }
-      if (!m.sent && m.target && now() >= m.at && now() < st.endsAt - 500) { m.sent = true; writeRoom(roomCode, { [`gameState/votes/${bot.uid}`]: m.target }); }
-    });
+    const nr = st.round + 1;
+    await writeRoom(roomCode, { 'gameState/phase': 'write', 'gameState/round': nr, 'gameState/asker': st.order[(nr - 1) % st.order.length], 'gameState/text': null, 'gameState/answers': null, 'gameState/votes': null, 'gameState/result': null, 'gameState/endsAt': now() + WRITE_MS, 'gameState/revealEnds': null });
   }
 
   function tick() {
     updateTimer();
     if (!state || !kit || !kit.amHost()) return;
     const st = state, t = now();
-    if (st.phase === 'vote') botsVote(st);
     if (busy) return;
     const run = (fn) => { busy = true; fn(st).finally(() => { busy = false; }); };
-    if (st.phase === 'vote') {
+    if (st.phase === 'write') {
+      const done = Number(String((st.answers || {})[st.asker] || '').split('|')[0]) === st.round || !kit.participants().some(p => p.uid === st.asker);
+      if (done || t >= st.endsAt) run(startVote);
+    } else if (st.phase === 'vote') {
       const need = kit.participants(), v = st.votes || {};
       if ((need.length && need.every(p => v[p.uid] !== undefined)) || t >= st.endsAt) run(settle);
     } else if (st.phase === 'reveal') { if (t >= (st.revealEnds || 0)) run(advance); }
@@ -105,8 +95,8 @@ export function createWho(roomCode, myUid, players, isHost) {
   function updateTimer() {
     const el = rootEl && rootEl.querySelector('#wh-timer');
     if (!el || !state) return;
-    const left = Math.max(0, Math.ceil((((state.phase === 'vote') ? state.endsAt : state.revealEnds) - now()) / 1000));
-    el.textContent = state.phase === 'vote' ? `⏱ ${left}` : `الجاية بعد ${left}`;
+    const left = Math.max(0, Math.ceil((((state.phase === 'vote' || state.phase === 'write') ? state.endsAt : state.revealEnds) - now()) / 1000));
+    el.textContent = (state.phase === 'vote' || state.phase === 'write') ? `⏱ ${left}` : `الجاية بعد ${left}`;
   }
   const nameOf = (u) => esc((kit.live[u] || {}).name || 'لاعب');
   function refreshLive() {
@@ -117,7 +107,26 @@ export function createWho(roomCode, myUid, players, isHost) {
   function render() {
     const c = content();
     if (!c || !state || !kit) return;
-    const st = state, text = st.prompts[st.round - 1];
+    const st = state, text = st.text;
+
+    if (st.phase === 'write') {
+      const iAsk = st.asker === myUid, sig = `w:${st.gid}:${st.round}:${iAsk}`;
+      if (c.dataset.sig === sig) return; c.dataset.sig = sig;
+      const an = esc((kit.live[st.asker] || {}).name || 'لاعب');
+      c.innerHTML = iAsk ? `<div class="card center">
+          <div class="row justify-between small muted"><span>الجولة ${st.round} من ${st.total}</span><span id="wh-timer"></span></div>
+          <h2 class="page-title" style="font-size:19px;margin:12px 0;">🎤 دورك تسأل الشلة!</h2>
+          <p class="small muted">اكتب سؤال يبدأ بـ "مين" (مثلاً: مين أكتر واحد فينا بيتأخر؟) أو اختار اقتراح</p>
+          <div class="row mt-sm" style="gap:6px;"><input id="wh-q" class="input" maxlength="${QLEN}" placeholder="مين أكتر واحد فينا..." autocomplete="off" style="flex:1;"><button class="btn btn-primary" id="wh-send">ابعت</button></div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;">${shuffle(PROMPTS).slice(0, 4).map(p => `<button class="btn btn-secondary wh-sug" style="font-size:13px;">${esc(p)}</button>`).join('')}</div></div>`
+        : `<div class="card center"><div class="row justify-between small muted"><span>الجولة ${st.round} من ${st.total}</span><span id="wh-timer"></span></div>
+          <h2 class="page-title" style="font-size:19px;margin:16px 0;">✍️ ${an} بيكتب السؤال...</h2><p class="muted small">كل جولة واحد من الشلة بيسأل</p></div>`;
+      updateTimer();
+      const send = async (t) => { t = String(t || '').trim().slice(0, QLEN); if (!t) return; c.querySelectorAll('button,input').forEach(x => { x.disabled = true; }); const { rtdb } = await initFirebase(); const { ref, set } = await import(DB); await set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), `${st.round}|${t}`); };
+      const sb = c.querySelector('#wh-send'); if (sb) sb.addEventListener('click', () => send(c.querySelector('#wh-q').value));
+      c.querySelectorAll('.wh-sug').forEach(b => b.addEventListener('click', () => send(b.textContent)));
+      return;
+    }
 
     if (st.phase === 'vote') {
       const mine = (st.votes || {})[myUid];
@@ -126,7 +135,7 @@ export function createWho(roomCode, myUid, players, isHost) {
       c.dataset.sig = sig;
       c.innerHTML = `
         <div class="card center">
-          <div class="row justify-between small muted"><span>الجولة ${st.round} من ${st.total}</span><span id="wh-timer"></span></div>
+          <div class="row justify-between small muted"><span>الجولة ${st.round} من ${st.total} · السؤال من ${esc((kit.live[st.asker] || {}).name || 'لاعب')}</span><span id="wh-timer"></span></div>
           <h2 class="page-title" style="font-size:20px;margin:14px 0;">${esc(text)}</h2>
           <div class="stack">
             ${kit.participants().map(p => `<button class="btn btn-secondary btn-block wh-opt" data-u="${esc(p.uid)}" ${mine ? 'disabled' : ''}
