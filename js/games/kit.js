@@ -24,7 +24,7 @@ export async function openKit(roomCode, myUid, initialPlayers, initialIsHost, on
     amHost() { return kit.hostUid ? kit.hostUid === myUid : !!initialIsHost; },
     // اللي بيلعبوا فعلاً: الكمبيوتر دايماً، والبشر لو متصلين
     participants(only) {
-      return Object.values(kit.live).filter(p => p && p.uid && (p.isBot || p.online !== false) && (!only || only[p.uid]));
+      return Object.values(kit.live).filter(p => p && p.uid && (p.isBot || p.online !== false) && !p.out && (!only || only[p.uid]));
     },
     byScore() { return Object.values(kit.live).filter(p => p && p.uid).sort((a, b) => (b.score || 0) - (a.score || 0)); },
     dispose() { kit.unsubs.forEach(u => { try { u(); } catch (e) {} }); kit.unsubs = []; }
