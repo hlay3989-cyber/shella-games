@@ -15,7 +15,7 @@ export function startPause(code, { getUid, isHost, getName }) {
     if (btn) return;
     btn = document.createElement('button');
     btn.id = 'pause-btn'; btn.textContent = '⏸'; btn.setAttribute('aria-label', 'إيقاف مؤقت');
-    btn.style.cssText = 'position:fixed;top:8px;left:8px;z-index:9000;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(15,18,32,.85);color:#fff;font-size:18px;display:none;cursor:pointer;';
+    btn.style.cssText = 'position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));right:16px;z-index:9000;width:52px;height:52px;box-shadow:0 4px 14px rgba(0,0,0,.45);border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(15,18,32,.85);color:#fff;font-size:22px;display:none;cursor:pointer;';
     btn.addEventListener('click', doPause);
     ov = document.createElement('div');
     ov.id = 'pause-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(5,8,20,.92);color:#fff;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;direction:rtl;';
