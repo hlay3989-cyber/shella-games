@@ -48,7 +48,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
 
   async function startIfNeeded(stateRef, get, set) {
     const snap = await get(stateRef); if (snap.exists()) return;
-    const ids = shuffle(Object.values(players || kit.live).filter(p => p && p.uid).map(p => p.uid));
+    const ids = shuffle([...new Set([...Object.values(players || {}), ...kit.participants()].filter(p => p && p.uid).map(p => p.uid))]);
     const alive = {}, gun = {}, cards = {}, dice = {};
     ids.forEach(u => { alive[u] = true; gun[u] = { pos: Math.floor(Math.random() * 6), n: 0 }; cards[u] = { skip: 1 }; dice[u] = roll(DICE); });
     await set(stateRef, { gid: Date.now(), phase: 'play', stage: 'intro', s: 1, round: 1, startedAt: now(), startCount: ids.length, order: ids, alive, gun, cards, dice, turn: ids[0], at: now(), stageEnds: now() + INTRO_MS, out: null });
