@@ -20,6 +20,8 @@ import { createBomb } from '../games/bomb.js';
 import { createAuction } from '../games/auction.js';
 import { createLiar } from '../games/liar.js';
 import { createWho } from '../games/who.js';
+import { createGuess } from '../games/guess.js';
+import { createSpy } from '../games/spy.js';
 
 let unsubRoom = null;
 let currentCode = null;
@@ -441,6 +443,8 @@ function renderUI(root, data, myUid) {
     else if (gameId === 'auction') activeGameObj = createAuction(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'liar') activeGameObj = createLiar(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'who') activeGameObj = createWho(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'guess') activeGameObj = createGuess(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'spy') activeGameObj = createSpy(currentCode, myUid, gamePlayers, isHost);
     else {
       content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
       content.querySelector('#btn-end-mock')?.addEventListener('click', async () => {
