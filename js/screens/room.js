@@ -14,13 +14,12 @@ import { makeBot, resolveBot, LEVELS, LEVEL_ORDER } from '../bots/personalities.
 
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
-import { createPrice } from '../games/price.js';
 import { createWordle } from '../games/wordle.js';
 import { createBomb } from '../games/bomb.js';
-import { createAuction } from '../games/auction.js';
 import { createLiar } from '../games/liar.js';
 import { createWho } from '../games/who.js';
 import { createGuess } from '../games/guess.js';
+import { createWhoAmI } from '../games/whoami.js';
 import { createSpy } from '../games/spy.js';
 
 let unsubRoom = null;
@@ -289,7 +288,7 @@ function missingText(n) {
 
 // بيقرر هل اللعبة دي تنفع بالعدد الحالي (المتصلين بس) ولو لأ بيقول ليه
 // ألعاب بتتلعب لاعب واحد لوحده من غير ما نضطر نضيف كمبيوتر (لما نعمل ألعاب جديدة بتتحط هنا أو soloOk: true في games/index.js)
-const SOLO_OK = { price: true, killer: true };
+const SOLO_OK = { killer: true };
 function isSoloOk(g) { return !!(g.soloOk || SOLO_OK[g.id]); }
 
 function gameStatus(g, live) {
@@ -437,13 +436,12 @@ function renderUI(root, data, myUid) {
 
     if (gameId === 'fib') activeGameObj = createFibbage(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'killer') activeGameObj = createKiller(currentCode, myUid, gamePlayers, isHost);
-    else if (gameId === 'price') activeGameObj = createPrice(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'wordle') activeGameObj = createWordle(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'bomb') activeGameObj = createBomb(currentCode, myUid, gamePlayers, isHost);
-    else if (gameId === 'auction') activeGameObj = createAuction(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'liar') activeGameObj = createLiar(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'who') activeGameObj = createWho(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'guess') activeGameObj = createGuess(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'whoami') activeGameObj = createWhoAmI(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'spy') activeGameObj = createSpy(currentCode, myUid, gamePlayers, isHost);
     else {
       content.innerHTML = `<div class="card center"><h2>اللعبة دي لسه تحت الإنشاء</h2><button class="btn btn-primary mt-md" id="btn-end-mock">إنهاء اللعبة</button></div>`;
