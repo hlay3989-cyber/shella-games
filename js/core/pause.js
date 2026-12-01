@@ -4,6 +4,7 @@
 import { initFirebase } from '../firebase-config.js';
 import { serverNow } from './presence.js';
 import { gameClock } from '../games/kit.js';
+import { getToolsRow } from './toolsbar.js';
 
 const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,11 +41,9 @@ export function startPause(code, { getUid, isHost, getName }) {
         btn.addEventListener('click', () => { if (paused()) doResume(); else doPause(); });
     // شريط صغير تحت الهيدر على الشمال (الزرار جوه الصفحة، فمبيغطيش حاجة ومبيعدّيش الخط)
     bar = document.createElement('div');
-    bar.id = 'pause-bar'; bar.style.cssText = 'display:none;direction:ltr;justify-content:flex-start;padding:6px 12px 0;position:relative;z-index:9600;';
+    bar.id = 'pause-bar'; bar.style.cssText = 'display:none;';
     bar.appendChild(btn);
-    const hd = findHeader();
-    if (hd && hd.parentElement) hd.insertAdjacentElement('afterend', bar);
-    else { bar.style.cssText += 'position:fixed;top:150px;left:0;z-index:9000;'; document.body.appendChild(bar); }
+    getToolsRow().prepend(bar);
     ov = document.createElement('div');
     ov.id = 'pause-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(5,8,20,.92);color:#fff;display:none;opacity:0;align-items:center;justify-content:center;text-align:center;padding:24px;direction:rtl;';
     document.body.appendChild(ov);
@@ -55,7 +54,7 @@ export function startPause(code, { getUid, isHost, getName }) {
 
   function paint() {
     ensureDom();
-    bar.style.display = active ? 'flex' : 'none';
+    bar.style.display = active ? 'block' : 'none';
     const on = active && paused(), can = canResume();
     btn.className = on ? ('on' + (can ? '' : ' lock')) : '';
     btn.querySelector('.ic').textContent = on ? (can ? '▶' : '⏸') : '⏸';
