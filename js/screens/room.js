@@ -13,6 +13,7 @@ import { startBotChat, botSay, botsReact } from '../bots/engine.js';
 import { makeBot, resolveBot, LEVELS, LEVEL_ORDER } from '../bots/personalities.js';
 
 import { startPause } from '../core/pause.js';
+import { startVoice } from '../core/voice.js';
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
 import { createWordle } from '../games/wordle.js';
@@ -34,6 +35,7 @@ import { createCodenames } from '../games/codenames.js';
 let unsubRoom = null;
 let currentCode = null;
 let pauseCtl = null;
+let voiceCtl = null;
 let roomData = null;
 let activeGameObj = null;
 let countdownTimer = null; // عشان نقفل العداد لو خرجنا
@@ -101,7 +103,10 @@ export async function renderRoom(root, params) {
 
   try { if (pauseCtl) pauseCtl.dispose(); } catch (e) {}
   pauseCtl = startPause(code, { getUid, isHost: () => roomData?.meta?.hostUid === getUid(), getName: () => (roomData?.players?.[getUid()] || {}).name });
+  try { if (voiceCtl) voiceCtl.dispose(); } catch (e) {}
+  voiceCtl = startVoice(code, { getUid, getPlayers: () => roomData?.players || {}, getHostUid: () => roomData?.meta?.hostUid, toast: showToast });
   setCleanup(async () => {
+    try { if (voiceCtl) { voiceCtl.dispose(); voiceCtl = null; } } catch (e) {}
     try { if (pauseCtl) { pauseCtl.setActive(false); pauseCtl.dispose(); pauseCtl = null; } } catch (e) {}
     // كل خطوة لوحدها في try عشان لو واحدة باظت الباقي يكمل (وأهمه الخروج من الغرفة)
     try { if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; } } catch (e) {}
