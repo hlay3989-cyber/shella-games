@@ -12,6 +12,7 @@ import { PENALTIES } from '../content/penalties.js';
 import { startBotChat, botSay, botsReact } from '../bots/engine.js';
 import { makeBot, resolveBot, LEVELS, LEVEL_ORDER } from '../bots/personalities.js';
 
+import { startPause } from '../core/pause.js';
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
 import { createWordle } from '../games/wordle.js';
@@ -24,6 +25,7 @@ import { createSpy } from '../games/spy.js';
 
 let unsubRoom = null;
 let currentCode = null;
+let pauseCtl = null;
 let roomData = null;
 let activeGameObj = null;
 let countdownTimer = null; // عشان نقفل العداد لو خرجنا
@@ -89,7 +91,10 @@ export async function renderRoom(root, params) {
     getPlayers: () => roomData?.players || {}
   }).then(stop => { if (currentCode === code) stopBotChat = stop; else stop(); }).catch(() => {});
 
+  try { if (pauseCtl) pauseCtl.dispose(); } catch (e) {}
+  pauseCtl = startPause(code, { getUid, isHost: () => roomData?.meta?.hostUid === getUid(), getName: () => (roomData?.players?.[getUid()] || {}).name });
   setCleanup(async () => {
+    try { if (pauseCtl) { pauseCtl.setActive(false); pauseCtl.dispose(); pauseCtl = null; } } catch (e) {}
     // كل خطوة لوحدها في try عشان لو واحدة باظت الباقي يكمل (وأهمه الخروج من الغرفة)
     try { if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; } } catch (e) {}
     try { if (hostWatch) { clearInterval(hostWatch); hostWatch = null; } } catch (e) {}
@@ -410,6 +415,7 @@ function renderUI(root, data, myUid) {
   bankRoomPoints(currentCode, myUid, data.players, { onlyInit: status !== 'lobby', epoch: data.meta?.scoreEpoch || 0 });
   checkGameViability(currentCode, data, myUid);
   if (status !== 'lobby') stopVoteTimer();
+  if (status !== 'playing' && pauseCtl) pauseCtl.setActive(false);
 
   // شاشة اللعب
   if (status === 'playing') {
@@ -421,6 +427,7 @@ function renderUI(root, data, myUid) {
       return;
     }
 
+    if (pauseCtl) pauseCtl.setActive(true);
     // لو القيادة اتنقلت ليا وسط اللعبة، بنعيد بناء اللعبة وأنا قائد عشان أكمّلها
     if (activeGameObj && activeGameIsHost !== isHost) {
       try { activeGameObj.cleanup(); } catch (e) {}
