@@ -186,7 +186,6 @@ async function geminiReply(system, convo, name) {
   for (let i = 0; i < keys.length; i++) {
     if (Date.now() > deadline - 1500) break;
     const k = keys[(start + i) % keys.length];
-    if (Date.now() < (keyPausedUntil.get(k) || 0)) continue;
     const r = await geminiOne(system, convo, name, k, deadline);
     if (r) return r;
   }
@@ -195,6 +194,7 @@ async function geminiReply(system, convo, name) {
 async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
   let GEMINI_MODEL = modelOverride || ((await cfg()).getGeminiModel ? (await cfg()).getGeminiModel() : '') || 'gemini-3.8-flash'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
   if (!GEMINI_KEY || typeof fetch !== 'function') return null; // مفيش مفتاح Gemini: نكمل بالاحتياطي من غير إزعاج
+  if (Date.now() < (keyPausedUntil.get(GEMINI_KEY + '|' + GEMINI_MODEL) || 0)) return null; // الموديل ده مرتاح على المفتاح ده
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), Math.max(1500, Math.min(7000, (deadline || Date.now() + 7000) - Date.now()))); // أقصى 7 ثواني للمحاولة الواحدة
   try {
@@ -222,7 +222,7 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
     // لسه مشغولة أو الاسم اتقفل: نجرّب موديلين تانيين من نفس المفتاح
     if (res.status === 404 || res.status === 503) { // الاسم اتقفل أو الموديل مشغول: نجرّب موديل Flash تاني من نفس المفتاح
       const dead = res.status === 404;
-      const list = (await discoverModels(GEMINI_KEY)).filter(m => m !== GEMINI_MODEL).slice(0, 2);
+      const list = (await discoverModels(GEMINI_KEY)).filter(m => m !== GEMINI_MODEL && Date.now() >= (keyPausedUntil.get(GEMINI_KEY + '|' + m) || 0)).slice(0, 2);
       for (const m of list) {
         GEMINI_MODEL = m; res = await call(gemma() ? 1 : 0);
         if (res.ok) { if (dead) modelOverride = m; break; } // لو الاسم الأساسي مقفول نثبّت الشغال
@@ -230,9 +230,9 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
     }
     if (res.status === 429) { // حد الاستخدام: لو يومي نرتاح نص ساعة، ولو في الدقيقة نرتاح دقيقة بس (ونوري السبب على الشاشة)
       let body = ''; try { body = await res.text(); } catch (e) {}
-      const daily = /PerDay|per day|daily/i.test(body);
-      keyPausedUntil.set(GEMINI_KEY, Date.now() + (daily ? 30 * 60 * 1000 : 60 * 1000));
-      diag('Gemini 429 ' + (daily ? '(الحد اليومي خلص)' : '(حد الدقيقة)') + ' مفتاح ...' + String(GEMINI_KEY).slice(-4) + ' ' + body.replace(/\s+/g, ' ').slice(0, 120));
+      const daily = /PerDay|per day|daily/i.test(body) && !/PerMinute/i.test(body);
+      keyPausedUntil.set(GEMINI_KEY + '|' + GEMINI_MODEL, Date.now() + (daily ? 30 * 60 * 1000 : 60 * 1000));
+      diag('Gemini 429 ' + (daily ? '(الحد اليومي خلص)' : '(حد الدقيقة)') + ' [' + GEMINI_MODEL + '] ...' + String(GEMINI_KEY).slice(-4) + ' ' + body.replace(/\s+/g, ' ').slice(0, 120));
       return null;
     } // الحد خلص: نرتاح 5 دقايق ونستخدم الاحتياطي
     if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
