@@ -192,6 +192,13 @@ const ageTag = (p) => {
   return parts.join('، ');
 };
 const humansLine = (ps) => ps.filter(p => !p.isBot).map(p => { const t = ageTag(p); return `${p.name} (${t ? t + '، ' : ''}${p.score || 0} نقطة)`; }).join('، ');
+// لو فيه طفل (أقل من ١٣ سنة) في الغرفة: كل الردود تفضل محترمة ومناسبة للأطفال، ومع ذكر السبب
+function kidsNote(ps) {
+  const kids = ps.filter(p => !p.isBot && Number(p.age) >= 3 && Number(p.age) < 13);
+  if (!kids.length) return '';
+  const names = kids.map(k => `${k.name} (${k.gender === 'f' ? 'بنت' : k.gender === 'm' ? 'ولد' : 'طفل'} عندها/عنده ${k.age} سنين)`).join('، ');
+  return ` تنبيه مهم: فيه طفل في الغرفة دلوقتي: ${names}. طول ما هو موجود، كل ردودك لازم تكون محترمة ومهذبة ومناسبة للأطفال مع أي حد بتكلمه (حتى الكبار): من غير شتيمة ولا ألفاظ وحشة ولا هزار تقيل ولا تريقة ولا أي موضوع مش مناسب. وبطريقتك الطبيعية وضّح السبب لما يلزم، زي "استنوا فيه ${kids[0].name} معانا" أو "خلونا نتكلم كويس علشان ${kids[0].name} موجودة/موجود"، ولو حد من الكبار اتجاوز نبّهه بلطف بنفس الطريقة.`;
+}
 function speakerNote(ps, history) {
   const last = (history || [])[(history || []).length - 1];
   const p = last && ps.find(x => !x.isBot && x.name === last.name);
@@ -462,7 +469,7 @@ export async function startBotChat(roomCode, ctx) {
           const ps = Object.values(ctx.getPlayers() || {});
           const humans = humansLine(ps);
           const mates = ps.filter(p => p.isBot && p.uid !== bot.uid).map(p => String(p.name).replace('🤖', '').trim()).join('، ');
-          const info = `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}.${speakerNote(ps, snapshot)}`;
+          const info = `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}.${speakerNote(ps, snapshot)}${kidsNote(ps)}`;
           text = await aiReply(snapshot, bot.name, personalityId, info);
           if (!text) { await new Promise(r => setTimeout(r, 2500)); if (!stopped) text = await aiReply(snapshot, bot.name, personalityId, info); } // محاولة تانية لو أول مرة فشلت
         }
@@ -506,7 +513,7 @@ export async function startBotChat(roomCode, ctx) {
       const { personalityId } = resolveBot(bot);
       const ps = Object.values(ctx.getPlayers() || {});
       const humans = humansLine(ps);
-      const text = await aiReply(snapshot, bot.name, personalityId, `اللاعبين: ${humans}. ${note}`);
+      const text = await aiReply(snapshot, bot.name, personalityId, `اللاعبين: ${humans}. ${note}${kidsNote(ps)}`);
       if (!text || stopped || !ctx.isHost()) return;
       history.push({ name: String(bot.name).replace('🤖', '').trim(), text });
       if (history.length > 30) history.shift();
