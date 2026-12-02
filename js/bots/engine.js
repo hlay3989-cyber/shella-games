@@ -204,8 +204,8 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
       method: 'POST', signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
       body: JSON.stringify(Object.assign({
-        contents: [{ role: 'user', parts: [{ text: (mode === 2 ? system + '\n\n' : '') + convo + `\n\n(اكتب الرد النهائي بس، بالعامية المصرية، جملة أو اتنين، من غير أي تحليل أو شرح أو نقط أو إنجليزي.)\n${name}:` }] }],
-        generationConfig: Object.assign({ maxOutputTokens: 400, temperature: 1.0 }, mode === 0 ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+        contents: [{ role: 'user', parts: [{ text: (mode === 2 ? system + '\n\n' : '') + convo + `\n\n(فكّر براحتك لو عايز، لكن الرد النهائي لازم يتكتب بين علامتين بالشكل ده بالظبط: [[ الرد هنا ]] — بالعامية المصرية بالحروف العربي، جملة أو اتنين بس، ومفيش أي حاجة تانية جوه العلامتين.)\n${name}:` }] }],
+        generationConfig: Object.assign({ maxOutputTokens: 900, temperature: 1.0 }, mode === 0 ? { thinkingConfig: { thinkingBudget: 0 } } : {})
       }, mode === 2 ? {} : { systemInstruction: { parts: [{ text: system }] } }))
     });
     const gemma = () => /gemma/i.test(GEMINI_MODEL);
@@ -242,13 +242,18 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
     if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
     const parts = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(p => p && p.text && !p.thought); // نتجاهل أجزاء التفكير
     let txt = parts.length ? String(parts[parts.length - 1].text).trim() : '';
+    { // بناخد اللي بين [[ ]] بس (Gemma بيكتب تفكيره كنص عادي)
+      const all = [...txt.matchAll(/\[\[([\s\S]*?)\]\]/g)];
+      if (all.length) txt = all[all.length - 1][1].trim();
+      else { diag('v41 | مفيش [[ ]] في الرد: ' + txt.slice(0, 60)); return null; }
+    }
     txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
     if (!txt) return null;
     const ar = (txt.match(/[\u0600-\u06FF]/g) || []).length, la = (txt.match(/[A-Za-z]/g) || []).length;
     if (ar < 2 || la > ar || /^\s*[*\-•]|\b(User|Character|Traits|Task|Response|Draft)\s*:/i.test(txt)) { diag('رد مرفوض (تفكير/إنجليزي): ' + txt.slice(0, 80)); return null; }
     return txt.slice(0, 160);
   } catch (err) {
-    diag('نسخة v40 | ' + GEMINI_MODEL + ' | بعد ' + Math.round((Date.now() - t0) / 1000) + ' ثانية | ' + (err && err.message));
+    diag('نسخة v41 | ' + GEMINI_MODEL + ' | بعد ' + Math.round((Date.now() - t0) / 1000) + ' ثانية | ' + (err && err.message));
     return null;
   } finally { clearTimeout(to); }
 }
