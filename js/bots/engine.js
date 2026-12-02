@@ -165,6 +165,8 @@ function diag(msg) {
   try {
     console.warn('AI:', msg);
     if (shownDiag.has(msg) || typeof document === 'undefined') return;
+    // الشريط الأحمر مخفي للعيلة: بيظهر بس لو الرابط فيه ?debug=1 (الخطأ بيتسجل في الكونسول دايماً)
+    if (!/[?&]debug=1/.test(String(location.search))) return;
     shownDiag.add(msg);
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;top:8px;left:8px;right:8px;z-index:99999;background:#7f1d1d;color:#fff;padding:10px 12px;border-radius:10px;font-size:13px;direction:ltr;text-align:left;word-break:break-word;';
