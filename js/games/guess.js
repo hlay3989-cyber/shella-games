@@ -132,7 +132,7 @@ export function createGuess(roomCode, myUid, players, isHost) {
     const st = state, t = now();
     if (st.phase === 'play') { processInputs(st); }
     if (busy) return;
-    const run = (fn) => { busy = true; fn(st).finally(() => { busy = false; }); };
+    const run = (fn) => { busy = true; fn(st).catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     if (st.phase === 'pick') {
       const need = kit.participants(), v = st.votes || {};
       if ((need.length && need.every(p => v[p.uid] !== undefined)) || t >= st.endsAt) run(startPlay);
