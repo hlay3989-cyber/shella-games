@@ -204,12 +204,12 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
       method: 'POST', signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
       body: JSON.stringify(Object.assign({
-        contents: [{ role: 'user', parts: [{ text: (mode === 2 ? system + '\n\n' : '') + convo + `\n${name}:` }] }],
-        generationConfig: Object.assign({ maxOutputTokens: 300, temperature: 1.0 }, mode === 0 ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+        contents: [{ role: 'user', parts: [{ text: (mode === 2 ? system + '\n\n' : '') + convo + `\n\n(اكتب الرد النهائي بس، بالعامية المصرية، جملة أو اتنين، من غير أي تحليل أو شرح أو نقط أو إنجليزي.)\n${name}:` }] }],
+        generationConfig: Object.assign({ maxOutputTokens: 400, temperature: 1.0 }, mode === 0 ? { thinkingConfig: { thinkingBudget: 0 } } : {})
       }, mode === 2 ? {} : { systemInstruction: { parts: [{ text: system }] } }))
     });
     const gemma = () => /gemma/i.test(GEMINI_MODEL);
-    let mode = modeMem.get(GEMINI_MODEL) ?? (gemma() ? 1 : 0); // نفتكر الطريقة اللي نفعت مع الموديل ده
+    let mode = modeMem.get(GEMINI_MODEL) ?? 0; // نفتكر الطريقة اللي نفعت مع الموديل ده
     let res = await call(mode);
     if (res.status === 400 && mode === 0) { mode = 1; res = await call(1); } // لو الموديل مش بيقبل إعداد التفكير نجرّب من غيره
     if (res.status === 400 && mode === 1) { mode = 2; res = await call(2); } // لو مش بيقبل systemInstruction نحط الشخصية في الرسالة
@@ -240,10 +240,12 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
     if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
     const j = await res.json();
     if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
-    let txt = (((j.candidates || [])[0] || {}).content || {}).parts;
-    txt = txt && txt[0] && txt[0].text ? String(txt[0].text).trim() : '';
+    const parts = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(p => p && p.text && !p.thought); // نتجاهل أجزاء التفكير
+    let txt = parts.length ? String(parts[parts.length - 1].text).trim() : '';
     txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
     if (!txt) return null;
+    const ar = (txt.match(/[\u0600-\u06FF]/g) || []).length, la = (txt.match(/[A-Za-z]/g) || []).length;
+    if (ar < 2 || la > ar || /^\s*[*\-•]|\b(User|Character|Traits|Task|Response|Draft)\s*:/i.test(txt)) { diag('رد مرفوض (تفكير/إنجليزي): ' + txt.slice(0, 80)); return null; }
     return txt.slice(0, 160);
   } catch (err) {
     diag('نسخة v40 | ' + GEMINI_MODEL + ' | بعد ' + Math.round((Date.now() - t0) / 1000) + ' ثانية | ' + (err && err.message));
