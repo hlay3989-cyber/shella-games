@@ -86,7 +86,7 @@ export function createTaboo(roomCode, myUid, players, isHost) {
   }
   function tick() {
     updateTimer(); if (!state || !kit || !kit.amHost() || busy) return;
-    const st = state, t = now(), run = (fn) => { busy = true; fn().catch(() => {}).finally(() => { busy = false; }); };
+    const st = state, t = now(), run = (fn) => { busy = true; fn().catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     const d = (st.descs || [])[st.round - 1], live = new Set(kit.participants().map(p => p.uid));
     if (st.phase === 'show') { if (t >= st.endsAt) run(() => toPlay(st)); }
     else if (st.phase === 'play') {
