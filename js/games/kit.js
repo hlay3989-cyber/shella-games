@@ -38,7 +38,8 @@ export async function openKit(roomCode, myUid, initialPlayers, initialIsHost, on
 export async function writeRoom(roomCode, updates) {
   const { rtdb } = await initFirebase();
   const { ref, update } = await import(DB);
-  await update(ref(rtdb, `rooms/${roomCode}`), updates);
+  try { await update(ref(rtdb, `rooms/${roomCode}`), updates); }
+  catch (e) { await new Promise(r => setTimeout(r, 700)); await update(ref(rtdb, `rooms/${roomCode}`), updates); } // تعثّر النت لحظة: نعيد مرة قبل ما نرجّع الخطأ
 }
 
 // مكافأة آخر اللعبة: ٣٠ / ٢٠ / ١٠ للتلاتة الأوائل (بس لو كانوا ٢ أو أكتر)
