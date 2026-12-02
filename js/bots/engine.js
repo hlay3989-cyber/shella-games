@@ -195,6 +195,7 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
   let GEMINI_MODEL = modelOverride || ((await cfg()).getGeminiModel ? (await cfg()).getGeminiModel() : '') || 'gemma-4-31b-it'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
   if (!GEMINI_KEY || typeof fetch !== 'function') return null; // مفيش مفتاح Gemini: نكمل بالاحتياطي من غير إزعاج
   if (Date.now() < (keyPausedUntil.get(GEMINI_KEY + '|' + GEMINI_MODEL) || 0)) return null; // الموديل ده مرتاح على المفتاح ده
+  const t0 = Date.now();
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), Math.max(1500, Math.min(28000, (deadline || Date.now() + 28000) - Date.now()))); // أقصى 7 ثواني للمحاولة الواحدة
   try {
@@ -237,7 +238,7 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
     if (!txt) return null;
     return txt.slice(0, 160);
   } catch (err) {
-    diag('Gemini failed: ' + (err && err.message));
+    diag('نسخة v40 | ' + GEMINI_MODEL + ' | بعد ' + Math.round((Date.now() - t0) / 1000) + ' ثانية | ' + (err && err.message));
     return null;
   } finally { clearTimeout(to); }
 }
