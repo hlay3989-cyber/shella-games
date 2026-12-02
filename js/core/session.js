@@ -202,7 +202,7 @@ async function syncProfileFromServer() {
 }
 
 export function getProfile() { return currentProfile; }
-export function hasProfile() { return !!currentProfile && typeof currentProfile.name === 'string' && currentProfile.name.length > 0 && Number(currentProfile.age) >= 3; } // السن مطلوب عشان الذكاء الاصطناعي يعرف يتعامل معاك
+export function hasProfile() { return !!currentProfile && typeof currentProfile.name === 'string' && currentProfile.name.length > 0 && Number(currentProfile.age) >= 3 && (currentProfile.gender === 'm' || currentProfile.gender === 'f'); } // السن مطلوب عشان الذكاء الاصطناعي يعرف يتعامل معاك
 export function getUid() { return currentProfile ? currentProfile.uid : (currentUser ? currentUser.uid : null); }
 
 // بنستنى عملية لحد مهلة معينة، ولو خلصت المهلة بنرمي خطأ
@@ -227,10 +227,12 @@ export async function saveProfile(data) {
   const photo = data.photo || null;
   const age = Math.floor(Number(data.age));
   if (!(age >= 3 && age <= 99)) throw new Error('اكتب سنك (من ٣ لـ ٩٩)');
+  const gender = data.gender === 'f' ? 'f' : data.gender === 'm' ? 'm' : null;
+  if (!gender) throw new Error('اختار ذكر ولا أنثى');
 
   const { doc, getDoc, setDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
   const ref = doc(db, 'users', user.uid);
-  const payload = { name, avatarId, color, photo, age, updatedAt: serverTimestamp() };
+  const payload = { name, avatarId, color, photo, age, gender, updatedAt: serverTimestamp() };
 
   try {
     // الأول بنسأل السيرفر: الحساب موجود ولا لأ؟ (النقاط الدايمة بتتكتب مرة واحدة بس وقت إنشاء الحساب)
@@ -248,7 +250,7 @@ export async function saveProfile(data) {
   }
 
   // بعد ما السيرفر يقبل الحفظ، نحدّث النسخة اللي على الموبايل
-  currentProfile = { ...(currentProfile || {}), name, avatarId, color, photo, age, uid: user.uid };
+  currentProfile = { ...(currentProfile || {}), name, avatarId, color, photo, age, gender, uid: user.uid };
   saveToLocal(currentProfile);
   notifyProfileChange();
   return currentProfile;
