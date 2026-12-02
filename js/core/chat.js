@@ -25,7 +25,8 @@ const CSS = `
 .wc-head .wc-back{background:none;border:0;color:var(--acc);font-size:22px;cursor:pointer;padding:4px 8px}
 .wc-head .wc-title{font-weight:700;font-size:16px;line-height:1.2}
 .wc-head .wc-subt{font-size:12px;color:var(--sub)}
-.wc-voice{display:none;flex:none;direction:ltr;padding:0 8px;background:var(--head);border-bottom:1px solid rgba(127,127,127,.15)}.wc-voice.has{display:flex}
+.wc-body{min-width:0}.wc-mark{font-size:11px;margin-top:3px;color:#fbbf24}.wc-text.del{opacity:.55;text-decoration:line-through}.wc-del{font-style:italic;opacity:.75;font-size:14px}.wc-orig{font-size:11px;opacity:.85;border-inline-start:2px solid #fbbf24;padding-inline-start:6px;margin-top:4px;white-space:pre-wrap}.wc-row.gone{display:none}
+.wc-vbar{display:none;flex:none;direction:ltr;padding:0 8px;background:var(--head);border-bottom:1px solid rgba(127,127,127,.15)}.wc-vbar.has{display:flex}
 .wc-msgs{flex:1;overflow-y:auto;overflow-x:hidden;padding:10px 10px 6px;display:flex;flex-direction:column;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative}
 .wc-day{align-self:center;color:var(--sub);font-size:12px;padding:2px 10px;margin:10px 0 4px}
 .wc-row{display:flex;gap:6px;max-width:86%;margin-top:2px;touch-action:pan-y;align-items:flex-end;transition:transform .15s}
@@ -218,7 +219,7 @@ export function initChat(roomCode) {
     roomCode, stopped: false, unsubs: [], unread: 0, pending: 0, replyTo: null,
     lastMsg: null, lastDay: null, rows: new Map(), initial: new Set(), lastSend: 0,
     rec: null, audios: new Set(), cleanups: [],
-    players: {}, reads: {}, typingSeen: new Map(), typingTimer: null,
+    players: {}, reads: {}, hostUid: null, editing: null, typingSeen: new Map(), typingTimer: null,
     lastTypingWrite: 0, typingOff: null, lastReadKey: null
   };
 
@@ -232,7 +233,7 @@ export function initChat(roomCode) {
       <button class="wc-back" aria-label="رجوع">➜</button>
       <div><div class="wc-title">دردشة الغرفة</div><div class="wc-subt">الغرفة ${roomCode}</div></div>
     </div>
-    <div class="wc-voice"></div>
+    <div class="wc-vbar"></div>
     <div class="wc-msgs"></div>
     <button class="wc-down" aria-label="لآخر الرسائل">⬇</button>
     <div class="wc-replybar"><div class="wc-quote"><b></b><span></span></div><button class="wc-x" aria-label="إلغاء الرد">✖</button></div>
@@ -272,7 +273,7 @@ export function initChat(roomCode) {
   }
 
   // شريط الصوت: بيتنقل جوه الشات تحت الهيدر (ياخد مكانه ويزق الرسايل) ويرجع مكانه لما الشات يتقفل
-  const voiceSlot = $('.wc-voice', win);
+  const voiceSlot = $('.wc-vbar', win);
   let voiceHome = null, voiceNext = null, voiceTimer = null;
   const pullVoice = () => {
     const bar = document.getElementById('voice-bar');
@@ -459,7 +460,7 @@ export function initChat(roomCode) {
     replyBar.classList.add('on');
     input.focus({ preventScroll: true });
   }
-  function clearReply() { S.replyTo = null; replyBar.classList.remove('on'); }
+  function clearReply() { const wasEdit = !!S.editing; S.replyTo = null; S.editing = null; replyBar.classList.remove('on'); if (wasEdit) { input.value = ''; onInput(); } }
   keepFocusTap($('.wc-x', replyBar), clearReply, input);
 
   // الإرسال
@@ -481,6 +482,11 @@ export function initChat(roomCode) {
   async function sendText() {
     const text = input.value.trim().slice(0, MAX_TEXT);
     if (!text) return;
+    if (S.editing) { // وضع التعديل: نحفظ على نفس الرسالة بدل ما نبعت جديدة
+      const ed = S.editing; clearReply(); stopTyping(); Sound.click();
+      if (text !== ed.text) await doEdit(ed, text);
+      return;
+    }
     input.value = ''; onInput(); stopTyping();
     Sound.click();
     try { await pushMessage({ text }); } catch (e) { toast('الرسالة ما اتبعتتش، جرّب تاني'); }
@@ -549,17 +555,35 @@ export function initChat(roomCode) {
   function showMenu(row, m, x, y) {
     closeMenu();
     const menu = el('div', 'wc-menu');
-    const b1 = el('button', null, '↩  رد'); b1.onclick = () => { closeMenu(); setReply(m); };
-    menu.appendChild(b1);
-    if (!m.audio) {
-      const b2 = el('button', null, '📋  نسخ');
-      b2.onclick = async () => { closeMenu(); try { await navigator.clipboard.writeText(m.text); toast('اتنسخت'); } catch (e) { toast('النسخ مش متاح'); } };
-      menu.appendChild(b2);
+    const me = getUid(), host = isHost();
+    if (!m.deleted) {
+      const b1 = el('button', null, '↩  رد'); b1.onclick = () => { closeMenu(); setReply(m); };
+      menu.appendChild(b1);
+      if (!m.audio) {
+        const b2 = el('button', null, '📋  نسخ');
+        b2.onclick = async () => { closeMenu(); try { await navigator.clipboard.writeText(m.text); toast('اتنسخت'); } catch (e) { toast('النسخ مش متاح'); } };
+        menu.appendChild(b2);
+      }
+      if (m.uid === me && !m.audio) {
+        const be = el('button', null, '✏️  تعديل'); be.onclick = () => { closeMenu(); startEdit(m); };
+        menu.appendChild(be);
+      }
+      if (m.uid === me) {
+        const bd = el('button', null, '🗑  حذف');
+        bd.onclick = () => { if (!bd._c) { bd._c = true; bd.textContent = '⚠️  اضغط تاني للتأكيد'; return; } closeMenu(); doDelete(m.key); };
+        menu.appendChild(bd);
+      }
     }
+    if (host && (m.edited || m.deleted)) {
+      const bp = el('button', null, m.pub ? '🙈  إخفاء العلامة عن الباقي' : (m.deleted ? '📢  إظهار "محذوفة" للجميع' : '📢  إظهار "معدّلة" للجميع'));
+      bp.onclick = () => { closeMenu(); doPub(m.key, !m.pub); };
+      menu.appendChild(bp);
+    }
+    if (!menu.children.length) return;
     win.appendChild(menu);
     const wr = win.getBoundingClientRect();
     menu.style.left = Math.min(Math.max(8, x - wr.left - 60), wr.width - 150) + 'px';
-    menu.style.top = Math.min(Math.max(50, y - wr.top - 20), wr.height - 130) + 'px';
+    menu.style.top = Math.min(Math.max(50, y - wr.top - 20), Math.max(50, wr.height - menu.offsetHeight - 70)) + 'px';
     S.menu = menu;
     const outside = (e) => { if (!menu.contains(e.target)) closeMenu(); };
     S.menuOutside = outside;
@@ -576,7 +600,7 @@ export function initChat(roomCode) {
     const clearHold = () => { if (hold) { clearTimeout(hold); hold = null; } };
     row.addEventListener('touchstart', (e) => {
       const t = e.touches[0]; sx = t.clientX; sy = t.clientY; dx = 0; swiping = false; moved = false;
-      hold = setTimeout(() => { hold = null; if (!moved) { if (navigator.vibrate) navigator.vibrate(15); showMenu(row, m, sx, sy); } }, 480);
+      hold = setTimeout(() => { hold = null; if (!moved) { if (navigator.vibrate) navigator.vibrate(15); showMenu(row, row._m || m, sx, sy); } }, 480);
     }, { passive: true });
     row.addEventListener('touchmove', (e) => {
       const t = e.touches[0]; dx = t.clientX - sx; const dy = t.clientY - sy;
@@ -585,12 +609,12 @@ export function initChat(roomCode) {
     }, { passive: true });
     const end = () => {
       clearHold();
-      if (swiping && Math.abs(dx) > 55) { if (navigator.vibrate) navigator.vibrate(10); setReply(m); }
+      if (swiping && Math.abs(dx) > 55) { if (navigator.vibrate) navigator.vibrate(10); { const cm = row._m || m; if (!cm.deleted) setReply(cm); } }
       row.style.transform = ''; swiping = false;
     };
     row.addEventListener('touchend', end);
     row.addEventListener('touchcancel', end);
-    row.addEventListener('contextmenu', (e) => { e.preventDefault(); showMenu(row, m, e.clientX, e.clientY); });
+    row.addEventListener('contextmenu', (e) => { e.preventDefault(); showMenu(row, row._m || m, e.clientX, e.clientY); });
     // كليك على الرسالة: بيظهر/يخبي وقتها (زي ماسنجر)
     row.addEventListener('click', (e) => { if (e.target.closest('a,button,.wc-wave,.wc-quote')) return; if (!moved) row.classList.toggle('showtime'); });
   }
@@ -639,6 +663,57 @@ export function initChat(roomCode) {
     return box;
   }
 
+  // ----- تعديل / حذف / إظهار للجميع -----
+  const isHost = () => !!S.hostUid && S.hostUid === getUid();
+  // القائد بيشوف علامة (معدّلة/محذوفة) + الأصل. الباقي بيشوف النص الجديد عادي، والمحذوفة بتختفي عندهم، إلا لو القائد داس "إظهار للجميع" (pub).
+  function modeOf(m) {
+    if (m.deleted) return m.pub === true ? 'del-pub' : isHost() ? 'del-host' : 'gone';
+    return 'ok';
+  }
+  function paintBody(row, m) {
+    const body = row._body; if (!body) return;
+    const mode = modeOf(m), host = isHost(), pub = m.pub === true;
+    row.classList.toggle('gone', mode === 'gone');
+    body.textContent = '';
+    if (mode === 'del-pub') {
+      body.appendChild(el('div', 'wc-del', '🚫 رسالة محذوفة'));
+      if (host && !m.audio && m.text) body.appendChild(el('div', 'wc-orig', 'الأصل (إنت بس): ' + String(m.text)));
+    } else if (mode === 'del-host') {
+      if (m.audio) body.appendChild(el('div', 'wc-del', '🎤 رسالة صوتية'));
+      else { const tx = el('div', 'wc-text del'); tx.dir = 'auto'; tx.textContent = String(m.text || ''); body.appendChild(tx); }
+      body.appendChild(el('div', 'wc-mark', '🗑 محذوفة · إنت بس اللي شايف'));
+    } else {
+      if (m.audio) body.appendChild(buildVoice(m));
+      else { const tx = el('div', 'wc-text'); tx.dir = 'auto'; linkify(tx, String(m.text || '')); body.appendChild(tx); }
+      if (m.edited && (host || pub)) {
+        body.appendChild(el('div', 'wc-mark', pub ? '✏️ معدّلة' : '✏️ معدّلة · إنت بس اللي شايف'));
+        if (host && m.orig && !m.audio) body.appendChild(el('div', 'wc-orig', 'قبل التعديل: ' + String(m.orig)));
+      }
+    }
+  }
+  const repaintAll = () => S.rows.forEach(r => { if (r._m) paintBody(r, r._m); });
+  async function dbUpdate(key, up) {
+    const { rtdb, ref, update } = await dbp;
+    await update(ref(rtdb, `rooms/${roomCode}/chat/${key}`), up);
+  }
+  function startEdit(m) {
+    clearReply();
+    S.editing = { key: m.key, text: String(m.text || '') };
+    $('b', replyBar).textContent = '✏️ تعديل الرسالة';
+    $('span', replyBar).textContent = S.editing.text.slice(0, 80);
+    replyBar.classList.add('on');
+    input.value = S.editing.text; onInput();
+    input.focus({ preventScroll: true });
+  }
+  async function doEdit(ed, text) {
+    const row = S.rows.get(ed.key); const cur = (row && row._m) || {};
+    const up = { text, edited: Date.now() };
+    if (!cur.orig) up.orig = String(ed.text).slice(0, 500); // الأصل بيتحفظ مرة واحدة (أول نسخة)
+    try { await dbUpdate(ed.key, up); } catch (e) { toast('التعديل ما اتحفظش، جرّب تاني'); }
+  }
+  async function doDelete(key) { try { await dbUpdate(key, { deleted: true }); } catch (e) { toast('الحذف ما تمش، جرّب تاني'); } }
+  async function doPub(key, on) { try { await dbUpdate(key, { pub: !!on }); toast(on ? 'ظهرت للجميع' : 'اتخفت عن الباقي'); } catch (e) { toast('ما تمش، جرّب تاني'); } }
+
   // ----- رسم رسالة -----
   let prevRow = null;
   function renderMessage(key, m, isInitial) {
@@ -674,9 +749,10 @@ export function initChat(roomCode) {
       });
       bub.appendChild(q);
     }
-    if (m.audio) bub.appendChild(buildVoice(m));
-    else { const tx = el('div', 'wc-text'); tx.dir = 'auto'; linkify(tx, String(m.text || '')); bub.appendChild(tx); }
+    const body = el('div', 'wc-body'); bub.appendChild(body);
     bub.appendChild(el('div', 'wc-meta', timeStr(ts)));
+    row._body = body; row._m = m;
+    paintBody(row, m);
     row.appendChild(bub);
     wireGestures(row, m);
 
@@ -703,7 +779,7 @@ export function initChat(roomCode) {
   // ----- الاستماع -----
   (async () => {
     try {
-      const { rtdb, ref, query, limitToLast, get, onChildAdded, onValue } = await dbp;
+      const { rtdb, ref, query, limitToLast, get, onChildAdded, onChildChanged, onValue } = await dbp;
       if (S.stopped) return;
 
       // اللاعبين (للأسماء والألوان وعدد المتصلين)
@@ -713,6 +789,8 @@ export function initChat(roomCode) {
         subt.innerHTML = `الغرفة <bdi>${String(roomCode).replace(/[^A-Za-z0-9]/g, '')}</bdi> · ${online} متصل`;
         renderSeenSoon(); renderTyping();
       }));
+      // مين القائد (عشان نعرف نظهر علامة معدّلة/محذوفة)
+      S.unsubs.push(onValue(ref(rtdb, `rooms/${roomCode}/meta/hostUid`), (snap) => { S.hostUid = snap.val() || null; repaintAll(); }));
       // مين بيكتب
       S.unsubs.push(onValue(ref(rtdb, `rooms/${roomCode}/typing`), (snap) => {
         const v = snap.val() || {};
@@ -734,6 +812,14 @@ export function initChat(roomCode) {
         const m = snap.val();
         if (!m || typeof m !== 'object') return;
         renderMessage(snap.key, m, S.initial.has(snap.key));
+      }));
+      S.unsubs.push(onChildChanged(q, (snap) => { // تعديل / حذف / إظهار للجميع
+        if (S.stopped) return;
+        const m = snap.val(); if (!m || typeof m !== 'object') return;
+        m.key = snap.key;
+        const row = S.rows.get(snap.key); if (!row) return;
+        row._m = m; paintBody(row, m);
+        if (S.editing && S.editing.key === snap.key && m.deleted) clearReply();
       }));
       renderSeen();
     } catch (e) { console.warn('الدردشة ما اشتغلتش:', e); }
