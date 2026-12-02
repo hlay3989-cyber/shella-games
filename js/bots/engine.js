@@ -430,7 +430,9 @@ export async function startBotChat(roomCode, ctx) {
           const ps = Object.values(ctx.getPlayers() || {});
           const humans = ps.filter(p => !p.isBot).map(p => `${p.name} (${p.score || 0} نقطة)`).join('، ');
           const mates = ps.filter(p => p.isBot && p.uid !== bot.uid).map(p => String(p.name).replace('🤖', '').trim()).join('، ');
-          text = await aiReply(snapshot, bot.name, personalityId, `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}`);
+          const info = `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}`;
+          text = await aiReply(snapshot, bot.name, personalityId, info);
+          if (!text) { await new Promise(r => setTimeout(r, 2500)); if (!stopped) text = await aiReply(snapshot, bot.name, personalityId, info); } // محاولة تانية لو أول مرة فشلت
         }
         if (!text) text = reply.text;
         if (!text || stopped || !ctx.isHost()) return;
