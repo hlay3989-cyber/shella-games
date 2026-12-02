@@ -81,7 +81,7 @@ export function createWho(roomCode, myUid, players, isHost) {
     if (!state || !kit || !kit.amHost()) return;
     const st = state, t = now();
     if (busy) return;
-    const run = (fn) => { busy = true; fn(st).finally(() => { busy = false; }); };
+    const run = (fn) => { busy = true; fn(st).catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     if (st.phase === 'write') {
       const done = Number(String((st.answers || {})[st.asker] || '').split('|')[0]) === st.round || !kit.participants().some(p => p.uid === st.asker);
       if (done || t >= st.endsAt) run(startVote);
