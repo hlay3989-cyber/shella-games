@@ -677,18 +677,13 @@ export function initChat(roomCode) {
     body.textContent = '';
     if (mode === 'del-pub') {
       body.appendChild(el('div', 'wc-del', '🚫 رسالة محذوفة'));
-      if (host && !m.audio && m.text) body.appendChild(el('div', 'wc-orig', 'الأصل (إنت بس): ' + String(m.text)));
-    } else if (mode === 'del-host') {
-      if (m.audio) body.appendChild(el('div', 'wc-del', '🎤 رسالة صوتية'));
-      else { const tx = el('div', 'wc-text del'); tx.dir = 'auto'; tx.textContent = String(m.text || ''); body.appendChild(tx); }
-      body.appendChild(el('div', 'wc-mark', '🗑 محذوفة · إنت بس اللي شايف'));
+    } else if (mode === 'del-host') { // القائد مش بيشوف محتوى المحذوفة: بس علامة وهو اللي يقرر يظهرها للناس ولا لا
+      body.appendChild(el('div', 'wc-del', '🗑 رسالة محذوفة'));
+      body.appendChild(el('div', 'wc-mark', 'إنت بس اللي شايف إنها اتحذفت'));
     } else {
       if (m.audio) body.appendChild(buildVoice(m));
       else { const tx = el('div', 'wc-text'); tx.dir = 'auto'; linkify(tx, String(m.text || '')); body.appendChild(tx); }
-      if (m.edited && (host || pub)) {
-        body.appendChild(el('div', 'wc-mark', pub ? '✏️ معدّلة' : '✏️ معدّلة · إنت بس اللي شايف'));
-        if (host && m.orig && !m.audio) body.appendChild(el('div', 'wc-orig', 'قبل التعديل: ' + String(m.orig)));
-      }
+      if (m.edited && (host || pub)) body.appendChild(el('div', 'wc-mark', pub ? '✏️ معدّلة' : '✏️ معدّلة · إنت بس اللي شايف'));
     }
   }
   const repaintAll = () => S.rows.forEach(r => { if (r._m) paintBody(r, r._m); });
@@ -706,12 +701,14 @@ export function initChat(roomCode) {
     input.focus({ preventScroll: true });
   }
   async function doEdit(ed, text) {
-    const row = S.rows.get(ed.key); const cur = (row && row._m) || {};
-    const up = { text, edited: Date.now() };
-    if (!cur.orig) up.orig = String(ed.text).slice(0, 500); // الأصل بيتحفظ مرة واحدة (أول نسخة)
-    try { await dbUpdate(ed.key, up); } catch (e) { toast('التعديل ما اتحفظش، جرّب تاني'); }
+    // النص القديم مش بيتخزن خالص
+    try { await dbUpdate(ed.key, { text, edited: Date.now() }); } catch (e) { toast('التعديل ما اتحفظش، جرّب تاني'); }
   }
-  async function doDelete(key) { try { await dbUpdate(key, { deleted: true }); } catch (e) { toast('الحذف ما تمش، جرّب تاني'); } }
+  async function doDelete(key) {
+    const row = S.rows.get(key); const cur = (row && row._m) || {};
+    const up = { deleted: true, text: '🗑' }; // المحتوى بيتمسح فعلاً (حتى القائد ميقدرش يرجّعه)
+    if (cur.audio) up.audio = null;
+    try { await dbUpdate(key, up); } catch (e) { toast('الحذف ما تمش، جرّب تاني'); } }
   async function doPub(key, on) { try { await dbUpdate(key, { pub: !!on }); toast(on ? 'ظهرت للجميع' : 'اتخفت عن الباقي'); } catch (e) { toast('ما تمش، جرّب تاني'); } }
 
   // ----- رسم رسالة -----
