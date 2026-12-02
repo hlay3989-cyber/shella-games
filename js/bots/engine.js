@@ -11,7 +11,7 @@ import { isProfane } from './chatbrain.js';
 let aiCfg = null;
 async function cfg() {
   if (aiCfg) return aiCfg;
-  try { aiCfg = await import('./ai-config.js?v=38'); }
+  try { aiCfg = await import('./ai-config.js?v=39'); }
   catch (e) { aiCfg = {}; }
   return aiCfg;
 }
@@ -174,11 +174,23 @@ function diag(msg) {
     setTimeout(() => d.remove(), 120000);
   } catch (e) {}
 }
-let geminiPausedUntil = 0; // لو الحد المجاني خلص، نوقف Gemini شوية ونروح للاحتياطي على طول
+const keyPausedUntil = new Map(); // كل مفتاح له راحة لوحده لما حده المجاني يخلص
+let keyRot = 0;
+// بيجرّب مفاتيح Gemini واحد ورا التاني (مفاتيح كتير = حد مجاني أكبر). أي مفتاح خلص حده بيرتاح 5 دقايق.
 async function geminiReply(system, convo, name) {
-  if (Date.now() < geminiPausedUntil) return null;
   const A = await cfg();
-  const GEMINI_KEY = A.getGeminiKey ? A.getGeminiKey() : '';
+  const keys = A.getGeminiKeys ? A.getGeminiKeys() : (A.getGeminiKey && A.getGeminiKey() ? [A.getGeminiKey()] : []);
+  if (!keys.length) return null;
+  const start = keyRot++ % keys.length;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[(start + i) % keys.length];
+    if (Date.now() < (keyPausedUntil.get(k) || 0)) continue;
+    const r = await geminiOne(system, convo, name, k);
+    if (r) return r;
+  }
+  return null;
+}
+async function geminiOne(system, convo, name, GEMINI_KEY) {
   let GEMINI_MODEL = modelOverride || 'gemini-3.8-flash'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
   if (!GEMINI_KEY || typeof fetch !== 'function') return null; // مفيش مفتاح Gemini: نكمل بالاحتياطي من غير إزعاج
   const ctrl = new AbortController();
@@ -206,7 +218,7 @@ async function geminiReply(system, convo, name) {
         if (res.ok) { if (dead) modelOverride = m; break; } // لو الاسم الأساسي مقفول نثبّت الشغال
       }
     }
-    if (res.status === 429) { geminiPausedUntil = Date.now() + 5 * 60 * 1000; return null; } // الحد خلص: نرتاح 5 دقايق ونستخدم الاحتياطي
+    if (res.status === 429) { keyPausedUntil.set(GEMINI_KEY, Date.now() + 5 * 60 * 1000); return null; } // الحد خلص: نرتاح 5 دقايق ونستخدم الاحتياطي
     if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
     const j = await res.json();
     if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
