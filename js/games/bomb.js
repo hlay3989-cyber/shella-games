@@ -43,6 +43,8 @@ export async function isRealWord(w) {
 }
 const hearts = (n) => (n > 0 ? '❤️'.repeat(n) : '💀');
 
+const validState = (st) => !!(st && st.gid && st.phase && Array.isArray(st.order) && st.order.length && st.lives && (st.phase !== 'play' || (st.prompt && st.endsAt)));
+
 export function createBomb(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
   let busy = false, endedGid = null, botMem = {};
@@ -51,7 +53,8 @@ export function createBomb(roomCode, myUid, players, isHost) {
 
   async function startIfNeeded(stateRef, get, set) {
     const snap = await get(stateRef);
-    if (snap.exists()) return;
+    // لو فيه حالة سليمة نسيبها، لكن لو هي بقايا ناقصة (من لعبة قبل كده) القائد بيبدأ من الأول
+    if (snap.exists() && validState(snap.val())) return;
     const ids = Object.values(players || kit.live).filter(p => p && p.uid).map(p => p.uid);
     const order = ids.slice().sort(() => Math.random() - 0.5);
     const lives = {}; order.forEach(u => { lives[u] = LIVES; });
@@ -232,7 +235,7 @@ export function createBomb(roomCode, myUid, players, isHost) {
       if (kit.amHost()) await startIfNeeded(stateRef, get, set);
       unsub = onValue(stateRef, (snap) => {
         const st = snap.val();
-        if (!st) { if (kit.amHost()) startIfNeeded(stateRef, get, set); return; }
+        if (!validState(st)) { if (kit.amHost()) startIfNeeded(stateRef, get, set); return; }
         state = st; render();
       });
       ticker = setInterval(tick, 500);
