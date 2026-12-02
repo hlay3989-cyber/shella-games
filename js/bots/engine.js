@@ -182,19 +182,21 @@ async function geminiReply(system, convo, name) {
   const keys = A.getGeminiKeys ? A.getGeminiKeys() : (A.getGeminiKey && A.getGeminiKey() ? [A.getGeminiKey()] : []);
   if (!keys.length) return null;
   const start = keyRot++ % keys.length;
+  const deadline = Date.now() + 9000; // مهما كان عدد المفاتيح: أقصى انتظار 9 ثواني وبعدها الرد الاحتياطي
   for (let i = 0; i < keys.length; i++) {
+    if (Date.now() > deadline - 1500) break;
     const k = keys[(start + i) % keys.length];
     if (Date.now() < (keyPausedUntil.get(k) || 0)) continue;
-    const r = await geminiOne(system, convo, name, k);
+    const r = await geminiOne(system, convo, name, k, deadline);
     if (r) return r;
   }
   return null;
 }
-async function geminiOne(system, convo, name, GEMINI_KEY) {
+async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
   let GEMINI_MODEL = modelOverride || 'gemini-3.8-flash'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
   if (!GEMINI_KEY || typeof fetch !== 'function') return null; // مفيش مفتاح Gemini: نكمل بالاحتياطي من غير إزعاج
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 12000);
+  const to = setTimeout(() => ctrl.abort(), Math.max(1500, Math.min(7000, (deadline || Date.now() + 7000) - Date.now()))); // أقصى 7 ثواني للمحاولة الواحدة
   try {
     const call = (withThinking) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
       method: 'POST', signal: ctrl.signal,
@@ -239,7 +241,7 @@ async function discoverModels(key) {
   if (modelList) return modelList;
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
-    if (!r.ok) return null;
+    if (!r.ok) return [];
     const j = await r.json();
     const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /flash/.test(m.name) && !/(image|tts|live|audio|embed|thinking|vision|robot)/.test(m.name));
     modelList = ok.map(m => m.name.replace('models/', '')).sort().reverse();
@@ -393,7 +395,8 @@ export async function startBotChat(roomCode, ctx) {
       // بيرد على معظم الكلام: ٩٥٪ لو في حوار شغال معاه، وإلا حسب كلامه
       const inTalk = now - (lastSpoke.get(bot.uid) || 0) < 90000;
       const chance = reply.direct ? 1 : inTalk ? 0.95 : Math.min(0.9, 0.6 + personality.chat * 0.3);
-      if (!reply.blocked && Math.random() > Math.max(chance, 0.9)) continue; // بيرد على تقريباً كل الكلام (والشتيمة دايماً بتتعنّف)
+      const mentioned = String(m.text).includes(String(bot.name).replace('🤖', '').trim()); // لو اتناده باسمه لازم يرد
+      if (!reply.blocked && !mentioned && Math.random() > Math.max(chance, 0.9)) continue; // بيرد على تقريباً كل الكلام (والشتيمة دايماً بتتعنّف)
       replied++;
       const snapshot = history.slice();
       const msgKey = snap.key;
