@@ -40,7 +40,7 @@ export function createFibbage(roomCode, myUid, players, isHost) {
     const list = Object.values(lies);
     const options = shuffle([st.question.correct, ...list.map(l => l.text)]);
     const authors = {};
-    list.forEach(l => { authors[l.text] = l.authors; });
+    list.forEach(l => { authors[options.indexOf(l.text)] = l.authors; }); // بالرقم مش بالنص: النص ممكن فيه نقطة أو / وده بيكسر Firebase
     if (options.length < 2) { // ما فيش كدب خالص، نعدّي للنتيجة من غير نقاط
       await writeRoom(roomCode, { 'gameState/phase': 'reveal', 'gameState/options': options, 'gameState/authors': authors, 'gameState/result': [], 'gameState/revealEnds': now() + 5000, 'gameState/skipped': true });
       return;
@@ -57,7 +57,7 @@ export function createFibbage(roomCode, myUid, players, isHost) {
     const result = (st.options || []).map(text => {
       const isRight = text === q.correct;
       const voters = Object.entries(votes).filter(([u, v]) => v === text && kit.live[u]).map(([u]) => u);
-      const auth = authors[text] || [];
+      const auth = authors[(st.options || []).indexOf(text)] || [];
       if (isRight) voters.forEach(u => { add[u] = (add[u] || 0) + RIGHT_PTS; });
       else voters.forEach(u => { if (!auth.includes(u)) auth.forEach(a => { add[a] = (add[a] || 0) + FOOL_PTS; }); });
       return { text, correct: isRight, authors: auth, voters };
@@ -106,7 +106,7 @@ export function createFibbage(roomCode, myUid, players, isHost) {
     updateTimer();
     if (!state || !kit || !kit.amHost() || busy) return;
     const st = state, t = now();
-    const run = (fn) => { busy = true; fn(st).finally(() => { busy = false; }); };
+    const run = (fn) => { busy = true; fn(st).catch(e => { doneKey = ''; console.warn('fibbage step failed', e); }).finally(() => { busy = false; }); }; // لو الخطوة فشلت نعيدها بدل ما اللعبة تقف
     if (st.phase === 'writing') {
       const need = kit.participants();
       const a = st.answers || {};
@@ -195,7 +195,7 @@ export function createFibbage(roomCode, myUid, players, isHost) {
           <p class="small muted">أنهي إجابة هي الصح؟</p>
           <div class="stack mt-md">
             ${opts.map((o, i) => {
-              const own = (authors[o] || []).includes(myUid);
+              const own = (authors[i] || []).includes(myUid);
               return `<button class="btn btn-secondary btn-block fib-opt" data-i="${i}" ${(mine !== undefined || own) ? 'disabled' : ''}
                 style="${mine === o ? 'background:var(--primary); color:#fff;' : ''}">${esc(o)}${own ? ' (إجابتك)' : ''}</button>`;
             }).join('')}
