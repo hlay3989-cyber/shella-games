@@ -82,7 +82,7 @@ export function createSpy(roomCode, myUid, players, isHost) {
     updateTimer();
     if (!state || !kit || !kit.amHost() || busy) return;
     const st = state, t = now();
-    const run = (p) => { busy = true; p.finally(() => { busy = false; }); };
+    const run = (p) => { busy = true; p.catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     if (st.phase === 'pick') {
       const need = kit.participants(), v = st.votes || {};
       if ((need.length && need.every(p => v[p.uid] !== undefined)) || t >= st.endsAt) run(startHints(st));
