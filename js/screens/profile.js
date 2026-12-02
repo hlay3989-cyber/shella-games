@@ -1,6 +1,6 @@
-import { getProfile, saveProfile, hasProfile } from '../core/session.js';
+import { getProfile, saveProfile, hasProfile, waitForAuth, isGoogleLinked, getUserEmail, linkWithGoogle, loginWithGoogleAndMerge } from '../core/session.js';
 import { navigate } from '../core/router.js';
-import { showToast, AVATAR_COLORS, generateAvatarSVG } from '../core/ui.js';
+import { showToast, showModal, AVATAR_COLORS, generateAvatarSVG } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
 
 export async function renderProfile(root) {
@@ -11,13 +11,24 @@ export async function renderProfile(root) {
     name: current.name || '',
     avatarId: current.avatarId ?? 1,
     color: current.color || AVATAR_COLORS[0],
-    photo: current.photo || null
+    photo: current.photo || null,
+    age: current.age || ''
   };
+  await waitForAuth();
+  const linked = isGoogleLinked();
   
   root.innerHTML = `
     <h1 class="page-title">${isFirstTime ? 'يلا نعرّف نفسك' : 'البروفايل'}</h1>
     <p class="page-subtitle">${isFirstTime ? 'اختار اسمك وصورتك عشان أصحابك يعرفوك' : 'عدل بياناتك الشخصية'}</p>
     
+    <div class="card" id="google-card" style="border:1px solid #4285F4;">
+      ${linked
+        ? `<div class="small" style="color:#4ade80;">✅ حسابك مربوط بجوجل ${escapeAttr(getUserEmail() || '')}</div>`
+        : `<div style="font-weight:bold;margin-bottom:6px;">📧 سجّل بإيميلك (جوجل)</div>
+           <p class="small muted" style="margin:0 0 10px;">عشان تحتفظ بنقاطك وتدخل من أي موبايل. لو عندك حساب قديم هيتفتح لك هو.</p>
+           <button class="btn btn-secondary btn-block" id="btn-google" style="border-color:#4285F4;color:#4285F4;">ربط / دخول بحساب جوجل</button>`}
+    </div>
+
     <div class="card center">
       <div id="avatar-preview" style="margin:0 auto 16px;width:96px;height:96px;"></div>
       <div class="hint">اختار صورتك من تحت</div>
@@ -28,6 +39,12 @@ export async function renderProfile(root) {
       <input id="name-input" class="input" maxlength="16" placeholder="مثلاً: أحمد" value="${escapeAttr(selected.name)}">
     </div>
     
+    <div class="card">
+      <label class="label">سنك (مهم)</label>
+      <input id="age-input" class="input" type="number" inputmode="numeric" min="3" max="99" placeholder="مثلاً: 25" value="${escapeAttr(selected.age)}">
+      <div class="hint">الذكاء الاصطناعي بيتعامل مع كل واحد حسب سنه (مع الأطفال بيبقى ألطف). السن بيظهر لباقي اللاعبين في الغرفة.</div>
+    </div>
+
     <div class="card">
       <label class="label">اختار شخصيتك</label>
       <div class="avatar-grid" id="avatar-grid"></div>
@@ -56,6 +73,7 @@ export async function renderProfile(root) {
   const avatarGridEl = root.querySelector('#avatar-grid');
   const colorGridEl = root.querySelector('#color-grid');
   const nameInput = root.querySelector('#name-input');
+  const ageInput = root.querySelector('#age-input');
   const photoInput = root.querySelector('#photo-input');
   
   function updatePreview() {
@@ -129,11 +147,41 @@ export async function renderProfile(root) {
     });
   }
   
+  const gBtn = root.querySelector('#btn-google');
+  if (gBtn) {
+    gBtn.addEventListener('click', async () => {
+      gBtn.disabled = true; gBtn.textContent = 'ثواني...';
+      const done = () => {
+        if (hasProfile()) { showToast('تم تسجيل الدخول', 'success'); navigate('home', {}, { replace: true }); return; }
+        const gc = root.querySelector('#google-card');
+        if (gc) gc.innerHTML = `<div class="small" style="color:#4ade80;">✅ حسابك مربوط بجوجل ${escapeAttr(getUserEmail() || '')}</div>`;
+      };
+      try {
+        await linkWithGoogle();
+        showToast('تم ربط الحساب', 'success');
+        done();
+      } catch (e) {
+        if (e && e.message === 'ACCOUNT_EXISTS') {
+          const ok = await showModal({ title: 'الحساب موجود', message: 'حساب جوجل ده عنده بيانات قبل كده. تسجّل دخول بيه؟', confirmText: 'تسجيل الدخول', cancelText: 'إلغاء' });
+          if (ok) {
+            try { await loginWithGoogleAndMerge(); done(); return; }
+            catch (err) { showToast((err && err.message) || 'فشل تسجيل الدخول', 'error'); }
+          }
+        } else {
+          showToast((e && e.message) || 'فشل الربط، جرّب تاني', 'error');
+        }
+        gBtn.disabled = false; gBtn.textContent = 'ربط / دخول بحساب جوجل';
+      }
+    });
+  }
+
   root.querySelector('#btn-save').addEventListener('click', async () => {
     const name = nameInput.value.trim();
     if (name.length < 1) { showToast('اكتب اسمك الأول', 'error'); return; }
+    const age = Math.floor(Number(ageInput.value));
+    if (!(age >= 3 && age <= 99)) { showToast('اكتب سنك (من ٣ لـ ٩٩)', 'error'); ageInput.focus(); return; }
     try {
-      await saveProfile({ name, avatarId: selected.avatarId, color: selected.color, photo: selected.photo });
+      await saveProfile({ name, age, avatarId: selected.avatarId, color: selected.color, photo: selected.photo });
       vibrate(30);
       Sound.success();
       showToast(isFirstTime ? 'أهلاً بيك!' : 'تم الحفظ', 'success');
