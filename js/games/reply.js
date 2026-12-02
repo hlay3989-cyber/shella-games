@@ -79,7 +79,7 @@ export function createReply(roomCode, myUid, players, isHost) {
   function tick() {
     updateTimer();
     if (!state || !kit || !kit.amHost() || busy) return;
-    const st = state, t = now(), run = (fn) => { busy = true; fn(st).finally(() => { busy = false; }); };
+    const st = state, t = now(), run = (fn) => { busy = true; fn(st).catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     const live = new Set(kit.participants().map(p => p.uid));
     if (st.phase === 'write') {
       const [a, b] = st.pairs[st.round - 1];
