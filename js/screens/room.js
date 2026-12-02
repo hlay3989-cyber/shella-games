@@ -232,12 +232,23 @@ export async function renderRoom(root, params) {
 }
 
 // بيحوّل الحالة من countdown لـ playing مرة واحدة بس (حتى لو أكتر من واحد حاول)
-async function requestPlay(code) {
+let playReqBusy = false;
+async function requestPlay(code, clearOld) {
+  if (playReqBusy) return;
+  playReqBusy = true;
   try {
     const { rtdb } = await initFirebase();
-    const { ref, runTransaction } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    const { ref, runTransaction, get, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    // القائد بيمسح أي بقايا من لعبة قبلها (كتابة متأخرة من بوت أو مؤقّت) قبل ما اللعبة تبدأ، عشان اللعبة الجديدة تبدأ نضيفة
+    if (clearOld) {
+      try {
+        const cur = await get(ref(rtdb, `rooms/${code}/meta/status`));
+        if (cur.val() === 'countdown') await remove(ref(rtdb, `rooms/${code}/gameState`));
+      } catch (e) {}
+    }
     await runTransaction(ref(rtdb, `rooms/${code}/meta/status`), (cur) => (cur === 'countdown' || cur === null ? 'playing' : undefined));
   } catch (e) { console.warn('تحويل اللعبة لشغالة فشل:', e); }
+  finally { playReqBusy = false; }
 }
 
 // نهاية اللعبة: بتتنفذ مرة واحدة بس حتى لو كذا لاعب نادوا عليها في نفس اللحظة
@@ -581,6 +592,22 @@ function renderUI(root, data, myUid) {
       return;
     }
 
+    // حارس: لو القائد لسه شايف "بدأنا!" بعد ٩ ثواني يبقى اللعبة اتعلقت (حالة قديمة باقية): نمسحها ونبدأ اللعبة من جديد
+    if (isHost) {
+      const codeAtStart = currentCode, objAtStart = activeGameObj;
+      setTimeout(async () => {
+        try {
+          if (currentCode !== codeAtStart || activeGameObj !== objAtStart || !content.textContent.includes('بدأنا!')) return;
+          const { rtdb } = await initFirebase();
+          const { ref, remove } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+          await remove(ref(rtdb, `rooms/${codeAtStart}/gameState`));
+          try { activeGameObj.cleanup(); } catch (e) {}
+          activeGameObj = null; gamePlayers = null;
+          rerender();
+        } catch (e) {}
+      }, 9000);
+    }
+
     // الألعاب بتدوّر على #room-content جوه العنصر اللي بنديهولها، فلازم نديها root مش content نفسه
     try {
       Promise.resolve(activeGameObj.init(root, onEnd)).catch((err) => showGameError(content, err));
@@ -610,7 +637,7 @@ function renderUI(root, data, myUid) {
         // القائد بيحول اللعبة لـ playing، ولو القائد اتأخر أكتر من 4 ثواني أي لاعب يعملها
         if (!playRequested && (isHost || elapsed >= 9)) {
           playRequested = true;
-          requestPlay(currentCode);
+          requestPlay(currentCode, isHost);
           setTimeout(() => { playRequested = false; }, 3000); // لو مجتش، نعيد المحاولة
         }
         return;
