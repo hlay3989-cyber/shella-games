@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اختبار موديلات الذكاء الاصطناعي</title>
+<style>
+  body{margin:0;padding:14px;background:#0b0b12;color:#eee;font-family:system-ui,sans-serif;font-size:15px}
+  h1{font-size:18px;margin:0 0 10px}
+  button{background:#7c5cff;color:#fff;border:0;border-radius:12px;padding:12px 18px;font-size:16px;width:100%}
+  button:disabled{opacity:.5}
+  #st{margin:10px 0;color:#9aa;font-size:13px;min-height:18px}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+  th,td{border-bottom:1px solid #2a2a3a;padding:6px 4px;text-align:right;vertical-align:top}
+  th{color:#9aa;font-weight:600}
+  .ok{color:#4ade80}.bad{color:#f87171}.mid{color:#fbbf24}
+  .s{color:#aab;font-size:12px;direction:rtl}
+  #best{margin:12px 0;padding:10px;border-radius:10px;background:#16162a;display:none;line-height:1.7}
+</style>
+</head>
+<body>
+<h1>اختبار موديلات Gemini / Gemma على مفتاحك</h1>
+<button id="go">ابدأ الاختبار</button>
+<div id="st"></div>
+<div id="best"></div>
+<table id="t"><thead><tr><th>الموديل</th><th>الحالة</th><th>الثواني</th><th>عربي سليم</th><th>عينة رد</th></tr></thead><tbody></tbody></table>
+<script type="module">
+import { loadSharedKey, getGeminiKeys } from './js/bots/ai-config.js';
+
+const SYSTEM = 'أنت كريم، شاب مصري عنده 24 سنة، مدرب لياقة من إسكندرية، بتحب المغامرات والأهلي. بتتكلم في شات غرفة ألعاب مع صحابك. اتكلم بالعامية المصرية بس، جملة أو اتنين قصار، من غير رسميات. متكررش نفس الجملة. رد على اللي اتقال فعلاً.';
+const TESTS = [
+  'أسامة: ايه يا كريمو عامل ايه',
+  'أسامة: انت شغال ايه؟\nكريم: مدرب غطس في دهب\nأسامة: بجد؟ وبتخاف من القروش؟',
+  'أسامة: هههه انت غبي يا عم مش فاهم حاجة'
+];
+const SKIP = /embed|image|imagen|veo|tts|audio|live|aqa|robotics|computer-use|deep-research|learnlm|vision|nano|banana|lyria|native/i;
+
+const $ = id => document.getElementById(id);
+const rows = $('t').querySelector('tbody');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function arabicOk(txt) {
+  const ar = (txt.match(/[؀-ۿ]/g) || []).length, la = (txt.match(/[A-Za-z]/g) || []).length;
+  const leaked = /^\s*[*•\-]|\b(User|Character|Persona|Context|Name|Task)\b\s*:/i.test(txt);
+  const formal = /(إنني|لقد |حيث أن|بالتأكيد|يسعدني|أتفق معك)/.test(txt);
+  return { ok: ar >= 3 && la <= ar / 2 && !leaked && txt.length < 300, leaked, formal };
+}
+
+async function call(key, model, mode, convo) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 40000);
+  try {
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: (mode === 2 ? SYSTEM + '\n\n' : '') + convo + '\nكريم:' }] }],
+      generationConfig: Object.assign({ maxOutputTokens: 300, temperature: 1.0 }, mode === 0 ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+    };
+    if (mode !== 2) body.systemInstruction = { parts: [{ text: SYSTEM }] };
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
+    });
+    const txt = await r.text();
+    return { status: r.status, txt };
+  } catch (e) { return { status: 0, txt: String(e && e.message) }; }
+  finally { clearTimeout(to); }
+}
+
+async function one(key, model, convo) {
+  const t0 = Date.now();
+  let mode = 0, res = await call(key, model, 0, convo);
+  if (res.status === 400) { mode = 1; res = await call(key, model, 1, convo); }
+  if (res.status === 400) { mode = 2; res = await call(key, model, 2, convo); }
+  const secs = (Date.now() - t0) / 1000;
+  if (res.status !== 200) return { status: res.status, secs, err: res.txt.replace(/\s+/g, ' ').slice(0, 90) };
+  let text = '';
+  try { const j = JSON.parse(res.txt); const parts = (((j.candidates || [])[0] || {}).content || {}).parts || []; text = parts.filter(p => p.text && !p.thought).map(p => p.text).join(' ').trim(); } catch (e) {}
+  return { status: 200, secs, text, ...arabicOk(text || '') };
+}
+
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  rows.innerHTML = '';
+  try {
+    $('st').textContent = 'بجيب المفتاح...';
+    await loadSharedKey();
+    const key = (getGeminiKeys() || [])[0];
+    if (!key) { $('st').textContent = 'مفيش مفتاح في Firebase (config/geminiKey)'; $('go').disabled = false; return; }
+    $('st').textContent = 'بجيب قائمة الموديلات...';
+    const lr = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    const lj = await lr.json();
+    const models = (lj.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => m.name.replace('models/', '')).filter(n => !SKIP.test(n));
+    $('st').textContent = `لقيت ${models.length} موديل. بجرّب كل واحد ${TESTS.length} مرات (ممكن ياخد دقايق، سيب الصفحة مفتوحة).`;
+    const results = [];
+    for (let i = 0; i < models.length; i++) {
+      const m = models[i];
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${m}</td><td colspan="4" class="s">بيجرّب...</td>`;
+      rows.appendChild(tr);
+      $('st').textContent = `(${i + 1}/${models.length}) ${m}`;
+      const outs = [];
+      for (const c of TESTS) {
+        const o = await one(key, m, c);
+        outs.push(o);
+        if (o.status === 429 || o.status === 404 || o.status === 403) break; // مفيش داعي نكمل لو الحد خلص أو الموديل مش متاح
+        await sleep(2500);
+      }
+      const good = outs.filter(o => o.status === 200);
+      const okc = good.filter(o => o.ok).length;
+      const avg = good.length ? good.reduce((a, o) => a + o.secs, 0) / good.length : null;
+      const formal = good.filter(o => o.formal).length;
+      const bad = outs.find(o => o.status !== 200);
+      const sample = (good.find(o => o.ok) || good[0] || {}).text || (bad ? 'خطأ ' + bad.status + ' ' + (bad.err || '') : '');
+      const r = { m, okc, n: TESTS.length, avg, formal, failed: outs.length - good.length };
+      results.push(r);
+      const cls = okc === TESTS.length ? 'ok' : okc > 0 ? 'mid' : 'bad';
+      tr.innerHTML = `<td>${m}</td><td class="${bad ? 'bad' : 'ok'}">${bad ? 'خطأ ' + bad.status : 'شغال'}</td><td>${avg ? avg.toFixed(1) : '-'}</td><td class="${cls}">${okc}/${TESTS.length}${formal ? ' (فصحى)' : ''}</td><td class="s">${(sample || '').replace(/</g, '&lt;').slice(0, 110)}</td>`;
+    }
+    const cand = results.filter(r => r.okc === r.n && r.failed === 0).sort((a, b) => a.avg - b.avg);
+    const box = $('best');
+    box.style.display = 'block';
+    box.innerHTML = cand.length
+      ? '<b>الأنسب (عربي سليم + بدون أخطاء، الأسرع أول):</b><br>' + cand.slice(0, 4).map(r => `• ${r.m} — ${r.avg.toFixed(1)} ثانية`).join('<br>')
+      : '<b>مفيش موديل نجح في كل الاختبارات.</b> بص على جدول "عربي سليم".';
+    $('st').textContent = 'خلصنا. صوّر الجدول وابعته.';
+  } catch (e) { $('st').textContent = 'خطأ: ' + (e && e.message); }
+  $('go').disabled = false;
+};
+</script>
+</body>
+</html>
