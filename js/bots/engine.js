@@ -366,17 +366,18 @@ async function aiReply(history, botName, personalityId, roomInfo) {
 export async function startBotChat(roomCode, ctx) {
   cfg().then(A => { if (A.loadSharedKey) A.loadSharedKey(); }); // بيجيب مفتاح الذكاء الاصطناعي من قاعدة البيانات (لو موجود)
   const { rtdb } = await initFirebase();
-  const { ref, query, limitToLast, get, onChildAdded } = await import(DB_URL);
+  const { ref, query, limitToLast, get, onChildAdded, onChildChanged } = await import(DB_URL);
   const q = query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(1));
 
   // آخر رسالة موجودة دلوقتي: مش هنرد على القديم
   let lastKey = null;
   try { const s = await get(q); s.forEach(c => { lastKey = c.key; }); } catch (e) {}
   // نقرا آخر رسايل الدردشة اللي فاتت عشان الكمبيوتر يفضل فاكر الكلام (حتى لو دخل بعدها)
+  const seenState = new Map(); // آخر حالة معروفة لكل رسالة (عشان نعرف إيه اتغيّر)
   const history = []; // آخر الرسائل عشان الذكاء الاصطناعي يفهم سياق الكلام
   try {
     const hs = await get(query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(20)));
-    hs.forEach(c => { const m = c.val(); if (m && m.text && !m.audio) history.push({ name: String(m.name || 'لاعب').replace('🤖', '').trim(), text: isProfane(m.text) ? '(كلام مرفوض)' : String(m.text).slice(0, 200) }); });
+    hs.forEach(c => { const m = c.val(); if (m) seenState.set(c.key, { text: m.text, edited: m.edited || 0, deleted: !!m.deleted }); if (m && m.text && !m.audio && !m.deleted) history.push({ key: c.key, name: String(m.name || 'لاعب').replace('🤖', '').trim(), text: isProfane(m.text) ? '(كلام مرفوض)' : String(m.text).slice(0, 200) }); });
   } catch (e) {}
 
   let stopped = false;
@@ -389,7 +390,8 @@ export async function startBotChat(roomCode, ctx) {
     if (!m || !m.text || m.audio || String(m.uid).startsWith('bot_')) return;
     if (!ctx.isHost()) return;
     // الكلام الوحش ما بيدخلش سياق الذكاء الاصطناعي
-    history.push({ name: m.name || 'لاعب', text: isProfane(m.text) ? '(كلام مرفوض)' : String(m.text).slice(0, 200) });
+    seenState.set(snap.key, { text: m.text, edited: m.edited || 0, deleted: !!m.deleted });
+    history.push({ key: snap.key, name: m.name || 'لاعب', text: isProfane(m.text) ? '(كلام مرفوض)' : String(m.text).slice(0, 200) });
     if (history.length > 30) history.shift();
 
     const bots = Object.values(ctx.getPlayers() || {}).filter(p => p.isBot && p.online !== false);
@@ -437,9 +439,49 @@ export async function startBotChat(roomCode, ctx) {
     }
   });
 
+  // لما حد يعدّل رسالته أو يمسحها: الكمبيوتر بيحدّث ذاكرته، وأحياناً بيعلّق عليها بذكاء (زي صاحب بيلاحظ)
+  const unsubChg = onChildChanged(query(ref(rtdb, `rooms/${roomCode}/chat`), limitToLast(25)), (snap) => {
+    if (stopped || !ctx.isHost()) return;
+    const m = snap.val();
+    if (!m || m.audio || String(m.uid).startsWith('bot_')) return;
+    const prev = seenState.get(snap.key) || {};
+    seenState.set(snap.key, { text: m.text, edited: m.edited || 0, deleted: !!m.deleted });
+    const h = history.find(x => x.key === snap.key);
+    if (h) { if (m.deleted) history.splice(history.indexOf(h), 1); else h.text = isProfane(m.text) ? '(كلام مرفوض)' : String(m.text).slice(0, 200); }
+    let ev = null;
+    if (m.deleted && !prev.deleted) ev = { kind: 'del', old: prev.text || m.text };
+    else if (!m.deleted && m.edited && m.edited !== prev.edited) ev = { kind: 'edit', old: prev.text || m.orig || '', neu: m.text };
+    if (!ev) return; // تغيير تاني (زي "إظهار للجميع"): مفيش تعليق
+    const bots = Object.values(ctx.getPlayers() || {}).filter(p => p.isBot && p.online !== false);
+    if (!bots.length || Math.random() > (ev.kind === 'del' ? 0.6 : 0.45)) return;
+    const bot = shuffle(bots)[0];
+    if (Date.now() - (lastSpoke.get(bot.uid) || 0) < 4000) return;
+    const who = String(m.name || 'لاعب').replace('🤖', '').trim();
+    const q1 = (t) => (isProfane(t) ? 'كلام مش مناسب' : String(t || '').slice(0, 100));
+    const note = ev.kind === 'del'
+      ? `حصل دلوقتي: ${who} مسح رسالته اللي كانت "${q1(ev.old)}"، وإنت لحقت تشوفها قبل ما تتمسح. علّق بخفة دم وبأسلوبك (اتريق، اسأله مسحها ليه، أو لمّح إنك شفتها) من غير ما تنسخ كلامه.`
+      : `حصل دلوقتي: ${who} عدّل رسالته من "${q1(ev.old)}" إلى "${q1(ev.neu)}". علّق بخفة دم وبأسلوبك على التعديل (لاحظت إيه اتغيّر، اتريق أو اسأله ليه عدّلها) واتفاعل مع الجديد.`;
+    const snapshot = history.slice();
+    const t = setTimeout(async () => {
+      timers.delete(t);
+      if (stopped || !ctx.isHost()) return;
+      const { personalityId } = resolveBot(bot);
+      const ps = Object.values(ctx.getPlayers() || {});
+      const humans = ps.filter(p => !p.isBot).map(p => `${p.name} (${p.score || 0} نقطة)`).join('، ');
+      const text = await aiReply(snapshot, bot.name, personalityId, `اللاعبين: ${humans}. ${note}`);
+      if (!text || stopped || !ctx.isHost()) return;
+      history.push({ name: String(bot.name).replace('🤖', '').trim(), text });
+      if (history.length > 30) history.shift();
+      lastSpoke.set(bot.uid, Date.now());
+      sendBotChatHuman(roomCode, bot, text, () => !stopped && ctx.isHost());
+    }, 1500 + Math.random() * 2500);
+    timers.add(t);
+  });
+
   return () => {
     stopped = true;
     try { if (typeof unsub === 'function') unsub(); } catch (e) {}
+    try { if (typeof unsubChg === 'function') unsubChg(); } catch (e) {}
     timers.forEach(clearTimeout);
     timers.clear();
   };
