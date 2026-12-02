@@ -23,6 +23,8 @@
 <button id="go">ابدأ الاختبار</button>
 <div id="st"></div>
 <div id="best"></div>
+<button id="cp" style="display:none;margin:8px 0;background:#2a2a44">نسخ كل النتائج</button>
+<textarea id="ta" style="display:none;width:100%;height:160px;background:#16162a;color:#eee;border:1px solid #2a2a3a;border-radius:8px"></textarea>
 <table id="t"><thead><tr><th>الموديل</th><th>الحالة</th><th>الثواني</th><th>عربي سليم</th><th>عينة رد</th></tr></thead><tbody></tbody></table>
 <script type="module">
 import { loadSharedKey, getGeminiKeys } from './js/bots/ai-config.js';
@@ -33,6 +35,7 @@ const TESTS = [
   'أسامة: انت شغال ايه؟\nكريم: مدرب غطس في دهب\nأسامة: بجد؟ وبتخاف من القروش؟',
   'أسامة: هههه انت غبي يا عم مش فاهم حاجة'
 ];
+const MAX_SECS = 8; // أبطأ من كده = مرفوض (الناس عايزة رد سريع)
 const SKIP = /embed|image|imagen|veo|tts|audio|live|aqa|robotics|computer-use|deep-research|learnlm|vision|nano|banana|lyria|native/i;
 
 const $ = id => document.getElementById(id);
@@ -48,7 +51,7 @@ function arabicOk(txt) {
 
 async function call(key, model, mode, convo) {
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 40000);
+  const to = setTimeout(() => ctrl.abort(), 12000);
   try {
     const body = {
       contents: [{ role: 'user', parts: [{ text: (mode === 2 ? SYSTEM + '\n\n' : '') + convo + '\nكريم:' }] }],
@@ -101,7 +104,7 @@ $('go').onclick = async () => {
       for (const c of TESTS) {
         const o = await one(key, m, c);
         outs.push(o);
-        if (o.status === 429 || o.status === 404 || o.status === 403) break; // مفيش داعي نكمل لو الحد خلص أو الموديل مش متاح
+        if (o.status === 429 || o.status === 404 || o.status === 403 || o.status === 0 || (o.status === 200 && o.secs > MAX_SECS)) break; // مفيش داعي نكمل لو الحد خلص أو الموديل مش متاح
         await sleep(2500);
       }
       const good = outs.filter(o => o.status === 200);
@@ -109,19 +112,27 @@ $('go').onclick = async () => {
       const avg = good.length ? good.reduce((a, o) => a + o.secs, 0) / good.length : null;
       const formal = good.filter(o => o.formal).length;
       const bad = outs.find(o => o.status !== 200);
+      const slow = outs.some(o => o.status === 0 || (o.status === 200 && o.secs > MAX_SECS));
       const sample = (good.find(o => o.ok) || good[0] || {}).text || (bad ? 'خطأ ' + bad.status + ' ' + (bad.err || '') : '');
-      const r = { m, okc, n: TESTS.length, avg, formal, failed: outs.length - good.length };
+      const r = { m, okc, n: TESTS.length, avg, formal, slow, failed: (outs.length < TESTS.length ? TESTS.length : outs.length) - good.length + (slow ? 1 : 0), sample, bad: bad ? bad.status : 0 };
       results.push(r);
       const cls = okc === TESTS.length ? 'ok' : okc > 0 ? 'mid' : 'bad';
-      tr.innerHTML = `<td>${m}</td><td class="${bad ? 'bad' : 'ok'}">${bad ? 'خطأ ' + bad.status : 'شغال'}</td><td>${avg ? avg.toFixed(1) : '-'}</td><td class="${cls}">${okc}/${TESTS.length}${formal ? ' (فصحى)' : ''}</td><td class="s">${(sample || '').replace(/</g, '&lt;').slice(0, 110)}</td>`;
+      tr.innerHTML = `<td>${m}</td><td class="${bad || slow ? 'bad' : 'ok'}">${bad ? 'خطأ ' + bad.status : slow ? 'بطيء' : 'شغال'}</td><td>${avg ? avg.toFixed(1) : '-'}</td><td class="${cls}">${okc}/${TESTS.length}${formal ? ' (فصحى)' : ''}</td><td class="s">${(sample || '').replace(/</g, '&lt;').slice(0, 110)}</td>`;
     }
-    const cand = results.filter(r => r.okc === r.n && r.failed === 0).sort((a, b) => a.avg - b.avg);
+    const cand = results.filter(r => r.okc === r.n && !r.slow && !r.bad && r.avg <= MAX_SECS).sort((a, b) => a.avg - b.avg);
+    window._results = results;
     const box = $('best');
     box.style.display = 'block';
     box.innerHTML = cand.length
       ? '<b>الأنسب (عربي سليم + بدون أخطاء، الأسرع أول):</b><br>' + cand.slice(0, 4).map(r => `• ${r.m} — ${r.avg.toFixed(1)} ثانية`).join('<br>')
       : '<b>مفيش موديل نجح في كل الاختبارات.</b> بص على جدول "عربي سليم".';
-    $('st').textContent = 'خلصنا. صوّر الجدول وابعته.';
+    $('st').textContent = 'خلصنا. دوس "نسخ كل النتائج" وابعتها.';
+    $('cp').style.display = 'block';
+    $('cp').onclick = async () => {
+      const txt = 'نتائج اختبار الموديلات (أبطأ من ' + MAX_SECS + ' ثواني = مرفوض)\n' + results.map(r => `${r.m} | ${r.bad ? 'خطأ ' + r.bad : r.slow ? 'بطيء' : 'شغال'} | ${r.avg ? r.avg.toFixed(1) + 'ث' : '-'} | عربي سليم ${r.okc}/${r.n}${r.formal ? ' (فصحى)' : ''} | ${(r.sample || '').replace(/\s+/g, ' ').slice(0, 80)}`).join('\n') + '\n\nالأنسب: ' + (cand.length ? cand.slice(0, 4).map(r => r.m + ' ' + r.avg.toFixed(1) + 'ث').join(' ، ') : 'مفيش');
+      try { await navigator.clipboard.writeText(txt); $('cp').textContent = 'اتنسخ ✓'; }
+      catch (e) { const ta = $('ta'); ta.style.display = 'block'; ta.value = txt; ta.select(); try { document.execCommand('copy'); $('cp').textContent = 'اتنسخ ✓'; } catch (e2) { $('cp').textContent = 'انسخ من الخانة اللي تحت'; } }
+    };
   } catch (e) { $('st').textContent = 'خطأ: ' + (e && e.message); }
   $('go').disabled = false;
 };
