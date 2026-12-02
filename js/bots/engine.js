@@ -182,6 +182,29 @@ let lastFail = '';
 // سلسلة الموديلات: اتختارت من اختبار حقيقي (عربي سليم + أقل من ثانيتين). لو واحد خلص حده أو وقع، بنكمل بالتاني.
 const MODEL_CHAIN = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-3.6-flash'];
 const modeMem = new Map();
+
+// سن اللاعبين: بنقوله للذكاء الاصطناعي عشان يتعامل مع كل واحد حسب سنه
+const ageTag = (p) => {
+  const a = Number(p && p.age), g = p && p.gender === 'f' ? 'بنت' : p && p.gender === 'm' ? 'ولد' : '';
+  const parts = [];
+  if (g) parts.push(g);
+  if (a >= 3) parts.push(a < 13 ? `${a} سنين، طفل` : a < 18 ? `${a} سنة، مراهق` : `${a} سنة`);
+  return parts.join('، ');
+};
+const humansLine = (ps) => ps.filter(p => !p.isBot).map(p => { const t = ageTag(p); return `${p.name} (${t ? t + '، ' : ''}${p.score || 0} نقطة)`; }).join('، ');
+function speakerNote(ps, history) {
+  const last = (history || [])[(history || []).length - 1];
+  const p = last && ps.find(x => !x.isBot && x.name === last.name);
+  if (!p) return '';
+  const a = Number(p.age);
+  let n = '';
+  if (p.gender === 'f') n += ` اللي بيكلمك دلوقتي (${p.name}) أنثى: خاطبها بصيغة المؤنث (إنتي، ليكي، عملتي).`;
+  else if (p.gender === 'm') n += ` اللي بيكلمك دلوقتي (${p.name}) ذكر: خاطبه بصيغة المذكر (إنت، ليك، عملت).`;
+  if (a >= 3 && a < 13) n += ` وهو طفل عنده ${a} سنين: اتكلم معاه بلطف وبساطة وشجّعه، من غير أي هزار تقيل ولا تريقة ولا شتيمة ولا كلام مش مناسب للأطفال.`;
+  else if (a >= 13 && a < 18) n += ` وهو مراهق عنده ${a} سنة: هزار خفيف ومن غير ألفاظ جارحة.`;
+  return n;
+}
+
 async function geminiReply(system, convo, name) {
   const A = await cfg();
   const keys = A.getGeminiKeys ? A.getGeminiKeys() : (A.getGeminiKey && A.getGeminiKey() ? [A.getGeminiKey()] : []);
@@ -363,6 +386,7 @@ async function aiReply(history, botName, personalityId, roomInfo) {
     'لو حد سألك بجد وبجدية إنت بوت ولا إنسان، متنكرش: قول بهزار وبأسلوبك إنك لاعب كمبيوتر في الغرفة. غير كده اتصرف كإنك الشخص ده بالظبط. ' +
     'الهزار التقيل بين الأصحاب مسموح: ممكن تقول "غبي" أو "عبيط" أو "أهطل" أو "متخلف" أو "مش بتفهم حاجة" بشكل مزاح، وترد على اللي يهزر معاك بنفس المستوى. ' +
     'ممنوع تماماً أي شتيمة فيها الأهل (أم أو أب أو أخت)، أو أي عضو حساس في الجسم، أو أي كلام جنسي. ولو حد قالها إنت مش هتردها، هتزعل وتعنّفه بجد. ' +
+    'اتعامل مع كل لاعب حسب جنسه (ولد/بنت) وسنه المكتوبين جنب اسمه، وخاطب البنت بصيغة المؤنث والولد بصيغة المذكر دايماً: الأطفال (أقل من ١٣ سنة) اتكلم معاهم بلطف وبساطة وبكلمات سهلة، ومفيش هزار تقيل ولا شتيمة ولا تريقة ولا أي موضوع مش مناسب لسنهم نهائياً، حتى لو الباقيين بيهزروا، والقاعدة دي تغلب أي هزار مسموح فوق. المراهقين هزار خفيف من غير ألفاظ جارحة. ' +
     'اكتب بالعامية المصرية الحقيقية مش الفصحى أبداً. أمثلة على النبرة بس (متنسخهاش): "يا عم ده إنت مش هتجيب نقطة النهاردة 😂" / "استنى بس أفتكر الاسم... ده كان في فيلم قديم" / "والله ما فاهم إنت بتهرّج ولا بتتكلم جد" / "ماشي يا سيدي، بس هتسيبلي الجولة الجاية".';
   const convo = history.slice(-5).map(h => `${h.name}: ${h.text}`).join('\n');
   const prompt = `${convo}\n${name}:`;
@@ -436,9 +460,9 @@ export async function startBotChat(roomCode, ctx) {
         let text = null;
         if (!reply.blocked) {
           const ps = Object.values(ctx.getPlayers() || {});
-          const humans = ps.filter(p => !p.isBot).map(p => `${p.name} (${p.score || 0} نقطة)`).join('، ');
+          const humans = humansLine(ps);
           const mates = ps.filter(p => p.isBot && p.uid !== bot.uid).map(p => String(p.name).replace('🤖', '').trim()).join('، ');
-          const info = `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}`;
+          const info = `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}.${speakerNote(ps, snapshot)}`;
           text = await aiReply(snapshot, bot.name, personalityId, info);
           if (!text) { await new Promise(r => setTimeout(r, 2500)); if (!stopped) text = await aiReply(snapshot, bot.name, personalityId, info); } // محاولة تانية لو أول مرة فشلت
         }
@@ -481,7 +505,7 @@ export async function startBotChat(roomCode, ctx) {
       if (stopped || !ctx.isHost()) return;
       const { personalityId } = resolveBot(bot);
       const ps = Object.values(ctx.getPlayers() || {});
-      const humans = ps.filter(p => !p.isBot).map(p => `${p.name} (${p.score || 0} نقطة)`).join('، ');
+      const humans = humansLine(ps);
       const text = await aiReply(snapshot, bot.name, personalityId, `اللاعبين: ${humans}. ${note}`);
       if (!text || stopped || !ctx.isHost()) return;
       history.push({ name: String(bot.name).replace('🤖', '').trim(), text });
