@@ -135,8 +135,8 @@ export function createWhoAmI(roomCode, myUid, players, isHost) {
       else if (ok === false) up = st.p2 ? finishPlayer(st.turn, 'out', logSet(ln, { ...cur, a: 'n' })) : { ...logSet(ln, { ...cur, a: 'n' }), ...turnUpdate(st, done) };
     }
     if (!up) return; procKey = pk;
-    if (after) { busy = true; writeRoom(roomCode, up).then(() => settle(after)).finally(() => { busy = false; }); }
-    else writeRoom(roomCode, up);
+    if (after) { busy = true; writeRoom(roomCode, up).then(() => settle(after)).catch(e => { procKey = ''; console.warn('whoami step failed, will retry', e); }).finally(() => { busy = false; }); }
+    else writeRoom(roomCode, up).catch(e => { procKey = ''; console.warn('whoami write failed, will retry', e); });
   }
 
   function tick() {
@@ -144,7 +144,7 @@ export function createWhoAmI(roomCode, myUid, players, isHost) {
     if (!state || !kit || !kit.amHost()) return;
     const st = state, t = now();
     if (busy) return;
-    const run = (fn) => { busy = true; fn(st).finally(() => { busy = false; }); };
+    const run = (fn) => { busy = true; fn(st).catch(e => { doneKey = ''; console.warn('whoami step failed, will retry', e); }).finally(() => { busy = false; }); };
     if (st.phase === 'pick') {
       const need = kit.participants(), v = st.votes || {};
       if ((need.length && need.every(p => v[p.uid] !== undefined)) || t >= st.endsAt) run(startPlay);
