@@ -33,6 +33,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
   let iceList = STUN, m = null, rtdb = null, joined = false, micOn = true, deaf = false, onlyHost = false, local = null, dead = false;
   let voiceSet = {}, vctl = {}, vself = {}, peers = {}, mutedPeers = {}, speaking = {}, actx = null, unsubs = [], meter = null, rosterTimer = null;
   let els = {}, avs = {}, menu = null, avUi = null;
+  let lastRe = 0, reTimer = null, wasConn = null, netOff = null;
   const hostUid = () => (getHostUid ? getHostUid() : null), amHost = () => hostUid() === me;
   // مين صوته بيوصل لمين (الإعدادات الشخصية + تحكم القائد)
   const audible = (x, y) => {
@@ -71,7 +72,16 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     };
     setTimeout(applyAudio, 0);
     pc.onicecandidate = (e) => { if (!e.candidate) return; const j = JSON.stringify(e.candidate); if (p.sent) pushCand(u, p, j); else p.cq.push(j); };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { say(`الصوت مع ${nameOf(u)} فصل`); if (p.init) retry(u); } paint(); };
+    pc.onconnectionstatechange = () => {
+      const st = pc.connectionState;
+      if (st === 'failed') { say(`الصوت مع ${nameOf(u)} فصل`); if (p.init) retry(u); }
+      // الشبكة اتغيرت (واي فاي ← موبايل): الاتصال بيبقى disconnected. لو فضل كده نعيد الاتصال لوحدنا
+      if (st === 'disconnected') {
+        setTimeout(() => { if (!dead && joined && peers[u] === p && pc.connectionState !== 'connected') { if (p.init) retry(u); } }, 5000);
+        setTimeout(() => { if (!dead && joined && peers[u] === p && pc.connectionState !== 'connected') reannounce(); }, 20000);
+      }
+      paint();
+    };
     return pc;
   }
   function pushCand(u, p, j) { try { m.set(m.push(refOf(`${nodeFor(u)}/${p.init ? 'c1' : 'c2'}`)), j); } catch (e) {} }
@@ -122,6 +132,20 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     Object.keys(peers).forEach(u => { if (!voiceSet[u]) closePeer(u, false); });
     paint();
   }
+
+  // لما النت يتغير أو يرجع: بنجدد حضورنا في الصوت ونعيد الاتصال بالكل لوحدنا (من غير ريفريش)
+  async function reannounce() {
+    if (!joined || dead || !m) return;
+    const t = Date.now(); if (t - lastRe < 4000) return; lastRe = t;
+    Object.keys(peers).forEach(u => { if (u !== '__me') closePeer(u, true); });
+    try {
+      const mine = refOf(`voice/${me}`); await m.set(mine, Date.now()); m.onDisconnect(mine).remove(); m.onDisconnect(refOf(`vself/${me}`)).remove();
+      publish();
+    } catch (e) { return; }
+    reconcile();
+    try { if (actx && actx.state === 'suspended') actx.resume(); } catch (e) {}
+  }
+  const netBack = () => { clearTimeout(reTimer); reTimer = setTimeout(reannounce, 1500); };
 
   // ---------- دخول / خروج ----------
   async function join() {
@@ -318,6 +342,11 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
       unsubs.push(m.onValue(refOf('voice'), (snap) => { voiceSet = snap.val() || {}; if (!joined) paint(); else reconcile(); }));
       unsubs.push(m.onValue(refOf('vctl'), (snap) => { vctl = snap.val() || {}; applyAudio(); paint(); }));
       unsubs.push(m.onValue(refOf('vself'), (snap) => { vself = snap.val() || {}; applyAudio(); paint(); }));
+      // رجوع اتصال Firebase بعد قطع (تغيير الشبكة) = نعيد الصوت لوحدنا
+      unsubs.push(m.onValue(m.ref(rtdb, '.info/connected'), (s2) => { const c = s2.val() === true; if (c && wasConn === false) netBack(); wasConn = c; }));
+      window.addEventListener('online', netBack);
+      try { if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', netBack); } catch (e) {}
+      netOff = () => { window.removeEventListener('online', netBack); try { navigator.connection && navigator.connection.removeEventListener('change', netBack); } catch (e) {} };
       let sig = ''; rosterTimer = setInterval(() => { const n = Object.keys(roster()).sort().join(); if (n !== sig) { sig = n; paint(); } }, 1000);
     } catch (e) {}
   })();
@@ -326,6 +355,6 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
   return {
     join, leave, setMic, setDeaf, setOnlyHost, mutePeer, ctl, ctlAll,
     state: () => ({ joined, micOn, deaf, peers: Object.fromEntries(Object.entries(peers).map(([u, p]) => [u, p.pc ? p.pc.connectionState : 'new'])), speaking, audible: (x, y) => audible(x, y) }),
-    async dispose() { dead = true; unsubs.forEach(f => { try { f(); } catch (e) {} }); clearInterval(rosterTimer); closeMenu(); await leave(); if (els.wrap) els.wrap.remove(); els = {}; avs = {}; }
+    async dispose() { dead = true; clearTimeout(reTimer); try { netOff && netOff(); } catch (e) {} unsubs.forEach(f => { try { f(); } catch (e) {} }); clearInterval(rosterTimer); closeMenu(); await leave(); if (els.wrap) els.wrap.remove(); els = {}; avs = {}; }
   };
 }
