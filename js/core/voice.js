@@ -33,7 +33,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
   let iceList = STUN, m = null, rtdb = null, joined = false, micOn = true, deaf = false, onlyHost = false, local = null, dead = false;
   let voiceSet = {}, vctl = {}, vself = {}, peers = {}, mutedPeers = {}, speaking = {}, actx = null, unsubs = [], meter = null, rosterTimer = null;
   let els = {}, avs = {}, menu = null, avUi = null;
-  let lastRe = 0, reTimer = null, wasConn = null, netOff = null;
+  let lastRe = 0, reTimer = null, wasConn = null, netOff = null, selfTimer = null;
   const hostUid = () => (getHostUid ? getHostUid() : null), amHost = () => hostUid() === me;
   // مين صوته بيوصل لمين (الإعدادات الشخصية + تحكم القائد)
   const audible = (x, y) => {
@@ -133,26 +133,43 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     paint();
   }
 
-  // لما النت يتغير أو يرجع: بنجدد حضورنا في الصوت ونعيد الاتصال بالكل لوحدنا (من غير ريفريش)
+  // لما النت يتغير أو يرجع: بنخرج من الصوت وندخل تاني تلقائياً (زي ما بتعمل بإيدك) ونحافظ على كتم المايك والسماعة
+  let busyRe = false, holdMic = false, keptMic = null;
   async function reannounce() {
-    if (!joined || dead || !m) return;
+    if (!joined || dead || !m || busyRe) return;
     const t = Date.now(); if (t - lastRe < 4000) return; lastRe = t;
-    Object.keys(peers).forEach(u => { if (u !== '__me') closePeer(u, true); });
+    busyRe = true;
+    const keep = { micOn, deaf, onlyHost };
     try {
-      const mine = refOf(`voice/${me}`); await m.set(mine, Date.now()); m.onDisconnect(mine).remove(); m.onDisconnect(refOf(`vself/${me}`)).remove();
-      publish();
-    } catch (e) { return; }
-    reconcile();
-    try { if (actx && actx.state === 'suspended') actx.resume(); } catch (e) {}
+      holdMic = true;
+      await Promise.race([leave(), new Promise(r => setTimeout(r, 4000))]);
+      holdMic = false;   // لو النت لسه مش راجع ما نعلقش
+      if (dead) return;
+      await join();
+      if (joined) {
+        micOn = keep.micOn; deaf = keep.deaf; onlyHost = keep.onlyHost;
+        try { local && local.getAudioTracks().forEach(tr => { tr.enabled = micOn; }); } catch (e) {}
+        publish(); applyAudio(); paint();
+      }
+    } catch (e) {} finally { busyRe = false; holdMic = false; }
   }
-  const netBack = () => { clearTimeout(reTimer); reTimer = setTimeout(reannounce, 1500); };
+  // لما الشبكة تتغير: نجبر Firebase يفتح اتصال جديد فوراً (بدل ما يستنى القديم الميت يتأخر) وبعدين نجدد الصوت
+  const netBack = () => {
+    clearTimeout(reTimer);
+    try { if (m && m.goOffline && rtdb) { m.goOffline(rtdb); m.goOnline(rtdb); } } catch (e) {}
+    reTimer = setTimeout(reannounce, 2500);
+  };
 
   // ---------- دخول / خروج ----------
   async function join() {
     if (joined || dead) return;
     if (!window.RTCPeerConnection || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say('المتصفح ده مش بيدعم الصوت'); return; }
-    try { local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); }
-    catch (e) { say('مقدرتش أفتح المايك — اسمح للمتصفح باستخدامه'); return; }
+    if (keptMic && keptMic.getAudioTracks().some(t => t.readyState === 'live')) { local = keptMic; keptMic = null; }   // إعادة الدخول التلقائية: بنكمل بنفس المايك من غير ما نطلب إذن تاني
+    else {
+      keptMic = null;
+      try { local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); }
+      catch (e) { say('مقدرتش أفتح المايك — اسمح للمتصفح باستخدامه'); return; }
+    }
     try { actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); const s = actx.createMediaStreamSource(local); peers.__me = {}; els.localAn = actx.createAnalyser(); els.localAn.fftSize = 512; s.connect(els.localAn); } catch (e) {}
     delete peers.__me;
     iceList = await loadIce();
@@ -167,7 +184,8 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     if (!joined && !local) return; joined = false;
     clearInterval(meter); meter = null;
     Object.keys(peers).forEach(u => closePeer(u, true));
-    try { local && local.getTracks().forEach(t => t.stop()); } catch (e) {} local = null;
+    if (holdMic) keptMic = local; else { try { local && local.getTracks().forEach(t => t.stop()); } catch (e) {} }
+    local = null;
     try { actx && actx.close(); } catch (e) {} actx = null; els.localAn = null;
     try { await m.set(refOf(`voice/${me}`), null); await m.set(refOf(`vself/${me}`), null); } catch (e) {}
     speaking = {}; paint();
@@ -342,6 +360,8 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
       unsubs.push(m.onValue(refOf('voice'), (snap) => { voiceSet = snap.val() || {}; if (!joined) paint(); else reconcile(); }));
       unsubs.push(m.onValue(refOf('vctl'), (snap) => { vctl = snap.val() || {}; applyAudio(); paint(); }));
       unsubs.push(m.onValue(refOf('vself'), (snap) => { vself = snap.val() || {}; applyAudio(); paint(); }));
+      // حارس: لو إحنا داخلين الصوت بس حضورنا اتمسح من السيرفر (بسبب قطع الشبكة)، نرجّعه تلقائياً
+      selfTimer = setInterval(() => { if (joined && !dead && wasConn === true && !voiceSet[me]) reannounce(); }, 3000);
       // رجوع اتصال Firebase بعد قطع (تغيير الشبكة) = نعيد الصوت لوحدنا
       unsubs.push(m.onValue(m.ref(rtdb, '.info/connected'), (s2) => { const c = s2.val() === true; if (c && wasConn === false) netBack(); wasConn = c; }));
       window.addEventListener('online', netBack);
@@ -355,6 +375,6 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
   return {
     join, leave, setMic, setDeaf, setOnlyHost, mutePeer, ctl, ctlAll,
     state: () => ({ joined, micOn, deaf, peers: Object.fromEntries(Object.entries(peers).map(([u, p]) => [u, p.pc ? p.pc.connectionState : 'new'])), speaking, audible: (x, y) => audible(x, y) }),
-    async dispose() { dead = true; clearTimeout(reTimer); try { netOff && netOff(); } catch (e) {} unsubs.forEach(f => { try { f(); } catch (e) {} }); clearInterval(rosterTimer); closeMenu(); await leave(); if (els.wrap) els.wrap.remove(); els = {}; avs = {}; }
+    async dispose() { dead = true; clearTimeout(reTimer); clearInterval(selfTimer); try { netOff && netOff(); } catch (e) {} unsubs.forEach(f => { try { f(); } catch (e) {} }); clearInterval(rosterTimer); closeMenu(); await leave(); if (els.wrap) els.wrap.remove(); els = {}; avs = {}; }
   };
 }
