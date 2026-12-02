@@ -26,6 +26,7 @@ const CSS = `
 .wc-head .wc-title{font-weight:700;font-size:16px;line-height:1.2}
 .wc-head .wc-subt{font-size:12px;color:var(--sub)}
 .wc-body{min-width:0}.wc-mark{font-size:11px;margin-top:3px;color:#fbbf24}.wc-text.del{opacity:.55;text-decoration:line-through}.wc-del{font-style:italic;opacity:.75;font-size:14px}.wc-orig{font-size:11px;opacity:.85;border-inline-start:2px solid #fbbf24;padding-inline-start:6px;margin-top:4px;white-space:pre-wrap}.wc-row.gone{display:none}
+.wc-av.img,.wc-seen i.img{background:none!important;padding:0;overflow:hidden}.wc-av.img>*,.wc-seen i.img>*{width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;border-radius:50%;margin:0}.wc-av.img>*{font-size:13px}.wc-seen i.img>*{font-size:8px}
 .wc-vbar{display:none;flex:none;direction:ltr;padding:0 8px;background:var(--head);border-bottom:1px solid rgba(127,127,127,.15)}.wc-vbar.has{display:flex}
 .wc-msgs{flex:1;overflow-y:auto;overflow-x:hidden;padding:10px 10px 6px;display:flex;flex-direction:column;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative}
 .wc-day{align-self:center;color:var(--sub);font-size:12px;padding:2px 10px;margin:10px 0 4px}
@@ -385,6 +386,21 @@ export function initChat(roomCode) {
   // بنجمّع طلبات تحديث "تم القراءة" عشان ما نعيد الرسم مع كل تغيير في اللاعبين
   let seenTimer = null;
   function renderSeenSoon() { if (seenTimer) return; seenTimer = setTimeout(() => { seenTimer = null; if (!S.stopped) renderSeen(); }, 300); }
+  // صور البروفايل (نفس اللي في باقي الموقع) بدل أول حرف من الاسم
+  let avUi = null;
+  const firstChar = (n) => Array.from(String(n || '؟').replace('🤖', '').trim())[0] || '؟';
+  function paintAv(node, pl, name) {
+    if (avUi) { try { node.innerHTML = avUi(pl, 'avatar-sm'); node.classList.add('img'); return; } catch (e) {} }
+    node.classList.remove('img'); node.textContent = firstChar(name);
+  }
+  const avData = (m) => Object.assign({}, m, S.players[m.uid] || {});
+  function repaintAvatars() {
+    S.rows.forEach(r => { if (r._av && r._m) paintAv(r._av, avData(r._m), r._m.name); });
+    S.rows.forEach(r => { if (r._seen) r._seen._sig = null; });
+    renderSeen();
+  }
+  import('./ui.js').then(u => { if (u.renderAvatar && !S.stopped) { avUi = u.renderAvatar; repaintAvatars(); } }).catch(() => {});
+
   function renderSeen() {
     const me = getUid();
     const rowsArr = [...S.rows.entries()]; // مرتبة زمنياً
@@ -401,14 +417,15 @@ export function initChat(roomCode) {
     rowsArr.forEach(([k, row]) => {
       const box = row._seen; if (!box) return;
       const uids = perKey.get(k) || [];
-      const sigK = uids.join(',') + '|' + uids.map(u => (S.players[u] || {}).name || '').join(',');
+      const sigK = uids.join(',') + '|' + uids.map(u => { const p = S.players[u] || {}; return (p.name || '') + ':' + (p.avatarId || '') + ':' + (p.photo ? String(p.photo).length : 0) + (avUi ? 'i' : ''); }).join(',');
       if (box._sig === sigK) return;            // مفيش تغيير: ما نلمسش الشاشة (بيخفف الهنج)
       box._sig = sigK;
       box.textContent = '';
       uids.forEach(uid => {
         const p = S.players[uid] || {};
-        const dot = el('i', null, String(p.name || '؟').trim().slice(0, 1));
+        const dot = el('i', null, '');
         dot.style.background = (p.color && /^#[0-9a-f]{3,8}$/i.test(p.color)) ? p.color : nameColor(uid);
+        paintAv(dot, Object.assign({ uid }, p), p.name);
         dot.title = p.name || '';
         box.appendChild(dot);
       });
@@ -426,7 +443,8 @@ export function initChat(roomCode) {
     const first = S.players[who[0]] || {};
     const names = who.map(u => (S.players[u] || {}).name || 'لاعب');
     const av = $('.wc-av', typingEl);
-    av.textContent = String(first.name || '؟').trim().slice(0, 1);
+    const sg = who[0] + ':' + (first.avatarId || '') + ':' + (first.photo ? String(first.photo).length : 0) + (avUi ? 'i' : '');
+    if (av._sg !== sg) { av._sg = sg; paintAv(av, Object.assign({ uid: who[0] }, first), first.name); } // بنرسم الصورة بس لو اتغيّرت (مش كل ثانية)
     av.style.background = (first.color && /^#[0-9a-f]{3,8}$/i.test(first.color)) ? first.color : nameColor(who[0]);
     $('.wc-typing-who', typingEl).textContent = names.length > 2 ? 'كذا واحد بيكتبوا...' : names.join(' و ') + (names.length > 1 ? ' بيكتبوا...' : ' بيكتب...');
     const stick = nearBottom(200);
@@ -731,8 +749,9 @@ export function initChat(roomCode) {
     if (grouped && prevRow) prevRow.classList.remove('last');
 
     if (!mine) {
-      const av = el('div', 'wc-av' + (grouped ? ' ghost' : ''), String(m.name || '؟').trim().slice(0, 1));
+      const av = el('div', 'wc-av' + (grouped ? ' ghost' : ''), '');
       av.style.background = colorFor(m);
+      row._av = av; paintAv(av, avData(m), m.name);
       row.appendChild(av);
     }
     const bub = el('div', 'wc-bub');
@@ -782,6 +801,8 @@ export function initChat(roomCode) {
       // اللاعبين (للأسماء والألوان وعدد المتصلين)
       S.unsubs.push(onValue(ref(rtdb, `rooms/${roomCode}/players`), (snap) => {
         S.players = snap.val() || {};
+        const avSig = JSON.stringify(Object.values(S.players).map(p => p && [p.uid, p.avatarId, p.photo ? String(p.photo).length : 0]));
+        if (avSig !== S._avSig) { S._avSig = avSig; repaintAvatars(); }
         const online = Object.values(S.players).filter(p => p && p.online !== false).length;
         subt.innerHTML = `الغرفة <bdi>${String(roomCode).replace(/[^A-Za-z0-9]/g, '')}</bdi> · ${online} متصل`;
         renderSeenSoon(); renderTyping();
