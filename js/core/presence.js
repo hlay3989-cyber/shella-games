@@ -173,7 +173,7 @@ export async function joinRoom(code, profile, knownMeta = null) {
   if (Object.keys(players).length >= MAX_PLAYERS) throw new Error('ROOM_FULL');
   
   const newPlayer = {
-    uid, name: profile.name, avatarId: profile.avatarId, color: profile.color, photo: profile.photo || null,
+    uid, name: profile.name, avatarId: profile.avatarId, color: profile.color, photo: profile.photo || null, ...(Number(profile.age) >= 3 ? { age: Number(profile.age) } : {}), ...(profile.gender === 'm' || profile.gender === 'f' ? { gender: profile.gender } : {}),
     joinedAt: Date.now(), score: 0
   };
   
