@@ -89,7 +89,7 @@ export function createJustOne(roomCode, myUid, players, isHost) {
   function tick() {
     updateTimer();
     if (!state || !kit || !kit.amHost() || busy) return;
-    const st = state, t = now(), run = (fn) => { busy = true; fn(st).catch(() => {}).finally(() => { busy = false; }); };
+    const st = state, t = now(), run = (fn) => { busy = true; fn(st).catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     const live = new Set(kit.participants().map(p => p.uid)), gz = (st.guessers || [])[st.round - 1];
     if (st.phase === 'clue') {
       const need = [...live].filter(u => u !== gz);
