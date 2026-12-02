@@ -174,92 +174,85 @@ function diag(msg) {
     setTimeout(() => d.remove(), 120000);
   } catch (e) {}
 }
-const keyPausedUntil = new Map(); // كل مفتاح له راحة لوحده لما حده المجاني يخلص
+const keyPausedUntil = new Map(); // مفتاح|موديل => وقت الراحة (كل موديل ليه حصة يومية لوحده)
 let keyRot = 0;
-// بيجرّب مفاتيح Gemini واحد ورا التاني (مفاتيح كتير = حد مجاني أكبر). أي مفتاح خلص حده بيرتاح 5 دقايق.
+let lastFail = '';
+// سلسلة الموديلات: اتختارت من اختبار حقيقي (عربي سليم + أقل من ثانيتين). لو واحد خلص حده أو وقع، بنكمل بالتاني.
+const MODEL_CHAIN = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-3.6-flash'];
+const modeMem = new Map();
 async function geminiReply(system, convo, name) {
   const A = await cfg();
   const keys = A.getGeminiKeys ? A.getGeminiKeys() : (A.getGeminiKey && A.getGeminiKey() ? [A.getGeminiKey()] : []);
   if (!keys.length) return null;
-  const start = keyRot++ % keys.length;
-  const deadline = Date.now() + 30000; // مهما كان عدد المفاتيح: أقصى انتظار 9 ثواني وبعدها الرد الاحتياطي
-  for (let i = 0; i < keys.length; i++) {
-    if (Date.now() > deadline - 3000) break;
-    const k = keys[(start + i) % keys.length];
-    const r = await geminiOne(system, convo, name, k, deadline);
-    if (r) return r;
+  // لو كتبت أسماء موديلات في Firebase (config/geminiModel) بتتقدّم على السلسلة. أسماء Gemma بتتتجاهل (مزحومة وبتسرّب تفكير).
+  const fb = A.getGeminiModel ? String(A.getGeminiModel() || '') : '';
+  const extra = fb.split(/[\s,;]+/).filter(m => m && !/gemma/i.test(m));
+  const chain = [...new Set(extra.concat(MODEL_CHAIN))];
+  const deadline = Date.now() + 15000; // أقصى انتظار 15 ثانية في كل المحاولات
+  const rot = keyRot++;
+  const head = chain.slice(0, 3), r0 = rot % head.length; // أول 3 موديلات بنوزّع عليهم الحمل
+  const order = head.slice(r0).concat(head.slice(0, r0), chain.slice(3));
+  lastFail = '';
+  for (const model of order) {
+    for (let i = 0; i < keys.length; i++) {
+      if (Date.now() > deadline - 1500) { diag('نسخة v42 | الوقت خلص | ' + lastFail); return null; }
+      const k = keys[(rot + i) % keys.length];
+      if (Date.now() < (keyPausedUntil.get(k + '|' + model) || 0)) continue;
+      const out = await geminiOne(system, convo, name, k, model, Math.min(6000, deadline - Date.now()));
+      if (out) return out;
+    }
   }
+  diag('نسخة v42 | كل الموديلات فشلت | آخر سبب: ' + lastFail);
   return null;
 }
-async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
-  let GEMINI_MODEL = modelOverride || ((await cfg()).getGeminiModel ? (await cfg()).getGeminiModel() : '') || 'gemma-4-31b-it'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
-  if (!GEMINI_KEY || typeof fetch !== 'function') return null; // مفيش مفتاح Gemini: نكمل بالاحتياطي من غير إزعاج
-  if (Date.now() < (keyPausedUntil.get(GEMINI_KEY + '|' + GEMINI_MODEL) || 0)) return null; // الموديل ده مرتاح على المفتاح ده
-  const t0 = Date.now();
+async function geminiOne(system, convo, name, KEY, MODEL, ms) {
+  if (!KEY || typeof fetch !== 'function') return null;
+  const pk = KEY + '|' + MODEL;
+  const pause = (sec) => keyPausedUntil.set(pk, Date.now() + sec * 1000);
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), Math.max(1500, Math.min(28000, (deadline || Date.now() + 28000) - Date.now()))); // أقصى 7 ثواني للمحاولة الواحدة
+  const to = setTimeout(() => ctrl.abort(), Math.max(1500, ms));
   try {
-    // mode 0: عادي + thinkingBudget=0 | mode 1: من غير thinking | mode 2: الشخصية جوه الرسالة نفسها (لموديلات Gemma اللي مبتقبلش systemInstruction)
-    const call = (mode) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+    // mode 0: عادي + thinkingBudget=0 | mode 1: من غير thinking | mode 2: الشخصية جوه الرسالة
+    const call = (mode) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
       method: 'POST', signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY },
       body: JSON.stringify(Object.assign({
-        contents: [{ role: 'user', parts: [{ text: (mode === 2 ? system + '\n\n' : '') + convo + `\n\n(فكّر براحتك لو عايز، لكن الرد النهائي لازم يتكتب بين علامتين بالشكل ده بالظبط: [[ الرد هنا ]] — بالعامية المصرية بالحروف العربي، جملة أو اتنين بس، ومفيش أي حاجة تانية جوه العلامتين.)\n${name}:` }] }],
-        generationConfig: Object.assign({ maxOutputTokens: 900, temperature: 1.0 }, mode === 0 ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+        contents: [{ role: 'user', parts: [{ text: (mode === 2 ? system + '\n\n' : '') + convo + `\n${name}:` }] }],
+        generationConfig: Object.assign({ maxOutputTokens: 300, temperature: 1.0 }, mode === 0 ? { thinkingConfig: { thinkingBudget: 0 } } : {})
       }, mode === 2 ? {} : { systemInstruction: { parts: [{ text: system }] } }))
     });
-    const gemma = () => /gemma/i.test(GEMINI_MODEL);
-    let mode = modeMem.get(GEMINI_MODEL) ?? 0; // نفتكر الطريقة اللي نفعت مع الموديل ده
+    let mode = modeMem.get(MODEL) ?? 0;
     let res = await call(mode);
-    if (res.status === 400 && mode === 0) { mode = 1; res = await call(1); } // لو الموديل مش بيقبل إعداد التفكير نجرّب من غيره
-    if (res.status === 400 && mode === 1) { mode = 2; res = await call(2); } // لو مش بيقبل systemInstruction نحط الشخصية في الرسالة
-    if (res.ok) modeMem.set(GEMINI_MODEL, mode);
-    if (res.status === 404 && gemma()) { // اسم Gemma غلط: ندوّر على اسمه الحقيقي
-      const gl = await discoverGemma(GEMINI_KEY);
-      if (gl.length && gl[0] !== GEMINI_MODEL) { GEMINI_MODEL = gl[0]; modelOverride = gl[0]; res = await call(mode); if (res.status === 400) { mode = 2; res = await call(2); } }
-    }
-    // Google مشغولة (503) أو حد الدقيقة (429): نستنى شوية ونعيد مرة
-    if (res.status === 503) { await new Promise(r => setTimeout(r, 800)); res = await call(mode); } // مشغولة: إعادة واحدة بس
-    // لسه مشغولة أو الاسم اتقفل: نجرّب موديلين تانيين من نفس المفتاح
-    // لو الموديل مزحوم (503): نجرّب موديل Gemma تاني بس (مفيش Gemini)
-    if (res.status === 503 && gemma()) {
-      const others = (await discoverGemma(GEMINI_KEY)).filter(m => m !== GEMINI_MODEL).slice(0, 2);
-      for (const m of others) {
-        GEMINI_MODEL = m; res = await call(modeMem.get(m) ?? 1);
-        if (res.status === 400) res = await call(2);
-        if (res.ok) { modelOverride = m; break; }
-      }
-    }
-    if (res.status === 429) { // حد الاستخدام: لو يومي نرتاح نص ساعة، ولو في الدقيقة نرتاح دقيقة بس (ونوري السبب على الشاشة)
+    if (res.status === 400 && mode === 0) { mode = 1; res = await call(1); }
+    if (res.status === 400 && mode === 1) { mode = 2; res = await call(2); }
+    if (res.ok) modeMem.set(MODEL, mode);
+    if (res.status === 429) {
       let body = ''; try { body = await res.text(); } catch (e) {}
       const daily = /PerDay|per day|daily/i.test(body) && !/PerMinute/i.test(body);
-      keyPausedUntil.set(GEMINI_KEY + '|' + GEMINI_MODEL, Date.now() + (daily ? 30 * 60 * 1000 : 60 * 1000));
-      diag('Gemini 429 ' + (daily ? '(الحد اليومي خلص)' : '(حد الدقيقة)') + ' [' + GEMINI_MODEL + '] ...' + String(GEMINI_KEY).slice(-4) + ' ' + body.replace(/\s+/g, ' ').slice(0, 120));
+      pause(daily ? 30 * 60 : 60);
+      lastFail = MODEL + ' 429 ' + (daily ? 'يومي' : 'دقيقة');
       return null;
-    } // الحد خلص: نرتاح 5 دقايق ونستخدم الاحتياطي
-    if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
-    const j = await res.json();
-    if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
-    const parts = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(p => p && p.text && !p.thought); // نتجاهل أجزاء التفكير
-    let txt = parts.length ? String(parts[parts.length - 1].text).trim() : '';
-    { // بناخد اللي بين [[ ]] بس (Gemma بيكتب تفكيره كنص عادي)
-      const all = [...txt.matchAll(/\[\[([\s\S]*?)\]\]/g)];
-      if (all.length) txt = all[all.length - 1][1].trim();
-      else { diag('v41 | مفيش [[ ]] في الرد: ' + txt.slice(0, 60)); return null; }
     }
+    if (res.status === 404 || res.status === 403) { pause(6 * 3600); lastFail = MODEL + ' ' + res.status + ' مش متاح'; return null; }
+    if (!res.ok) { pause(res.status >= 500 ? 30 : 60); lastFail = MODEL + ' ' + res.status; return null; }
+    const j = await res.json();
+    const parts = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(p => p && p.text && !p.thought);
+    let txt = parts.length ? String(parts[parts.length - 1].text).trim() : '';
+    const br = [...txt.matchAll(/\[\[([\s\S]*?)\]\]/g)];
+    if (br.length) txt = br[br.length - 1][1].trim();
     txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
-    if (!txt) return null;
+    if (!txt) { lastFail = MODEL + ' رد فاضي'; return null; }
     const ar = (txt.match(/[\u0600-\u06FF]/g) || []).length, la = (txt.match(/[A-Za-z]/g) || []).length;
-    if (ar < 2 || la > ar || /^\s*[*\-•]|\b(User|Character|Traits|Task|Response|Draft)\s*:/i.test(txt)) { diag('رد مرفوض (تفكير/إنجليزي): ' + txt.slice(0, 80)); return null; }
+    if (la > ar || /^\s*[*•]|\b(User|Character|Persona)\s*:/i.test(txt)) { lastFail = MODEL + ' رد مرفوض (إنجليزي): ' + txt.slice(0, 40); return null; }
     return txt.slice(0, 160);
   } catch (err) {
-    diag('نسخة v41 | ' + GEMINI_MODEL + ' | بعد ' + Math.round((Date.now() - t0) / 1000) + ' ثانية | ' + (err && err.message));
+    pause(20); // بطيء أو النت قطع: نرتاحه شوية ونكمل بالتاني
+    lastFail = MODEL + ' ' + ((err && err.name === 'AbortError') ? 'بطيء (اتقطع)' : (err && err.message));
     return null;
   } finally { clearTimeout(to); }
 }
 
-let modelOverride = null; // لو اسم الموديل اتغيّر، بنكتشف الاسم الشغال لوحدنا
-const modeMem = new Map();
+let modelOverride = null;
 let gemmaList = null;
 async function discoverGemma(key) { // أسماء موديلات Gemma المتاحة (الأكبر الأول)
   if (gemmaList) return gemmaList;
@@ -358,7 +351,7 @@ async function aiReply(history, botName, personalityId, roomInfo) {
     'الهزار التقيل بين الأصحاب مسموح: ممكن تقول "غبي" أو "عبيط" أو "أهطل" أو "متخلف" أو "مش بتفهم حاجة" بشكل مزاح، وترد على اللي يهزر معاك بنفس المستوى. ' +
     'ممنوع تماماً أي شتيمة فيها الأهل (أم أو أب أو أخت)، أو أي عضو حساس في الجسم، أو أي كلام جنسي. ولو حد قالها إنت مش هتردها، هتزعل وتعنّفه بجد. ' +
     'اكتب بالعامية المصرية الحقيقية مش الفصحى أبداً. أمثلة على النبرة بس (متنسخهاش): "يا عم ده إنت مش هتجيب نقطة النهاردة 😂" / "استنى بس أفتكر الاسم... ده كان في فيلم قديم" / "والله ما فاهم إنت بتهرّج ولا بتتكلم جد" / "ماشي يا سيدي، بس هتسيبلي الجولة الجاية".';
-  const convo = history.slice(-14).map(h => `${h.name}: ${h.text}`).join('\n');
+  const convo = history.slice(-5).map(h => `${h.name}: ${h.text}`).join('\n');
   const prompt = `${convo}\n${name}:`;
   {
     const q2 = await groqReply(system, convo, name); // الأساسي: الخدمة الإضافية (GitHub) لو متظبطة
