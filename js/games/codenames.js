@@ -67,7 +67,7 @@ export function createCodenames(roomCode, myUid, players, isHost) {
   }
   function tick() {
     updateTimer(); if (!state || !kit || !kit.amHost() || busy) return;
-    const st = state, t = now(), run = (fn) => { busy = true; fn().catch(() => {}).finally(() => { busy = false; }); };
+    const st = state, t = now(), run = (fn) => { busy = true; fn().catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     if (st.phase === 'clue') { if (!mem.key) { run(() => finish(st, 'draw', st.rev || {}, st.left, 'lost')); return; } if (t >= st.endsAt || tok((st.answers || {})[st.lead[st.team]], st.turn) !== null || !kit.live[st.lead[st.team]]) run(() => toGuess(st)); }
     else if (st.phase === 'guess') { if (t >= st.endsAt) run(() => nextTurn(st, st.rev || {}, st.left)); else run(async () => { await handleTap(st); }); }
     else if (st.phase === 'final') { if (t >= (st.finalEnds || 0) && endedGid !== st.gid) { endedGid = st.gid; if (onEndRef) onEndRef(); } }
