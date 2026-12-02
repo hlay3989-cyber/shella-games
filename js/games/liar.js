@@ -156,7 +156,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
       if (a && a.type === 'R' && alive[a.a] && a.a !== u) up = { [`gameState/cards/${u}/redirect`]: null, ...die(st, a.a, alive, u) };
       else if (stageDone || !present.has(u)) up = die(st, u, alive);
     }
-    if (!up) return; procKey = pk; writeRoom(roomCode, up);
+    if (!up) return; procKey = pk; writeRoom(roomCode, up).catch(e => { procKey = ''; console.warn('liar step failed, will retry', e); });
   }
   function botPre(st, u) {
     const c = cardsOf(st, u), left = (st.queue || []).length - st.qi, n = (st.gun[u] || {}).n || 0;
