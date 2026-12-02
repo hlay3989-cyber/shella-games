@@ -25,6 +25,7 @@ const CSS = `
 .wc-head .wc-back{background:none;border:0;color:var(--acc);font-size:22px;cursor:pointer;padding:4px 8px}
 .wc-head .wc-title{font-weight:700;font-size:16px;line-height:1.2}
 .wc-head .wc-subt{font-size:12px;color:var(--sub)}
+.wc-voice{display:none;flex:none;direction:ltr;padding:0 8px;background:var(--head);border-bottom:1px solid rgba(127,127,127,.15)}.wc-voice.has{display:flex}
 .wc-msgs{flex:1;overflow-y:auto;overflow-x:hidden;padding:10px 10px 6px;display:flex;flex-direction:column;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative}
 .wc-day{align-self:center;color:var(--sub);font-size:12px;padding:2px 10px;margin:10px 0 4px}
 .wc-row{display:flex;gap:6px;max-width:86%;margin-top:2px;touch-action:pan-y;align-items:flex-end;transition:transform .15s}
@@ -231,6 +232,7 @@ export function initChat(roomCode) {
       <button class="wc-back" aria-label="رجوع">➜</button>
       <div><div class="wc-title">دردشة الغرفة</div><div class="wc-subt">الغرفة ${roomCode}</div></div>
     </div>
+    <div class="wc-voice"></div>
     <div class="wc-msgs"></div>
     <button class="wc-down" aria-label="لآخر الرسائل">⬇</button>
     <div class="wc-replybar"><div class="wc-quote"><b></b><span></span></div><button class="wc-x" aria-label="إلغاء الرد">✖</button></div>
@@ -269,15 +271,36 @@ export function initChat(roomCode) {
     onInput();
   }
 
+  // شريط الصوت: بيتنقل جوه الشات تحت الهيدر (ياخد مكانه ويزق الرسايل) ويرجع مكانه لما الشات يتقفل
+  const voiceSlot = $('.wc-voice', win);
+  let voiceHome = null, voiceNext = null, voiceTimer = null;
+  const pullVoice = () => {
+    const bar = document.getElementById('voice-bar');
+    if (!bar || bar.parentElement === voiceSlot) return;
+    voiceHome = bar.parentElement; voiceNext = bar.nextSibling;
+    voiceSlot.appendChild(bar); voiceSlot.classList.add('has');
+  };
+  const pushVoice = () => {
+    clearInterval(voiceTimer); voiceTimer = null;
+    const bar = voiceSlot.querySelector('#voice-bar');
+    if (bar) {
+      if (voiceHome && voiceHome.isConnected) voiceHome.insertBefore(bar, voiceNext && voiceNext.parentElement === voiceHome ? voiceNext : null);
+      else bar.remove(); // voice.js بيعمله من جديد لو اتشال
+    }
+    voiceSlot.classList.remove('has');
+  };
+
   // فتح/قفل
   const open = () => {
+    pullVoice(); clearInterval(voiceTimer); voiceTimer = setInterval(pullVoice, 1200);
     applyTheme(win, fab);
     win.classList.add('open'); fab.style.display = 'none';
     S.unread = 0; updateBadge();
     fitViewport(); scrollToBottom(true); markReadNow();
     if (window.matchMedia('(pointer:fine)').matches) setTimeout(() => input.focus({ preventScroll: true }), 50);
   };
-  const close = () => { win.classList.remove('open'); fab.style.display = ''; stopAllAudio(); emojiPanel.classList.remove('on'); input.blur(); stopTyping(); };
+  S.cleanups.push(() => pushVoice());
+  const close = () => { pushVoice(); win.classList.remove('open'); fab.style.display = ''; stopAllAudio(); emojiPanel.classList.remove('on'); input.blur(); stopTyping(); };
   fab.addEventListener('click', open);
   $('.wc-back', win).addEventListener('click', close);
   S.isOpen = () => win.classList.contains('open');
