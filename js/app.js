@@ -1,3 +1,4 @@
+import './pwa.js';
 import { login, onProfileChange } from './core/session.js';
 import { initRouter, registerRoute } from './core/router.js';
 import { renderAvatar } from './core/ui.js';
