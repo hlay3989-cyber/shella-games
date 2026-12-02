@@ -12,7 +12,8 @@ export async function renderProfile(root) {
     avatarId: current.avatarId ?? 1,
     color: current.color || AVATAR_COLORS[0],
     photo: current.photo || null,
-    age: current.age || ''
+    age: current.age || '',
+    gender: current.gender || ''
   };
   await waitForAuth();
   const linked = isGoogleLinked();
@@ -39,6 +40,15 @@ export async function renderProfile(root) {
       <input id="name-input" class="input" maxlength="16" placeholder="مثلاً: أحمد" value="${escapeAttr(selected.name)}">
     </div>
     
+    <div class="card">
+      <label class="label">إنت ذكر ولا أنثى؟ (مهم)</label>
+      <div class="row" style="gap:8px;">
+        <button class="btn ${selected.gender === 'm' ? 'btn-primary' : 'btn-secondary'}" id="g-m" style="flex:1;">👦 ذكر</button>
+        <button class="btn ${selected.gender === 'f' ? 'btn-primary' : 'btn-secondary'}" id="g-f" style="flex:1;">👧 أنثى</button>
+      </div>
+      <div class="hint">عشان الذكاء الاصطناعي يكلّمك بالصيغة الصح.</div>
+    </div>
+
     <div class="card">
       <label class="label">سنك (مهم)</label>
       <input id="age-input" class="input" type="number" inputmode="numeric" min="3" max="99" placeholder="مثلاً: 25" value="${escapeAttr(selected.age)}">
@@ -74,6 +84,13 @@ export async function renderProfile(root) {
   const colorGridEl = root.querySelector('#color-grid');
   const nameInput = root.querySelector('#name-input');
   const ageInput = root.querySelector('#age-input');
+  const gM = root.querySelector('#g-m'), gF = root.querySelector('#g-f');
+  const paintGender = () => {
+    gM.className = 'btn ' + (selected.gender === 'm' ? 'btn-primary' : 'btn-secondary');
+    gF.className = 'btn ' + (selected.gender === 'f' ? 'btn-primary' : 'btn-secondary');
+  };
+  gM.addEventListener('click', () => { selected.gender = 'm'; paintGender(); Sound.click(); });
+  gF.addEventListener('click', () => { selected.gender = 'f'; paintGender(); Sound.click(); });
   const photoInput = root.querySelector('#photo-input');
   
   function updatePreview() {
@@ -178,10 +195,11 @@ export async function renderProfile(root) {
   root.querySelector('#btn-save').addEventListener('click', async () => {
     const name = nameInput.value.trim();
     if (name.length < 1) { showToast('اكتب اسمك الأول', 'error'); return; }
+    if (selected.gender !== 'm' && selected.gender !== 'f') { showToast('اختار ذكر ولا أنثى', 'error'); return; }
     const age = Math.floor(Number(ageInput.value));
     if (!(age >= 3 && age <= 99)) { showToast('اكتب سنك (من ٣ لـ ٩٩)', 'error'); ageInput.focus(); return; }
     try {
-      await saveProfile({ name, age, avatarId: selected.avatarId, color: selected.color, photo: selected.photo });
+      await saveProfile({ name, age, gender: selected.gender, avatarId: selected.avatarId, color: selected.color, photo: selected.photo });
       vibrate(30);
       Sound.success();
       showToast(isFirstTime ? 'أهلاً بيك!' : 'تم الحفظ', 'success');
