@@ -27,23 +27,63 @@ function toast(t) {
   d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 6000);
 }
 
-function paintBtn() {
-  if (!btn) return;
-  if (installed) { btn.textContent = '✅ تم تثبيت التطبيق على الهاتف'; btn.style.background = '#1f6f43'; btn.style.opacity = '.9'; }
-  else { btn.textContent = '📲 تثبيت التطبيق'; btn.style.background = '#7c5cff'; btn.style.opacity = '1'; }
+// بيدوّر على زرار الصوت (كتم/تشغيل) في الهيدر
+function findSound() {
+  const q = (document.querySelector('header') || document.body).querySelectorAll('button,[role="button"],a');
+  for (const el of q) {
+    if (el === btn || el.id === 'pwa-corner') continue;
+    const t = ((el.textContent || '') + ' ' + (el.id || '') + ' ' + (el.className && el.className.baseVal === undefined ? el.className : '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.title || '')).toLowerCase();
+    if (/🔊|🔇|🔈|🔉|mute|sound|snd|volume|صوت|كتم/.test(t)) return el;
+  }
+  return null;
 }
 
-// زرار دايم في الزاوية — بيظهر في الموقع بس، مش جوه التطبيق المثبّت
+function paintBtn() {
+  if (!btn) return;
+  btn.style.pointerEvents = installed ? 'none' : 'auto';
+  if (installed) {
+    btn.style.opacity = '0'; btn.style.transform = 'scale(.2)';
+    btn.style.maxWidth = '0'; btn.style.padding = '0'; btn.style.margin = '0';
+    setTimeout(() => { if (btn && installed) btn.style.display = 'none'; }, 700);
+  } else {
+    btn.style.display = ''; btn.style.opacity = '1'; btn.style.transform = 'none';
+    btn.textContent = '📲 تثبيت التطبيق'; btn.style.background = '#7c5cff';
+  }
+}
+
+// مكانه جنب زرار الصوت. لو ملقاهوش بيتحط في ركن تحت لحد ما يظهر
+function place() {
+  if (!btn || isStandalone()) return;
+  const snd = findSound();
+  if (snd && snd.parentNode && (btn.nextSibling !== snd || btn.parentNode !== snd.parentNode)) {
+    btn.style.cssText = 'transition:opacity .6s,transform .6s,max-width .6s,margin .6s,padding .6s;flex:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;max-width:200px;cursor:pointer;color:#fff;font-size:12px;font-weight:600;line-height:1;padding:7px 11px;margin:0 6px;border:0;border-radius:16px;background:#7c5cff;box-shadow:0 2px 8px rgba(0,0,0,.35)';
+    snd.parentNode.insertBefore(btn, snd);
+    paintBtn();
+  } else if (!snd && !btn.parentNode) {
+    btn.style.cssText = 'transition:opacity .6s,transform .6s;position:fixed;bottom:14px;left:12px;z-index:9300;color:#fff;border:0;border-radius:20px;padding:7px 12px;font-size:12px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);background:#7c5cff';
+    document.body.appendChild(btn); paintBtn();
+  }
+}
+
 function cornerBtn() {
   if (isStandalone() || btn) return;
-  btn = document.createElement('button'); btn.id = 'pwa-corner';
-  btn.style.cssText = 'position:fixed;top:10px;left:10px;z-index:9300;color:#fff;border:0;border-radius:20px;padding:8px 12px;font-size:13px;cursor:pointer;direction:rtl;box-shadow:0 4px 14px rgba(0,0,0,.4)';
+  btn = document.createElement('button'); btn.id = 'pwa-corner'; btn.title = 'تثبيت التطبيق'; btn.setAttribute('aria-label', 'تثبيت التطبيق');
   btn.onclick = async () => {
     if (installed) return;
     if (ev) { try { ev.prompt(); await ev.userChoice; } catch (e) {} ev = null; return; }
     toast(ios ? 'للتثبيت: دوس زرار المشاركة ثم "إضافة إلى الشاشة الرئيسية"' : 'للتثبيت: افتح قايمة المتصفح (⋮) وإختار "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية"');
   };
-  paintBtn(); document.body.appendChild(btn);
+  btn.textContent = '📲 تثبيت التطبيق';
+  place();
+  let t = 0;
+  new MutationObserver(() => { if (installed || t) return; t = setTimeout(() => { t = 0; try { place(); } catch (e) {} }, 300); }).observe(document.body, { childList: true, subtree: true });
+}
+
+// بعد التثبيت: علامة ✅ ثم الزرار يختفي بحركة
+function doneAnim() {
+  toast('✅ تم تثبيت التطبيق على الهاتف');
+  if (btn) { btn.textContent = '✅ تم التثبيت'; btn.style.background = '#1f6f43'; }
+  setTimeout(() => { installed = true; paintBtn(); }, 1800);
 }
 
 function bar(text, btnText, onBtn) {
@@ -65,10 +105,10 @@ function installUi() {
   if (document.body) start(); else window.addEventListener('DOMContentLoaded', start);
   // لو المتصفح بيقول "تقدر تثبّت" يبقى التطبيق مش متثبت فعلاً
   window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault(); ev = e; installed = false; lset(instKey, false); paintBtn();
+    e.preventDefault(); ev = e; installed = false; lset(instKey, false); paintBtn(); // المتصفح بيعرض التثبيت = التطبيق اتمسح أو لسه مااتثبتش
     if (!lget(seenKey)) bar('📲 ثبّت Shella Games على موبايلك', 'تثبيت', async () => { try { ev.prompt(); await ev.userChoice; } catch (err) {} ev = null; });
   });
-  window.addEventListener('appinstalled', () => { installed = true; lset(instKey, true); ev = null; const b = document.getElementById('pwa-bar'); if (b) b.remove(); paintBtn(); });
+  window.addEventListener('appinstalled', () => { lset(instKey, true); ev = null; const b = document.getElementById('pwa-bar'); if (b) b.remove(); doneAnim(); });
   // تأكيد حقيقي من المتصفح إن التطبيق متثبت (كروم أندرويد)
   try { navigator.getInstalledRelatedApps && navigator.getInstalledRelatedApps().then((a) => { if (a && a.length) { installed = true; lset(instKey, true); paintBtn(); } }).catch(() => {}); } catch (e) {}
   if (ios && !installed) setTimeout(() => { if (!isStandalone() && !lget(seenKey)) bar('📲 للتثبيت: دوس زرار المشاركة ثم "إضافة إلى الشاشة الرئيسية"'); }, 5000);
