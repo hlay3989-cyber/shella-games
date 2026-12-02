@@ -193,34 +193,48 @@ async function geminiReply(system, convo, name) {
   return null;
 }
 async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
-  let GEMINI_MODEL = modelOverride || 'gemini-3.8-flash'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
+  let GEMINI_MODEL = modelOverride || ((await cfg()).getGeminiModel ? (await cfg()).getGeminiModel() : '') || 'gemini-3.8-flash'; // ثابت هنا عشان ما يتأثرش بنسخة قديمة من ai-config.js
   if (!GEMINI_KEY || typeof fetch !== 'function') return null; // مفيش مفتاح Gemini: نكمل بالاحتياطي من غير إزعاج
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), Math.max(1500, Math.min(7000, (deadline || Date.now() + 7000) - Date.now()))); // أقصى 7 ثواني للمحاولة الواحدة
   try {
-    const call = (withThinking) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+    // mode 0: عادي + thinkingBudget=0 | mode 1: من غير thinking | mode 2: الشخصية جوه الرسالة نفسها (لموديلات Gemma اللي مبتقبلش systemInstruction)
+    const call = (mode) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
       method: 'POST', signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: convo + `\n${name}:` }] }],
-        generationConfig: Object.assign({ maxOutputTokens: 300, temperature: 1.0 }, withThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {})
-      })
+      body: JSON.stringify(Object.assign({
+        contents: [{ role: 'user', parts: [{ text: (mode === 2 ? system + '\n\n' : '') + convo + `\n${name}:` }] }],
+        generationConfig: Object.assign({ maxOutputTokens: 300, temperature: 1.0 }, mode === 0 ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+      }, mode === 2 ? {} : { systemInstruction: { parts: [{ text: system }] } }))
     });
-    let res = await call(true);
-    if (res.status === 400) res = await call(false); // لو الموديل مش بيقبل إعداد التفكير نجرّب من غيره
+    const gemma = () => /gemma/i.test(GEMINI_MODEL);
+    let mode = modeMem.get(GEMINI_MODEL) ?? (gemma() ? 1 : 0); // نفتكر الطريقة اللي نفعت مع الموديل ده
+    let res = await call(mode);
+    if (res.status === 400 && mode === 0) { mode = 1; res = await call(1); } // لو الموديل مش بيقبل إعداد التفكير نجرّب من غيره
+    if (res.status === 400 && mode === 1) { mode = 2; res = await call(2); } // لو مش بيقبل systemInstruction نحط الشخصية في الرسالة
+    if (res.ok) modeMem.set(GEMINI_MODEL, mode);
+    if (res.status === 404 && gemma()) { // اسم Gemma غلط: ندوّر على اسمه الحقيقي
+      const gl = await discoverGemma(GEMINI_KEY);
+      if (gl.length && gl[0] !== GEMINI_MODEL) { GEMINI_MODEL = gl[0]; modelOverride = gl[0]; res = await call(mode); if (res.status === 400) { mode = 2; res = await call(2); } }
+    }
     // Google مشغولة (503) أو حد الدقيقة (429): نستنى شوية ونعيد مرة
-    if (res.status === 503) { await new Promise(r => setTimeout(r, 1500)); res = await call(true); } // مشغولة: إعادة واحدة بس
+    if (res.status === 503) { await new Promise(r => setTimeout(r, 1500)); res = await call(mode); } // مشغولة: إعادة واحدة بس
     // لسه مشغولة أو الاسم اتقفل: نجرّب موديلين تانيين من نفس المفتاح
     if (res.status === 404 || res.status === 503) { // الاسم اتقفل أو الموديل مشغول: نجرّب موديل Flash تاني من نفس المفتاح
       const dead = res.status === 404;
       const list = (await discoverModels(GEMINI_KEY)).filter(m => m !== GEMINI_MODEL).slice(0, 2);
       for (const m of list) {
-        GEMINI_MODEL = m; res = await call(true);
+        GEMINI_MODEL = m; res = await call(gemma() ? 1 : 0);
         if (res.ok) { if (dead) modelOverride = m; break; } // لو الاسم الأساسي مقفول نثبّت الشغال
       }
     }
-    if (res.status === 429) { keyPausedUntil.set(GEMINI_KEY, Date.now() + 5 * 60 * 1000); return null; } // الحد خلص: نرتاح 5 دقايق ونستخدم الاحتياطي
+    if (res.status === 429) { // حد الاستخدام: لو يومي نرتاح نص ساعة، ولو في الدقيقة نرتاح دقيقة بس (ونوري السبب على الشاشة)
+      let body = ''; try { body = await res.text(); } catch (e) {}
+      const daily = /PerDay|per day|daily/i.test(body);
+      keyPausedUntil.set(GEMINI_KEY, Date.now() + (daily ? 30 * 60 * 1000 : 60 * 1000));
+      diag('Gemini 429 ' + (daily ? '(الحد اليومي خلص)' : '(حد الدقيقة)') + ' مفتاح ...' + String(GEMINI_KEY).slice(-4) + ' ' + body.replace(/\s+/g, ' ').slice(0, 120));
+      return null;
+    } // الحد خلص: نرتاح 5 دقايق ونستخدم الاحتياطي
     if (!res.ok) { let m = ''; try { m = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('gemini ' + res.status + ' ' + m); }
     const j = await res.json();
     if (!(((j.candidates || [])[0] || {}).content || {}).parts) diag('Gemini empty reply: ' + JSON.stringify(j.promptFeedback || (j.candidates || [])[0] || j).slice(0, 250));
@@ -236,6 +250,19 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
 }
 
 let modelOverride = null; // لو اسم الموديل اتغيّر، بنكتشف الاسم الشغال لوحدنا
+const modeMem = new Map();
+let gemmaList = null;
+async function discoverGemma(key) { // أسماء موديلات Gemma المتاحة (الأكبر الأول)
+  if (gemmaList) return gemmaList;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) return [];
+    const j = await r.json();
+    const ok = (j.models || []).map(m => m.name.replace('models/', '')).filter(n => /^gemma-4/.test(n) && /it$|chat|instruct/i.test(n) || /^gemma-4/.test(n));
+    gemmaList = ok.sort((a, b) => (/31b/.test(b) ? 1 : 0) - (/31b/.test(a) ? 1 : 0));
+    return gemmaList;
+  } catch (e) { return []; }
+}
 let modelList = null; // أسماء موديلات Flash الشغالة بنفس المفتاح (بنكتشفها مرة وبنحتفظ بيها)
 async function discoverModels(key) {
   if (modelList) return modelList;
@@ -244,7 +271,7 @@ async function discoverModels(key) {
     if (!r.ok) return [];
     const j = await r.json();
     const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /flash/.test(m.name) && !/(image|tts|live|audio|embed|thinking|vision|robot)/.test(m.name));
-    modelList = ok.map(m => m.name.replace('models/', '')).sort().reverse();
+    modelList = ok.map(m => m.name.replace('models/', '')).sort().reverse().sort((a, b) => (/lite/.test(b) ? 1 : 0) - (/lite/.test(a) ? 1 : 0)); // موديلات Lite الأول (حدها المجاني أعلى)
     return modelList;
   } catch (e) { return []; }
 }
