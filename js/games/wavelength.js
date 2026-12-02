@@ -54,7 +54,7 @@ export function createWavelength(roomCode, myUid, players, isHost) {
   }
   function tick() {
     updateTimer(); if (!state || !kit || !kit.amHost() || busy) return;
-    const st = state, t = now(), run = (fn) => { busy = true; fn(st).catch(() => {}).finally(() => { busy = false; }); };
+    const st = state, t = now(), run = (fn) => { busy = true; fn(st).catch(e => { doneKey = ''; console.warn('game step failed, will retry', e); }).finally(() => { busy = false; }); };
     const live = new Set(kit.participants().map(p => p.uid));
     if (st.phase === 'clue') { if (t >= st.endsAt || tok((st.answers || {})[st.psy], st.round) !== null || !live.has(st.psy)) run(toGuess); }
     else if (st.phase === 'guess') { const need = [...live].filter(u => u !== st.psy && !(kit.live[u] || {}).isBot); if (!need.length || need.every(u => tok((st.votes || {})[u], st.round) !== null) || t >= st.endsAt) run(toReveal); }
