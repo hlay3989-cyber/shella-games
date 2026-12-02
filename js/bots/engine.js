@@ -350,23 +350,7 @@ async function aiReply(history, botName, personalityId, roomInfo) {
     const g = await geminiReply(system, convo, name); // الاحتياطي: Gemini
     if (g) return g;
   }
-  const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 4000);
-  try {
-    const url = `${AI_URL}${encodeURIComponent(prompt)}?model=openai&private=true&system=${encodeURIComponent(system)}`;
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error('bad status');
-    let txt = (await res.text()).trim();
-    txt = txt.replace(new RegExp('^' + name + '\\s*[:：]\\s*'), '').replace(/\s+/g, ' ').trim();
-    if (!txt || txt.length > 400 || /^\s*[{<]/.test(txt)) return null;
-    aiFails = 0;
-    return txt.slice(0, 160);
-  } catch (err) {
-    if (++aiFails >= 2) { aiPausedUntil = Date.now() + 5 * 60 * 1000; aiFails = 0; }
-    return null;
-  } finally {
-    clearTimeout(to);
-  }
+  return null; // Gemma بس: مفيش أي احتياطي تاني
 }
 
 // بيسمع الدردشة ويرد على كلام البشر (القائد بس). بيرجّع دالة بتوقف الاستماع.
