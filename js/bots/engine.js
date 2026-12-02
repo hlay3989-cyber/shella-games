@@ -219,9 +219,17 @@ async function geminiOne(system, convo, name, GEMINI_KEY, deadline) {
       if (gl.length && gl[0] !== GEMINI_MODEL) { GEMINI_MODEL = gl[0]; modelOverride = gl[0]; res = await call(mode); if (res.status === 400) { mode = 2; res = await call(2); } }
     }
     // Google مشغولة (503) أو حد الدقيقة (429): نستنى شوية ونعيد مرة
-    if (res.status === 503) { await new Promise(r => setTimeout(r, 1500)); res = await call(mode); } // مشغولة: إعادة واحدة بس
+    if (res.status === 503) { await new Promise(r => setTimeout(r, 800)); res = await call(mode); } // مشغولة: إعادة واحدة بس
     // لسه مشغولة أو الاسم اتقفل: نجرّب موديلين تانيين من نفس المفتاح
-    // مفيش تجربة موديلات تانية: Gemma بس
+    // لو الموديل مزحوم (503): نجرّب موديل Gemma تاني بس (مفيش Gemini)
+    if (res.status === 503 && gemma()) {
+      const others = (await discoverGemma(GEMINI_KEY)).filter(m => m !== GEMINI_MODEL).slice(0, 2);
+      for (const m of others) {
+        GEMINI_MODEL = m; res = await call(modeMem.get(m) ?? 1);
+        if (res.status === 400) res = await call(2);
+        if (res.ok) { modelOverride = m; break; }
+      }
+    }
     if (res.status === 429) { // حد الاستخدام: لو يومي نرتاح نص ساعة، ولو في الدقيقة نرتاح دقيقة بس (ونوري السبب على الشاشة)
       let body = ''; try { body = await res.text(); } catch (e) {}
       const daily = /PerDay|per day|daily/i.test(body) && !/PerMinute/i.test(body);
