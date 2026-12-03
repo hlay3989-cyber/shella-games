@@ -203,3 +203,20 @@ body.has-pattern #bg-pattern{opacity:.17;animation:bgDrift 70s linear infinite}
 .dm-like{touch-action:none;background:transparent!important;box-shadow:none!important;font-size:26px;padding:0 6px;transform-origin:50% 100%;transition:transform .15s;position:relative;z-index:5;-webkit-user-select:none;user-select:none}
 .dm-like.growing{transition:none}
 .dm-like[hidden]{display:none}
+
+/* نافذة التخصيص شفافة وصغيرة عشان تشوف الشات */
+.sheet-back.peek,.sheet-back.peek.in{background:transparent;pointer-events:none}
+.sheet-back.peek .sheet{pointer-events:auto;max-height:46vh;overflow:auto;background:color-mix(in srgb,var(--bg-elevated) 80%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.dm-view{z-index:9000}
+
+/* قايمة ⋯ المنبثقة */
+.pop-back{position:fixed;inset:0;z-index:8600;background:transparent}
+.pop{position:fixed;background:color-mix(in srgb,var(--bg-elevated) 94%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--border);border-radius:18px;padding:6px;box-shadow:0 12px 36px rgba(0,0,0,.45);overflow:hidden;transform:scale(.15);opacity:0;border-radius:28px;transition:transform .32s cubic-bezier(.22,1.2,.36,1),opacity .18s,border-radius .32s}
+.pop-back.in .pop{transform:none;opacity:1;border-radius:18px}
+.pop-back.out .pop{transform:scale(.15);opacity:0;border-radius:28px;transition-duration:.18s}
+.pop-i{display:block;width:100%;text-align:start;background:none;border:0;color:var(--text);font:inherit;font-size:var(--fs-sm);padding:11px 12px;border-radius:12px;cursor:pointer;opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .25s,background .15s;transition-delay:calc(var(--i)*35ms + 60ms)}
+.pop-back.in .pop-i{opacity:1;transform:none}
+.pop-i:active{background:var(--primary-soft)}
+.pop-i.danger{color:#ff6b7a}
+#dm-menu{transition:transform .3s,background .2s}
+#dm-menu.open{transform:rotate(90deg);background:var(--primary-soft)}
