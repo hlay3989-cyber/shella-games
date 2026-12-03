@@ -128,13 +128,32 @@ export async function renderDm(root, params) {
   const box = root.querySelector('#dm-msgs'), inp = root.querySelector('#dm-in');
   root.querySelector('#dm-back').addEventListener('click', () => navigate('friends'));
   // نافذة اختيارات صغيرة من تحت
-  function choose(title, buttons) {
+  function choose(title, buttons, anchor) {
+    if (anchor) return popMenu(buttons, anchor);
     return new Promise((resolve) => {
       const wrap = document.createElement('div'); wrap.className = 'sheet-back';
       wrap.innerHTML = `<div class="sheet"><div class="sheet-grip"></div>${title ? `<div style="font-weight:800;margin:0 0 10px;text-align:center">${esc(title)}</div>` : ''}${buttons.map((b) => `<button class="btn ${b.danger ? 'btn-danger' : 'btn-secondary'} btn-block" data-a="${b.a}" style="margin-top:8px;min-height:48px">${b.label}</button>`).join('')}<button class="btn btn-block" data-a="" style="margin-top:8px;min-height:44px;color:var(--text-muted)">إلغاء</button></div>`;
       const done = (v) => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 280); resolve(v); };
       wrap.addEventListener('click', (e) => { if (e.target === wrap) return done(null); const b = e.target.closest('[data-a]'); if (b) done(b.dataset.a || null); });
       mount(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
+    });
+  }
+  // قايمة صغيرة بتتفتح من زرار ⋯ في الركن (زي واتساب)
+  function popMenu(buttons, anchor) {
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div'); wrap.className = 'pop-back';
+      wrap.innerHTML = `<div class="pop">${buttons.map((b, i) => `<button type="button" class="pop-i ${b.danger ? 'danger' : ''}" style="--i:${i}" data-a="${b.a || ''}">${esc(b.label)}</button>`).join('')}</div>`;
+      const pop = wrap.firstChild;
+      mount(wrap);
+      const r = anchor.getBoundingClientRect(), W = Math.min(260, innerWidth - 24);
+      pop.style.width = W + 'px';
+      let left = r.left; if (left + W > innerWidth - 8) left = r.right - W; left = Math.max(8, left);
+      pop.style.left = left + 'px'; pop.style.top = (r.bottom + 6) + 'px';
+      pop.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px 0px`;
+      anchor.classList.add('open');
+      const done = (v) => { anchor.classList.remove('open'); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 200); resolve(v); };
+      wrap.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); done(b ? b.dataset.a || null : null); });
+      requestAnimationFrame(() => wrap.classList.add('in'));
     });
   }
   function askPw() {
@@ -159,12 +178,12 @@ export async function renderDm(root, params) {
   }
   root.querySelector('#dm-menu').addEventListener('click', async () => {
     const a = await choose(friend.name, [
-      { a: 'custom', label: '🎨 تخصيص المحادثة (خلفية، ألوان، إيموجي)' },
+      { a: 'custom', label: '🎨 تخصيص المحادثة' },
       { a: 'clear', label: '🧹 مسح الشات عندي (هو يفضل شايفه)' },
       { a: 'mine', label: '🗑 مسح كل رسايلي عند الاتنين', danger: true },
       { a: 'lock', label: hasLock(id) ? '🔐 تغيير / إزالة باسورد الشات' : '🔒 تعيين باسورد للشات' },
       { a: 'unfriend', label: '🚫 إلغاء الصداقة', danger: true }
-    ]);
+    ], root.querySelector('#dm-menu'));
     if (a === 'custom') openCustom();
     else if (a === 'clear') {
       if (await showModal({ title: 'مسح الشات عندك', message: 'هتفضل المحادثة فاضية عندك بس. وصاحبك هيفضل شايف كل حاجة.', confirmText: 'مسح' })) { try { await clearChatForMe(id); showToast('اتمسح الشات عندك', 'success'); } catch (e) { showToast('حصل خطأ', 'error'); } }
