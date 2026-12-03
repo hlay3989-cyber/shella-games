@@ -759,6 +759,7 @@ function renderUI(root, data, myUid) {
       <button class="btn btn-secondary btn-sm" id="btn-copy" style="padding:6px 12px; min-height:36px; font-size:12px; background:rgba(255,255,255,0.2); color:#fff; border:none;">نسخ</button>
     </div>
 
+    <div class="center mt-sm"><button class="btn btn-secondary btn-sm" id="btn-vis" type="button" ${isHost ? '' : 'disabled'} style="min-height:36px;padding:6px 14px;font-size:13px;${isHost ? '' : 'opacity:1;'}">${data.meta?.isPublic === false ? '🔒 غرفة خاصة (بالكود بس)' : '🌍 غرفة عامة (ظاهرة للناس)'}${isHost ? ' — غيّر' : ''}</button></div>
     ${penaltyHtml}
     ${restartHtml}
 
@@ -841,6 +842,15 @@ function renderUI(root, data, myUid) {
 
   if (isHost) {
     content.querySelector('#btn-add-bot')?.addEventListener('click', () => addBot(currentCode, data.players));
+    content.querySelector('#btn-vis')?.addEventListener('click', async () => {
+      try {
+        const { rtdb } = await initFirebase();
+        const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+        const nowPublic = data.meta?.isPublic !== false;
+        await update(ref(rtdb, `rooms/${currentCode}/meta`), { isPublic: !nowPublic });
+        showToast(nowPublic ? 'الغرفة بقت خاصة 🔒' : 'الغرفة بقت عامة 🌍', 'success');
+      } catch (e) { showToast('معرفناش نغيّر', 'error'); }
+    });
     content.querySelector('#btn-start-picked')?.addEventListener('click', () => startPicked(currentCode, roomData || data, data.meta.pickedGame));
     content.querySelector('#btn-clear-picked')?.addEventListener('click', () => clearPicked(currentCode));
     content.querySelectorAll('.bot-chip').forEach(chip => {
