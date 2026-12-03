@@ -98,13 +98,17 @@ export async function removeFriendship(id) {
   await deleteDoc(doc(db, 'friendships', id));
 }
 
-export async function sendMessage(id, text) {
+export async function sendMessage(id, text, extra = null) {
   const me = getUid(); text = String(text || '').trim().slice(0, 500); if (!text) return;
   const { db } = await initFirebase();
   const { doc, collection, addDoc, updateDoc } = await fsm();
   const at = Date.now();
-  await addDoc(collection(db, 'friendships', id, 'msgs'), { from: me, text, at });
-  await updateDoc(doc(db, 'friendships', id), { lastAt: at, lastFrom: me, lastText: text.slice(0, 60), [`read.${me}`]: at });
+  const msg = { from: me, text, at };
+  if (extra && extra.audio) { msg.audio = extra.audio; msg.dur = Math.round(extra.dur || 0); }
+  if (extra && extra.img) msg.img = extra.img;
+  if (extra && extra.reply) msg.reply = extra.reply;
+  await addDoc(collection(db, 'friendships', id, 'msgs'), msg);
+  await updateDoc(doc(db, 'friendships', id), { lastAt: at, lastFrom: me, lastText: (extra && extra.img ? '📷 ' : '') + text.slice(0, 60), [`read.${me}`]: at });
 }
 export async function markRead(id) {
   const me = getUid(); const f = list.find((x) => x.id === id);
@@ -121,3 +125,72 @@ export async function deleteMessage(fid, mid) {
   const { db } = await initFirebase(); const { doc, deleteDoc } = await fsm();
   await deleteDoc(doc(db, 'friendships', fid, 'msgs', mid));
 }
+
+// تنضيف رسايلي القديمة (مرة في اليوم لكل محادثة): الوسائط بعد 7 أيام، والنصوص بعد 90 يوم
+const DAY = 86400000;
+export async function cleanupMine(id) {
+  const me = getUid(); if (!me) return;
+  const key = 'dmclean_' + id;
+  try { const last = Number(localStorage.getItem(key) || 0); if (Date.now() - last < DAY) return; localStorage.setItem(key, String(Date.now())); } catch (e) {}
+  try {
+    const { db } = await initFirebase();
+    const { collection, query, orderBy, limit, getDocs, deleteDoc, updateDoc, deleteField } = await fsm();
+    const snap = await getDocs(query(collection(db, 'friendships', id, 'msgs'), orderBy('at', 'desc'), limit(150)));
+    const now = Date.now();
+    for (const d of snap.docs) {
+      const m = d.data(); if (m.from !== me) continue;
+      const age = now - (m.at || now);
+      if (age > 90 * DAY) { await deleteDoc(d.ref).catch(() => {}); }
+      else if (age > 7 * DAY && (m.img || m.audio)) {
+        await updateDoc(d.ref, { img: deleteField(), audio: deleteField(), dur: deleteField(), text: '🕘 انتهت صلاحية الوسائط', expired: true }).catch(() => {});
+      }
+    }
+  } catch (e) { console.warn('cleanup:', e.message); }
+}
+
+// ----- تعديل / مسح / تفريغ -----
+export async function editMessage(fid, mid, text, showMark) {
+  text = String(text || '').trim().slice(0, 500); if (!text) throw new Error('اكتب نص');
+  const { db } = await initFirebase(); const { doc, updateDoc } = await fsm();
+  const patch = { text }; if (showMark) patch.edited = true;
+  await updateDoc(doc(db, 'friendships', fid, 'msgs', mid), patch);
+}
+// مسح مع علامة "رسالة محذوفة": المحتوى بيتمسح فعلاً ومفيش رجوع
+export async function deleteWithMark(fid, mid) {
+  const { db } = await initFirebase(); const { doc, updateDoc, deleteField } = await fsm();
+  await updateDoc(doc(db, 'friendships', fid, 'msgs', mid), { text: '', img: deleteField(), audio: deleteField(), dur: deleteField(), reply: deleteField(), deleted: true });
+}
+// مسح الشات عندي بس (الطرف التاني يشوف كل حاجة زي ما هي)
+export async function clearChatForMe(fid) {
+  const me = getUid(); const { db } = await initFirebase(); const { doc, updateDoc } = await fsm();
+  await updateDoc(doc(db, 'friendships', fid), { [`cleared.${me}`]: Date.now() });
+}
+// مسح كل رسايلي عند الطرفين
+export async function deleteAllMine(fid) {
+  const me = getUid(); const { db } = await initFirebase();
+  const { collection, query, where, getDocs, writeBatch, doc, updateDoc } = await fsm();
+  const snap = await getDocs(query(collection(db, 'friendships', fid, 'msgs'), where('from', '==', me)));
+  let n = 0, b = writeBatch(db), k = 0;
+  for (const d of snap.docs) { b.delete(d.ref); n++; k++; if (k >= 400) { await b.commit(); b = writeBatch(db); k = 0; } }
+  if (k) await b.commit();
+  const f = list.find((x) => x.id === fid);
+  if (f && f.lastFrom === me) { try { await updateDoc(doc(db, 'friendships', fid), { lastText: '' }); } catch (e) {} }
+  return n;
+}
+
+// ----- باسورد المحادثة (محفوظ على جهازك بس، مش بيتبعت لحد) -----
+const LK = (id) => 'dmlock_' + id;
+async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+export function hasLock(id) { try { return !!localStorage.getItem(LK(id)); } catch (e) { return false; } }
+export async function setLock(id, pw) {
+  const salt = Math.random().toString(36).slice(2, 10);
+  const h = await sha(salt + '|' + id + '|' + pw);
+  localStorage.setItem(LK(id), salt + ':' + h);
+}
+export async function checkLock(id, pw) {
+  let v = null; try { v = localStorage.getItem(LK(id)); } catch (e) {}
+  if (!v) return true;
+  const [salt, h] = v.split(':');
+  return (await sha(salt + '|' + id + '|' + pw)) === h;
+}
+export function removeLock(id) { try { localStorage.removeItem(LK(id)); } catch (e) {} }
