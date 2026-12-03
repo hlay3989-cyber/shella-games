@@ -3,6 +3,7 @@ import { navigate, getCurrentScreen } from './router.js';
 import { renderAvatar } from './ui.js';
 import { onProfileChange } from './session.js';
 import { Sound, vibrate } from './sound.js';
+import { startFriends, onFriendsChange, unreadCount, incomingCount } from './friends.js';
 
 const ICONS = {
   home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>',
@@ -18,7 +19,7 @@ const ITEMS = [
   { id: 'friends', label: 'الأصدقاء', route: 'friends' },
   { id: 'account', label: 'حسابي', route: 'account' }
 ];
-const HIDDEN_ON = ['room']; // جوه الغرفة الشريط بيختفي عشان ما يغطيش اللعب
+const HIDDEN_ON = ['room', 'dm']; // جوه الغرفة الشريط بيختفي عشان ما يغطيش اللعب
 
 let nav = null, lastPts = null;
 
@@ -27,7 +28,7 @@ function paint(name) {
   const hide = HIDDEN_ON.includes(name);
   nav.classList.toggle('hide', hide);
   document.body.classList.toggle('has-nav', !hide);
-  const active = { home: 'home', games: 'games', profile: 'me', friends: 'friends', account: 'account', settings: 'account' }[name];
+  const active = { home: 'home', games: 'games', profile: 'me', friends: 'friends', account: 'account', settings: 'account', dm: 'friends' }[name];
   nav.querySelectorAll('[data-id]').forEach((el) => {
     const on = el.dataset.id === active;
     if (on && !el.classList.contains('active')) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
@@ -63,11 +64,21 @@ export function initNav() {
   const pill = document.getElementById('points-pill');
   if (pill) pill.addEventListener('click', () => { Sound.click(); navigate('account'); });
 
+  let started = false;
+  onFriendsChange(() => {
+    const total = unreadCount() + incomingCount();
+    const it = nav.querySelector('[data-id="friends"]'); if (!it) return;
+    let b = it.querySelector('.nav-badge');
+    if (!total) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('span'); b.className = 'nav-badge'; it.appendChild(b); }
+    b.textContent = total > 9 ? '9+' : String(total);
+  });
   window.addEventListener('shella:route', (e) => paint(e.detail && e.detail.name));
   onProfileChange((profile) => {
     const av = document.getElementById('nav-avatar');
     if (av) av.innerHTML = (profile && profile.name) ? renderAvatar(profile, 'avatar-md') : '<span class="q">؟</span>';
     setPoints(profile);
+    if (profile && profile.name && !started) { started = true; startFriends(); }
   });
   paint(getCurrentScreen() || 'home');
 }
