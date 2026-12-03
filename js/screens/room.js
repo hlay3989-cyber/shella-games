@@ -1371,7 +1371,7 @@ function renderVoteScreen(content, data, myUid, players, voteOpen, res) {
 
 
 // زرار "ابدأ التصويت": بيظهر عايم تحت من أول ما تدخل الغرفة، وبينزل معاك وإنت بتنزل، ولما توصل مكانه الأصلي بيستقر فيه بحركة ناعمة
-let startIO = null;
+let startIO = null, startChk = null;
 function setupStartFloat(root) {
   try { startIO && startIO.disconnect(); } catch (e) {}
   startIO = null;
@@ -1380,7 +1380,9 @@ function setupStartFloat(root) {
   if (!document.getElementById('start-float-css')) {
     const st = document.createElement('style'); st.id = 'start-float-css';
     st.textContent = `
-      .start-wrap{position:sticky;bottom:96px;z-index:60;margin-top:18px;padding:6px 0;transition:filter .5s}
+      .start-wrap{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:950;margin-top:18px;padding:4px 0}
+      #wc-fab{transition:bottom .6s cubic-bezier(.34,1.56,.64,1)}
+      body.start-float #wc-fab{bottom:calc(86px + env(safe-area-inset-bottom,0px))!important}
       .start-wrap .btn{transition:transform .45s cubic-bezier(.34,1.56,.64,1),box-shadow .45s ease}
       .start-wrap.floating .btn{box-shadow:0 10px 28px rgba(124,92,255,.55),0 0 0 3px rgba(124,92,255,.18);transform:translateY(0) scale(1.02);animation:sfIn .6s cubic-bezier(.34,1.56,.64,1) both}
       .start-wrap.settled .btn{box-shadow:none;transform:none;animation:sfSettle .7s cubic-bezier(.34,1.56,.64,1) both}
@@ -1393,10 +1395,14 @@ function setupStartFloat(root) {
   // العلامة اللي تحت الزرار: لما تظهر فوق منطقة الزرار العايم، يبقى الزرار وصل مكانه الأصلي
   startIO = new IntersectionObserver((es) => {
     const settled = es[0].isIntersecting;
-    if (settled && !wrap.classList.contains('settled')) { wrap.classList.remove('floating'); wrap.classList.add('settled'); }
-    else if (!settled && !wrap.classList.contains('floating')) { wrap.classList.remove('settled'); wrap.classList.add('floating'); }
-  }, { rootMargin: '0px 0px -100px 0px', threshold: 0 });
+    if (settled && !wrap.classList.contains('settled')) { wrap.classList.remove('floating'); wrap.classList.add('settled'); document.body.classList.remove('start-float'); }
+    else if (!settled && !wrap.classList.contains('floating')) { wrap.classList.remove('settled'); wrap.classList.add('floating'); document.body.classList.add('start-float'); }
+  }, { rootMargin: '0px 0px -16px 0px', threshold: 0 });
   startIO.observe(sent);
+  document.body.classList.add('start-float');   // الزرار عايم من أول ما تدخل، فنرفع زرار الشات فوقه
+  // لو الشاشة اتغيرت (بدأت لعبة مثلاً) والزرار اختفى: نرجّع زرار الشات مكانه
+  clearInterval(startChk);
+  startChk = setInterval(() => { if (!document.body.contains(wrap)) { document.body.classList.remove('start-float'); clearInterval(startChk); try { startIO && startIO.disconnect(); } catch (e) {} } }, 800);
 }
 
 async function addBot(code, currentPlayers) {
