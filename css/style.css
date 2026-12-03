@@ -212,9 +212,9 @@ button:disabled {
 .btn-primary {
   background: var(--gradient-brand);
   color: #fff;
-  box-shadow: 0 4px 14px rgba(124, 92, 255, 0.3);
+  box-shadow: 0 4px 14px color-mix(in srgb,var(--primary) 30%,transparent);
 }
-.btn-primary:hover:not(:disabled) { box-shadow: 0 6px 20px rgba(124, 92, 255, 0.45); }
+.btn-primary:hover:not(:disabled) { box-shadow: 0 6px 20px color-mix(in srgb,var(--primary) 45%,transparent); }
 
 .btn-secondary {
   background: var(--surface);
@@ -280,7 +280,7 @@ button:disabled {
 .menu-card-title { font-size: var(--fs-lg); font-weight: 800; }
 .menu-card-desc { color: var(--text-muted); font-size: var(--fs-sm); }
 
-.room-code-box { background: var(--gradient-brand); border-radius: var(--r-lg); padding: var(--s-xl) var(--s-lg); text-align: center; color: #fff; box-shadow: 0 8px 30px rgba(124, 92, 255, 0.4); }
+.room-code-box { background: var(--gradient-brand); border-radius: var(--r-lg); padding: var(--s-xl) var(--s-lg); text-align: center; color: #fff; box-shadow: 0 8px 30px color-mix(in srgb,var(--primary) 40%,transparent); }
 .room-code-label { font-size: var(--fs-sm); opacity: 0.9; margin-bottom: var(--s-sm); font-weight: 600; }
 .room-code { font-family: 'SF Mono', 'Menlo', monospace; font-size: 42px; font-weight: 900; letter-spacing: 8px; margin-bottom: var(--s-md); text-shadow: 0 2px 8px rgba(0,0,0,0.2); }
 
