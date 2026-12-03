@@ -3,6 +3,7 @@ import { navigate, getCurrentScreen } from './router.js';
 import { renderAvatar } from './ui.js';
 import { onProfileChange } from './session.js';
 import { Sound, vibrate } from './sound.js';
+import { initReqBanner } from './reqbanner.js';
 import { startFriends, onFriendsChange, unreadCount, incomingCount } from './friends.js';
 
 const ICONS = {
@@ -65,6 +66,7 @@ export function initNav() {
   if (pill) pill.addEventListener('click', () => { Sound.click(); navigate('account'); });
 
   let started = false;
+  initReqBanner();
   onFriendsChange(() => {
     const total = unreadCount() + incomingCount();
     const it = nav.querySelector('[data-id="friends"]'); if (!it) return;
