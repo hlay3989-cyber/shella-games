@@ -11,6 +11,7 @@ import { renderRoom } from './screens/room.js';
 import { renderHowto } from './screens/howto.js';
 import { renderGames } from './screens/games.js';
 import { renderFriends } from './screens/friends.js';
+import { renderDm } from './screens/dm.js';
 import { initNav } from './core/nav.js';
 import { initTheme } from './core/theme.js';
 import { renderSettings } from './screens/settings.js';
@@ -70,6 +71,7 @@ async function main() {
   registerRoute('games', renderGames);
   registerRoute('settings', renderSettings);
   registerRoute('friends', renderFriends);
+  registerRoute('dm', renderDm);
 
   const loadingEl = document.getElementById('app-loading');
   const appEl = document.getElementById('app');
