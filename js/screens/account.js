@@ -22,8 +22,11 @@ export async function renderAccount(root) {
   const email = getUserEmail();
 
   root.innerHTML = `
-    <h1 class="page-title">إعدادات الحساب</h1>
-    <p class="page-subtitle">تحكم في حسابك وبياناتك</p>
+    <div class="row" style="justify-content:space-between;">
+      <h1 class="page-title" style="margin:0">حسابي</h1>
+      <button class="icon-btn gear-btn" id="btn-settings" type="button" aria-label="الإعدادات">⚙️</button>
+    </div>
+    <p class="page-subtitle" style="margin-top:4px">تحكم في حسابك وبياناتك</p>
 
     <div class="card mb-md">
       <div class="row" style="align-items: center; margin-bottom: 16px;">
@@ -158,6 +161,7 @@ export async function renderAccount(root) {
     });
   }
 
+  root.querySelector('#btn-settings').addEventListener('click', () => navigate('settings'));
   root.querySelector('#btn-back').addEventListener('click', () => navigate('home'));
 }
 
