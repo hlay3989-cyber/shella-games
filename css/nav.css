@@ -137,3 +137,44 @@ body.has-pattern #bg-pattern{opacity:.17;animation:bgDrift 70s linear infinite}
 .dm-bar{position:fixed;left:0;right:0;bottom:0;z-index:70;display:flex;gap:8px;padding:10px var(--s-md) calc(10px + env(safe-area-inset-bottom));background:var(--bg-elevated);border-top:1px solid var(--border)}
 .dm-send{width:52px;min-height:52px;border-radius:50%;background:var(--gradient-brand);color:#fff;font-size:20px;flex:none;transform:scaleX(-1);transition:transform .2s}
 .dm-send:active{transform:scaleX(-1) scale(.9)}
+
+/* ---------- رسائل صوتية في الشات الخاص ---------- */
+.dm-bar{align-items:center}
+.dm-bar .input{flex:1}
+.dm-mic{font-size:20px;transform:none!important}
+.dm-rec{flex:1;display:flex;align-items:center;gap:10px;font-weight:800}
+.dm-rec[hidden],.dm-send[hidden]{display:none}
+.dm-rdot{width:12px;height:12px;border-radius:50%;background:var(--danger);animation:rdot 1s ease-in-out infinite}
+@keyframes rdot{50%{opacity:.25;transform:scale(.7)}}
+.dm-x{font-size:20px;width:44px;height:44px;border-radius:50%;background:var(--surface-hover);flex:none}
+.dm-voice{display:flex;align-items:center;gap:8px;min-width:180px}
+.dm-vp{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.25);font-size:14px;color:inherit;flex:none}
+.dm-m.them .dm-vp{background:var(--primary-soft);color:var(--primary)}
+.dm-vbar{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden;direction:ltr}
+.dm-m.them .dm-vbar{background:var(--border)}
+.dm-vbar i{display:block;height:100%;width:0;background:currentColor;transition:width .2s linear}
+.dm-vt{font-size:11px;opacity:.85;min-width:30px;text-align:center}
+
+/* ---------- رد وصور في الشات الخاص ---------- */
+.dm-bar{flex-wrap:wrap}
+.dm-replybar{flex-basis:100%;display:flex;align-items:center;gap:8px;background:var(--surface);border-right:4px solid var(--primary);border-radius:10px;padding:6px 10px;animation:itemIn .25s both}
+.dm-replybar[hidden]{display:none}
+.dm-rq{flex:1;min-width:0;display:flex;flex-direction:column;font-size:12px}
+.dm-rq b{color:var(--primary)}.dm-rq span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted)}
+.dm-cam{font-size:20px;transform:none!important;background:var(--surface)!important}
+.dm-quote{display:flex;flex-direction:column;background:rgba(0,0,0,.18);border-right:3px solid #fff;border-radius:8px;padding:4px 8px;margin-bottom:4px;font-size:12px;cursor:pointer}
+.dm-m.them .dm-quote{background:var(--surface-hover);border-right-color:var(--primary)}
+.dm-quote b{font-size:11px}.dm-quote span{opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.dm-img{display:block;max-width:100%;max-height:260px;border-radius:12px;margin-bottom:4px;cursor:zoom-in}
+.dm-m{transition:transform .2s}
+.dm-m.flash{animation:dmFlash 1.2s ease}
+@keyframes dmFlash{0%,60%{box-shadow:0 0 0 3px var(--primary)}100%{box-shadow:none}}
+.dm-view{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;animation:fadeIn .2s}
+.dm-view img{max-width:100%;max-height:100%}
+.dm-exp{font-style:italic;opacity:.75}
+
+/* ---------- قفل المحادثة ---------- */
+.dm-lock{text-align:center;padding:60px 16px}
+.dm-lock-ico{font-size:64px;display:inline-block;animation:floaty 3s ease-in-out infinite}
+.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
