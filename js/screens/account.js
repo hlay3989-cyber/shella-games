@@ -53,6 +53,10 @@ export async function renderAccount(root) {
       <p class="small muted" style="margin: 10px 0 0;">النقاط دي محفوظة في حسابك ومالهاش علاقة بأي غرفة.</p>
     </div>
 
+    <button class="card mb-md ach-link" id="btn-ach" type="button" style="width:100%;display:flex;align-items:center;gap:12px;text-align:start;cursor:pointer">
+      <span style="font-size:30px">🏅</span><span style="flex:1"><b>الإنجازات والجوائز</b><br><span class="small muted">رتبتك وميدالياتك</span></span><span class="muted">‹</span>
+    </button>
+
     ${!linked ? `
     <div class="card mb-md" style="border: 1px solid #4285F4;">
       <h3 style="margin-bottom: 8px; font-size: 16px;">🔒 احتفظ بنقاطك للأبد</h3>
@@ -75,6 +79,7 @@ export async function renderAccount(root) {
     </div>
   `;
 
+  root.querySelector('#btn-ach').addEventListener('click', () => navigate('achievements'));
   const googleBtn = root.querySelector('#btn-link-google');
   if (googleBtn) {
     googleBtn.addEventListener('click', async () => {
