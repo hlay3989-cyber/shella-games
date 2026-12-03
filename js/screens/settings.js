@@ -33,7 +33,7 @@ export async function renderSettings(root) {
     <div class="st-sec">راحة العين 👁</div>
     <div class="card">
       <div class="st-row" style="padding:0 0 8px"><span>وضع مريح للعين</span><button class="tgl ${on(t.comfort)}" id="tg-cf" type="button" aria-label="وضع مريح"><i></i></button></div>
-      <p class="hint">ألوان أهدى، وخلفية رمادي غامق بدل الأسود، والخلفية المتحركة بتخف جداً.</p>
+      <p class="hint">نفس ألوانك بس من غير اللمعان الزيادة: نص أنعم، ألوان أهدى شوية، من غير ظلال وتوهّج، والخلفية المتحركة تقف.</p>
       <div class="st-lbl mt-md">تعتيم الشاشة: <span id="v-dim">${t.dim}%</span></div>
       <input type="range" class="rng" id="r-dim" min="0" max="60" value="${t.dim}">
       <div class="st-lbl mt-md">فلتر دافي (يقلل الأزرق): <span id="v-warm">${t.warm}%</span></div>
