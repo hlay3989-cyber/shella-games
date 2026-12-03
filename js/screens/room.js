@@ -13,6 +13,7 @@ import { startBotChat, botSay, botsReact } from '../bots/engine.js';
 import { makeBot, resolveBot, LEVELS, LEVEL_ORDER } from '../bots/personalities.js';
 
 import { startPause } from '../core/pause.js';
+import { relationWith, sendRequest } from '../core/friends.js';
 import { startVoice } from '../core/voice.js';
 import { createFibbage } from '../games/fibbage.js';
 import { createKiller } from '../games/killer.js';
@@ -768,7 +769,7 @@ function renderUI(root, data, myUid) {
 
     <div class="players-grid" style="grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));">
       ${players.map(p => `
-        <div class="player-card ${p.online ? '' : 'offline'} ${p.isBot ? 'bot' : ''}" style="padding: 8px 4px;">
+        <div class="player-card ${p.online ? '' : 'offline'} ${p.isBot ? 'bot' : ''}" data-uid="${p.uid}" data-human="${p.isBot ? 0 : 1}" style="padding: 8px 4px;${!p.isBot && p.uid !== myUid ? 'cursor:pointer;' : ''}">
           ${p.uid === hostUid ? '<div class="leader-badge" style="font-size:10px;">👑</div>' : ''}
           ${renderAvatar(p, 'avatar-sm')}
           <div class="player-name" style="font-size:12px; margin-top:4px;">${escapeHtml(p.name)}</div>
@@ -813,6 +814,21 @@ function renderUI(root, data, myUid) {
   content.querySelector('#btn-undo-restart')?.addEventListener('click', () => proposeRestart(currentCode, myUid, 'undo'));
   content.querySelector('#btn-rs-yes')?.addEventListener('click', () => voteRestart(currentCode, myUid, true));
   content.querySelector('#btn-rs-no')?.addEventListener('click', () => voteRestart(currentCode, myUid, false));
+
+  // دوس على لاعب بشري عشان تضيفه كصديق
+  content.querySelectorAll('.player-card[data-human="1"]').forEach((card) => {
+    const uid = card.dataset.uid; if (!uid || uid === myUid) return;
+    card.addEventListener('click', async (e) => {
+      if (e.target.closest('button')) return;
+      const name = card.querySelector('.player-name')?.textContent || 'اللاعب';
+      const rel = relationWith(uid).state;
+      if (rel === 'friends') { showToast(`${name} صديقك بالفعل ✅`, 'info'); return; }
+      if (rel === 'sent') { showToast('طلب الصداقة اتبعت وفي انتظار الموافقة', 'info'); return; }
+      const ok = await showModal({ title: 'إضافة صديق', message: rel === 'incoming' ? `${name} باعتلك طلب صداقة. تقبله؟` : `تبعت طلب صداقة لـ ${name}؟`, confirmText: rel === 'incoming' ? 'قبول' : 'إرسال الطلب' });
+      if (!ok) return;
+      try { await sendRequest(uid); showToast(rel === 'incoming' ? 'بقيتوا أصدقاء 🎉' : 'اتبعت طلب الصداقة ✅', 'success'); } catch (err) { showToast(err.message || 'مقدرناش نبعت الطلب', 'error'); }
+    });
+  });
 
   content.querySelector('#btn-copy')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(currentCode); showToast('اتنسخ الكود!', 'success'); } catch (e) {}
