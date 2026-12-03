@@ -220,3 +220,9 @@ body.has-pattern #bg-pattern{opacity:.17;animation:bgDrift 70s linear infinite}
 .pop-i.danger{color:#ff6b7a}
 #dm-menu{transition:transform .3s,background .2s}
 #dm-menu.open{transform:rotate(90deg);background:var(--primary-soft)}
+
+/* وضع مريح للعين */
+#comfort-veil{position:fixed;inset:0;z-index:99999;pointer-events:none;mix-blend-mode:multiply;display:none}
+body.comfort.has-pattern #bg-pattern{opacity:.05;animation:none}
+body.comfort *{text-shadow:none!important}
+body.comfort .pop,body.comfort .sheet{box-shadow:none}
