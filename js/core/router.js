@@ -65,6 +65,7 @@ function parseUrl() {
   if (parts[0] === 'account') return { name: 'account', params: {} };
   if (parts[0] === 'howto') return { name: 'howto', params: {} };
   if (parts[0] === 'room' && parts[1]) return { name: 'room', params: { code: parts[1] } };
+  if (routes.has(parts[0])) return { name: parts[0], params: {} };
   return { name: 'home', params: {} };
 }
 
@@ -75,6 +76,7 @@ async function renderScreen(name, params) {
   if (!screenEl) return;
   screenEl.innerHTML = ''; 
   Sound.click();
+  try { window.dispatchEvent(new CustomEvent('shella:route', { detail: { name, params } })); } catch (e) {}
   try { await handler(screenEl, params); } catch (e) { console.error(e); }
 }
 
