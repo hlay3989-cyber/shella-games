@@ -10,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/theme.css">
   <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/nav.css">
 </head>
 <body>
   <div id="app-loading" class="loading-screen">
@@ -25,9 +26,8 @@
         <span class="brand-name">ألعاب شيلا</span>
       </div>
       <div class="header-actions">
+        <button id="points-pill" class="points-pill" type="button" title="نقاطك"><span class="pp-ico">🏆</span><span id="points-val">0</span></button>
         <button id="sound-toggle" class="icon-btn" type="button" title="الصوت">🔊</button>
-        <button id="theme-toggle" class="icon-btn" type="button" title="الوضع الليلي/النهاري">🌙</button>
-        <button id="profile-btn" class="avatar-btn" type="button" title="بروفايلك">؟</button>
       </div>
     </header>
     <main id="screen" class="screen" role="main"></main>
