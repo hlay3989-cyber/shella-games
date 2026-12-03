@@ -5,6 +5,7 @@ import { onProfileChange } from './session.js';
 import { Sound, vibrate } from './sound.js';
 import { initReqBanner } from './reqbanner.js';
 import { initCalls } from './callui.js';
+import { initStatus } from './friendstatus.js';
 import { startFriends, onFriendsChange, unreadCount, incomingCount } from './friends.js';
 
 const ICONS = {
@@ -69,6 +70,7 @@ export function initNav() {
   let started = false;
   initReqBanner();
   initCalls();
+  initStatus();
   onFriendsChange(() => {
     const total = unreadCount() + incomingCount();
     const it = nav.querySelector('[data-id="friends"]'); if (!it) return;
