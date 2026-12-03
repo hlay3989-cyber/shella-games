@@ -27,7 +27,7 @@ function paint(name) {
   const hide = HIDDEN_ON.includes(name);
   nav.classList.toggle('hide', hide);
   document.body.classList.toggle('has-nav', !hide);
-  const active = { home: 'home', games: 'games', profile: 'me', friends: 'friends', account: 'account' }[name];
+  const active = { home: 'home', games: 'games', profile: 'me', friends: 'friends', account: 'account', settings: 'account' }[name];
   nav.querySelectorAll('[data-id]').forEach((el) => {
     const on = el.dataset.id === active;
     if (on && !el.classList.contains('active')) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
