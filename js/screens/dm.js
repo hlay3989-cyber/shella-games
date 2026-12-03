@@ -263,7 +263,7 @@ export async function renderDm(root, params) {
       const cap = inp.value.trim(); inp.value = ''; sync();
       const rp = replyTo; setReply(null);
       await sendMessage(id, cap || '📷 صورة', { img: url, reply: rp || undefined });
-    } catch (err) { console.warn(err); showToast(err.message === 'big' ? 'الصورة كبيرة، جرّب صورة تانية' : 'الصورة ماتبعتتش', 'error'); }
+    } catch (err) { console.warn(err); showToast(err.message === 'big' ? 'الصورة كبيرة، جرّب صورة تانية' : 'الصورة ماتبعتتش (' + (err.code || err.message || '?') + ')', 'error'); }
   });
 
   root.querySelector('#dm-form').addEventListener('submit', async (e) => {
