@@ -3,7 +3,7 @@ import { navigate, setCleanup } from '../core/router.js';
 import { getProfile, getUid } from '../core/session.js';
 import { renderAvatar, showToast, showModal } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
-import { onFriendsChange, startFriends, ensureFriendCode, findByCode, getUser, sendRequest, acceptRequest, removeFriendship, otherUid, relationWith } from '../core/friends.js';
+import { hasLock, onFriendsChange, startFriends, ensureFriendCode, findByCode, getUser, sendRequest, acceptRequest, removeFriendship, otherUid, relationWith } from '../core/friends.js';
 
 const cache = new Map();
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -68,7 +68,7 @@ export async function renderFriends(root) {
     const all = await Promise.all([...incoming, ...sent, ...friends].map(async (f) => [f.id, await user(otherUid(f, me))]));
     if (my !== rendering || !root.isConnected) return;
     const U = Object.fromEntries(all);
-    const row = (f, right, click) => { const u = U[f.id] || { name: '؟' }; return `<div class="fr-row ${click ? 'tap' : ''}" data-id="${f.id}">${renderAvatar(u, 'avatar-sm')}<div class="fr-main"><div class="fr-name">${esc(u.name)}</div>${f.lastText ? `<div class="fr-last">${f.lastFrom === me ? 'أنت: ' : ''}${esc(f.lastText)}</div>` : ''}</div>${right}</div>`; };
+    const row = (f, right, click) => { const u = U[f.id] || { name: '؟' }; return `<div class="fr-row ${click ? 'tap' : ''}" data-id="${f.id}">${renderAvatar(u, 'avatar-sm')}<div class="fr-main"><div class="fr-name">${esc(u.name)}</div>${hasLock(f.id) ? '<div class="fr-last">🔒 محادثة مقفولة</div>' : f.lastText ? `<div class="fr-last">${f.lastFrom === me ? 'أنت: ' : ''}${esc(f.lastText)}</div>` : ''}</div>${right}</div>`; };
     q('#fr-reqs').innerHTML = (incoming.length ? `<div class="st-sec">طلبات صداقة (${incoming.length})</div><div class="card st-list">${incoming.map((f) => row(f, `<button class="btn btn-primary btn-sm fr-acc" data-id="${f.id}" style="min-height:38px">قبول</button><button class="btn btn-secondary btn-sm fr-rej" data-id="${f.id}" style="min-height:38px">رفض</button>`)).join('')}</div>` : '')
       + (sent.length ? `<div class="st-sec">في انتظار الموافقة</div><div class="card st-list">${sent.map((f) => row(f, `<button class="btn btn-secondary btn-sm fr-rej" data-id="${f.id}" style="min-height:38px">إلغاء</button>`)).join('')}</div>` : '');
     q('#fr-list').innerHTML = `<div class="st-sec">أصدقائي (${friends.length})</div>` + (friends.length
