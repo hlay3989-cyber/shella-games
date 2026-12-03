@@ -11,7 +11,7 @@ const WIN_HUMAN = 50, DRAW_HUMAN = 15, WIN_BOT = { easy: 20, medium: 30, hard: 4
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 const glyph = (c) => GLYPH[c.toLowerCase()] + '︎';
 const WHY = { mate: 'كش مات! ♚', stalemate: 'بات (تعادل)', draw50: 'تعادل (٥٠ حركة)', rep: 'تعادل (تكرار)', material: 'تعادل (مواد غير كافية)', resign: 'استسلام', time: 'خلص الوقت ⏰', left: 'الخصم انسحب' };
-const validState = (st) => !!(st && st.gid && st.phase && st.board && st.white && st.black && st.clock);
+const validState = (st) => !!(st && st.gid && st.phase && (st.phase === 'pick' || (st.board && st.white && st.black && st.clock)));
 const levelOf = (bot) => { const a = (resolveBot(bot).level || {}).acc || 0.65; return a < 0.55 ? 'easy' : a < 0.75 ? 'medium' : a < 0.88 ? 'hard' : 'genius'; };
 
 export function createChess(roomCode, myUid, players, isHost) {
@@ -21,15 +21,16 @@ export function createChess(roomCode, myUid, players, isHost) {
   const content = () => rootEl && rootEl.querySelector('#room-content');
   const sideUid = (st, t) => (t === 'w' ? st.white : st.black);
 
+  const startFields = (white, black) => { const pos = newPos(); return { phase: 'play', white, black, startedAt: now(), ...stateFields(pos), ply: 0, last: null, clock: { w: CLOCK_MS, b: CLOCK_MS }, turnStart: now(), hist: [posKey(pos)], check: null, result: null }; };
   async function startIfNeeded(stateRef, get, set) {
     const snap = await get(stateRef);
     if (snap.exists() && validState(snap.val())) return;
     const all = Object.values(players || kit.live).filter(p => p && p.uid);
+    if (all.length < 2) return;
+    if (all.length > 2) { await set(stateRef, { gid: Date.now(), phase: 'pick', white: '', black: '' }); return; } // أكتر من اتنين: القائد يختار
     const humans = shuffle(all.filter(p => !p.isBot)), bots = shuffle(all.filter(p => p.isBot));
     const two = shuffle(humans.concat(bots).slice(0, 2).map(p => p.uid));
-    if (two.length < 2) return;
-    const pos = newPos();
-    await set(stateRef, { gid: Date.now(), phase: 'play', startedAt: now(), white: two[0], black: two[1], ...stateFields(pos), ply: 0, last: null, clock: { w: CLOCK_MS, b: CLOCK_MS }, turnStart: now(), hist: [posKey(pos)], check: null, result: null });
+    await set(stateRef, { gid: Date.now(), ...startFields(two[0], two[1]) });
   }
 
   // نقط الفوز/التعادل
@@ -103,7 +104,9 @@ export function createChess(roomCode, myUid, players, isHost) {
 
   function render() {
     const c = content(); if (!c || !state || !kit) return;
-    const st = state, myColor = myUid === st.white ? 'w' : myUid === st.black ? 'b' : null, flip = myColor === 'b';
+    const st = state;
+    if (st.phase === 'pick') { renderPick(c, st); return; }
+    const myColor = myUid === st.white ? 'w' : myUid === st.black ? 'b' : null, flip = myColor === 'b';
     const bk = `${st.gid}:${flip}`;
     if (builtKey !== bk || c.dataset.sig !== `c:${st.gid}`) {
       builtKey = bk; c.dataset.sig = `c:${st.gid}`; sel = null; promo = null;
@@ -147,6 +150,25 @@ export function createChess(roomCode, myUid, players, isHost) {
       const rs = c.querySelector('#ch-resign'); if (rs) rs.hidden = true;
     } else msg.innerHTML = myTurn ? (st.check ? '<span style="color:var(--danger,#ef4444)">⚠️ كش! دورك</span>' : '🎯 دورك') : (myColor ? '<span class="muted">مستني حركة الخصم...</span>' : '<span class="muted">👀 بتتفرج</span>');
     updateClocks();
+  }
+
+  // القائد بيختار مين يلعب أبيض ومين أسود
+  function renderPick(c, st) {
+    const ppl = Object.values(kit.live).filter(p => p && p.uid), amHost = kit.amHost();
+    const sig = `k:${st.gid}:${st.white}:${st.black}:${ppl.map(p => p.uid).join(',')}:${amHost}`;
+    if (c.dataset.sig === sig) return; c.dataset.sig = sig; builtKey = null;
+    const row = (p) => `<div class="row justify-between ch-pk"><span>${esc(p.name || 'لاعب')}${p.isBot ? ' 🤖' : ''}${p.uid === myUid ? ' (إنت)' : ''}</span>${amHost ? `<span><button type="button" class="ch-cb ${st.white === p.uid ? 'on' : ''}" data-u="${p.uid}" data-c="w">⚪</button><button type="button" class="ch-cb ${st.black === p.uid ? 'on' : ''}" data-u="${p.uid}" data-c="b">⚫</button></span>` : `<span>${st.white === p.uid ? '⚪ أبيض' : st.black === p.uid ? '⚫ أسود' : '👀'}</span>`}</div>`;
+    c.innerHTML = `<div class="card center"><h3 style="margin:0 0 6px">♟️ مين يلعب شطرنج؟</h3>${amHost ? '<p class="small muted">اختار لاعب للأبيض ولاعب للأسود، والباقي هيتفرجوا.</p>' : '<p class="small muted">القائد بيختار اللاعبين...</p>'}${ppl.map(row).join('')}
+      ${amHost ? '<button class="btn btn-secondary btn-sm" id="ch-rnd" type="button" style="margin-top:8px">🎲 اختيار عشوائي</button><button class="btn btn-primary btn-block" id="ch-go" type="button" style="margin-top:8px" ' + (st.white && st.black ? '' : 'disabled') + '>ابدأ اللعب</button>' : ''}</div>`;
+    if (!amHost) return;
+    const w = (o) => writeRoom(roomCode, Object.fromEntries(Object.entries(o).map(([k, v]) => ['gameState/' + k, v])));
+    c.querySelectorAll('.ch-cb').forEach(b => b.addEventListener('click', () => {
+      const u = b.dataset.u, col = b.dataset.c; let white = state.white, black = state.black;
+      if (col === 'w') { if (black === u) black = ''; white = white === u ? '' : u; } else { if (white === u) white = ''; black = black === u ? '' : u; }
+      w({ white, black });
+    }));
+    c.querySelector('#ch-rnd').addEventListener('click', () => { const ids = shuffle(ppl.map(p => p.uid)); w({ white: ids[0], black: ids[1] }); });
+    c.querySelector('#ch-go').addEventListener('click', () => { if (state.white && state.black) w(startFields(state.white, state.black)); });
   }
 
   async function sendMove(f, t, p) {
