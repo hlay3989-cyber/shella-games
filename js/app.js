@@ -15,6 +15,7 @@ import { renderDm } from './screens/dm.js';
 import { initNav } from './core/nav.js';
 import { initTheme } from './core/theme.js';
 import { renderSettings } from './screens/settings.js';
+import { renderAchievements } from './screens/achievements.js';
 
 function initSound() {
   const btn = document.getElementById('sound-toggle');
@@ -72,6 +73,7 @@ async function main() {
   registerRoute('settings', renderSettings);
   registerRoute('friends', renderFriends);
   registerRoute('dm', renderDm);
+  registerRoute('achievements', renderAchievements);
 
   const loadingEl = document.getElementById('app-loading');
   const appEl = document.getElementById('app');
