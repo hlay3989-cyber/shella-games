@@ -1,5 +1,5 @@
 import { getProfile, hasProfile } from '../core/session.js';
-import { createRoom, joinRoom, isValidRoomCode, subscribeToPublicRooms } from '../core/presence.js';
+import { createRoom, joinRoom, isValidRoomCode, subscribeToPublicRooms, getRoomPublic, setRoomPublic } from '../core/presence.js';
 import { navigate } from '../core/router.js';
 import { showToast } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
@@ -19,6 +19,13 @@ export async function renderHome(root) {
     <h1 class="page-title">أهلاً يا ${escapeHtml(getProfile().name)} 👋</h1>
     <p class="page-subtitle">إيه رأيك نلعب إيه النهاردة؟</p>
     
+    <div class="seg vis" id="home-vis">
+      <button class="seg-b ${getRoomPublic() ? 'on' : ''}" data-v="1" type="button">🌍 غرفة عامة</button>
+      <button class="seg-b ${getRoomPublic() ? '' : 'on'}" data-v="0" type="button">🔒 غرفة خاصة</button>
+      <span class="seg-pill" style="transform:translateX(${getRoomPublic() ? '0' : '-100%'})"></span>
+    </div>
+    <p class="hint center" id="home-vis-t" style="margin:-6px 0 8px">${getRoomPublic() ? 'هتظهر للناس في قايمة الغرف الشغالة' : 'مش هتظهر لحد، بالكود بس'}</p>
+
     <div class="menu-grid">
       <button class="menu-card" id="btn-create">
         <div class="menu-card-icon">🎲</div>
@@ -66,6 +73,12 @@ export async function renderHome(root) {
     </div>
   `;
   
+  root.querySelector('#home-vis').addEventListener('click', (e) => {
+    const b = e.target.closest('.seg-b'); if (!b) return; const pub = b.dataset.v === '1'; setRoomPublic(pub); Sound.click();
+    root.querySelectorAll('#home-vis .seg-b').forEach((x) => x.classList.toggle('on', x === b));
+    root.querySelector('#home-vis .seg-pill').style.transform = `translateX(${pub ? '0' : '-100%'})`;
+    root.querySelector('#home-vis-t').textContent = pub ? 'هتظهر للناس في قايمة الغرف الشغالة' : 'مش هتظهر لحد، بالكود بس';
+  });
   root.querySelector('#btn-create').addEventListener('click', async (e) => {
     Sound.click();
     vibrate(20);
@@ -77,7 +90,7 @@ export async function renderHome(root) {
     
     try {
       const profile = getProfile();
-      const code = await createRoom(profile);
+      const code = await createRoom(profile, null, getRoomPublic());
       showToast('اتعملت الغرفة!', 'success');
       navigate('room', { code });
     } catch (e) {
@@ -116,7 +129,7 @@ export async function renderHome(root) {
           ${r.isEmpty ? '🗑️' : '🎮'}
         </div>
         <div class="list-item-content">
-          <div class="list-item-title">غرفة ${r.hostName} ${r.isEmpty ? '<span style="color:var(--danger); font-size:10px;">(فاضية)</span>' : ''}</div>
+          <div class="list-item-title">${r.isPrivate ? '🔒 ' : ''}غرفة ${r.hostName} ${r.isEmpty ? '<span style="color:var(--danger); font-size:10px;">(فاضية)</span>' : ''}</div>
           <div class="list-item-desc">${r.isEmpty ? 'هتتمسح قريباً' : r.playerCount + ' لاعبين'} - كود: <span style="font-family: monospace; font-weight: bold; color: var(--primary);">${r.code}</span></div>
         </div>
         ${r.isEmpty ? `
