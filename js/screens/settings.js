@@ -30,6 +30,16 @@ export async function renderSettings(root) {
       </div>
     </div>
 
+    <div class="st-sec">راحة العين 👁</div>
+    <div class="card">
+      <div class="st-row" style="padding:0 0 8px"><span>وضع مريح للعين</span><button class="tgl ${on(t.comfort)}" id="tg-cf" type="button" aria-label="وضع مريح"><i></i></button></div>
+      <p class="hint">ألوان أهدى، وخلفية رمادي غامق بدل الأسود، والخلفية المتحركة بتخف جداً.</p>
+      <div class="st-lbl mt-md">تعتيم الشاشة: <span id="v-dim">${t.dim}%</span></div>
+      <input type="range" class="rng" id="r-dim" min="0" max="60" value="${t.dim}">
+      <div class="st-lbl mt-md">فلتر دافي (يقلل الأزرق): <span id="v-warm">${t.warm}%</span></div>
+      <input type="range" class="rng" id="r-warm" min="0" max="100" value="${t.warm}">
+    </div>
+
     <div class="st-sec">التفضيلات</div>
     <div class="card st-list">
       <div class="st-row"><span>🔊 مؤثرات صوتية</span><button class="tgl ${on(!Sound.isMuted())}" id="tg-snd" type="button" aria-label="مؤثرات صوتية"><i></i></button></div>
@@ -56,6 +66,9 @@ export async function renderSettings(root) {
     saveTheme({ bg: b.dataset.id });
     root.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === b));
   });
+  q('#tg-cf').addEventListener('click', (e) => { const v = !getTheme().comfort; saveTheme({ comfort: v }); e.currentTarget.classList.toggle('on', v); Sound.click(); });
+  q('#r-dim').addEventListener('input', (e) => { saveTheme({ dim: +e.target.value }); q('#v-dim').textContent = e.target.value + '%'; });
+  q('#r-warm').addEventListener('input', (e) => { saveTheme({ warm: +e.target.value }); q('#v-warm').textContent = e.target.value + '%'; });
   q('#tg-snd').addEventListener('click', (e) => {
     Sound.toggleMute(); const el = e.currentTarget; el.classList.toggle('on', !Sound.isMuted());
     if (!Sound.isMuted()) Sound.click();
