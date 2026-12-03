@@ -15,6 +15,7 @@ export const GAMES = [
   { id: 'justone', name: 'واحدة بس', icon: '1️⃣', desc: 'تعاونوا عشان تخمنوا الكلمة السرية', minHuman: 3, minTotal: 3, allowBots: false },
   { id: 'taboo', name: 'ممنوع الكلام', icon: '🚫', desc: 'وصف الكلمة من غير ما تقول الكلمات الممنوعة', minHuman: 4, minTotal: 4, allowBots: false },
   { id: 'wordle', name: 'سباق الكلمة', icon: '🟩', desc: 'خمن الكلمة المخفية في 6 محاولات', minHuman: 1, minTotal: 2, allowBots: true },
+  { id: 'segments', name: 'فقرات الشلة', icon: '🎰', desc: 'فريقين في فقرات سريعة: وصف، معكوسة، أفلام، مطربين، وأسئلة', minHuman: 2, minTotal: 2, allowBots: false },
   { id: 'chess', name: 'الشطرنج', icon: '♟️', desc: 'العب شطرنج ضد صاحبك أو ضد الكمبيوتر بمستويات', minHuman: 1, minTotal: 2, allowBots: true },
   { id: 'memory', name: 'الذاكرة', icon: '🃏', desc: 'اقلب الكروت وافتكر مكانها وجمّع الأزواج', minHuman: 1, minTotal: 2, allowBots: true, soloOk: true },
   { id: 'bomb', name: 'القنبلة', icon: '💣', desc: 'اكتب كلمة فيها الحروف قبل ما القنبلة تنفجر', minHuman: 1, minTotal: 2, allowBots: true },
