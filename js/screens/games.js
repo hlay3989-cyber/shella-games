@@ -1,13 +1,75 @@
+// صفحة الألعاب: كروت، ضغطة على اللعبة تفتح نافذة معلوماتها، وتحتها "إنشاء غرفة"
+import { getProfile, hasProfile } from '../core/session.js';
+import { createRoom } from '../core/presence.js';
 import { navigate } from '../core/router.js';
+import { showToast } from '../core/ui.js';
+import { Sound, vibrate } from '../core/sound.js';
+import { GAMES } from '../games/index.js';
+import { getExplain } from '../games/explain.js';
+
+// تقسيم الألعاب (عدّل الأرقام هنا لو عايز تنقل لعبة من قائمة لقائمة)
+const KIDS = ['bomb', 'wordle', 'guess', 'justone', 'wavelength', 'whoami', 'killer'];
+let tab = 'kids';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const peopleTxt = (g) => g.minHuman <= 1 ? 'تقدر تلعب لوحدك أو مع أصحابك' : `من ${g.minHuman} لاعبين`;
 
 export async function renderGames(root) {
+  if (!hasProfile()) { navigate('profile', {}, { replace: true }); return; }
+  const list = GAMES.filter((g) => (tab === 'kids') === KIDS.includes(g.id));
   root.innerHTML = `
     <h1 class="page-title">الألعاب 🎮</h1>
-    <p class="page-subtitle">اختار نوع الألعاب</p>
-    <div class="menu-grid">
-      <div class="menu-card" style="opacity:.8"><div class="menu-card-icon">🧸</div><div class="menu-card-title">ألعاب الأطفال</div><div class="menu-card-desc">قريباً: قلب الكروت، اضرب الخلد وغيرهم</div></div>
-      <div class="menu-card" style="opacity:.8"><div class="menu-card-icon">🕵️</div><div class="menu-card-title">ألعاب الكبار</div><div class="menu-card-desc">قريباً: مافيا، شطرنج، العب مع سري</div></div>
+    <div class="seg" id="seg">
+      <button class="seg-b ${tab === 'kids' ? 'on' : ''}" data-t="kids">🧸 أطفال</button>
+      <button class="seg-b ${tab === 'adults' ? 'on' : ''}" data-t="adults">🕵️ كبار</button>
+      <span class="seg-pill" style="transform:translateX(${tab === 'kids' ? '0' : '-100%'})"></span>
     </div>
-    <button class="btn btn-primary btn-block mt-lg" id="go-home">🎲 ابدأ غرفة دلوقتي</button>`;
-  root.querySelector('#go-home').addEventListener('click', () => navigate('home'));
+    <div class="game-grid">
+      ${list.map((g) => `
+        <button class="game-card" data-id="${g.id}" type="button">
+          <div class="gc-ico">${g.icon}</div>
+          <div class="gc-name">${esc(g.name)}</div>
+          <div class="gc-meta">👥 ${g.minHuman <= 1 ? 'فردي أو جماعي' : g.minHuman + '+ لاعبين'}</div>
+        </button>`).join('')}
+    </div>`;
+  root.querySelectorAll('.seg-b').forEach((b) => b.addEventListener('click', () => { if (tab === b.dataset.t) return; tab = b.dataset.t; Sound.click(); renderGames(root); }));
+  root.querySelectorAll('.game-card').forEach((c) => c.addEventListener('click', () => { Sound.click(); vibrate(10); openSheet(GAMES.find((g) => g.id === c.dataset.id)); }));
+}
+
+function openSheet(g) {
+  if (!g) return;
+  const ex = getExplain(g);
+  const host = document.getElementById('modals');
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-back';
+  wrap.innerHTML = `
+    <div class="sheet" role="dialog">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head"><div class="sheet-ico">${g.icon}</div><div><div class="sheet-title">${esc(g.name)}</div><div class="muted small">${peopleTxt(g)}${g.allowBots ? ' • فيه كمبيوتر' : ' • للبشر فقط'}</div></div></div>
+      <div class="sheet-body">
+        ${ex.goal ? `<div class="sh-blk"><b>🎯 الهدف</b><p>${esc(ex.goal)}</p></div>` : ''}
+        ${ex.how ? `<div class="sh-blk"><b>🕹️ إزاي نلعب</b><p>${esc(ex.how)}</p></div>` : ''}
+        ${ex.points ? `<div class="sh-blk"><b>🏆 النقاط</b><p>${esc(ex.points)}</p></div>` : ''}
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" id="sh-create">🎲 إنشاء غرفة</button>
+    </div>`;
+  const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 280); };
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  host.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('in'));
+  const btn = wrap.querySelector('#sh-create');
+  btn.addEventListener('click', async () => {
+    Sound.click(); vibrate(20);
+    btn.disabled = true; btn.textContent = 'جاري إنشاء الغرفة...';
+    try {
+      const code = await createRoom(getProfile(), g.id);
+      wrap.remove();
+      showToast('اتعملت الغرفة!', 'success');
+      navigate('room', { code });
+    } catch (e) {
+      console.error(e);
+      showToast(e.message || 'مقدرناش نعمل غرفة', 'error');
+      btn.disabled = false; btn.textContent = '🎲 إنشاء غرفة';
+    }
+  });
 }
