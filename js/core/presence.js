@@ -109,7 +109,11 @@ function stopWatching() {
   watchedKey = null;
 }
 
-export async function createRoom(profile) {
+const VIS_KEY = 'shella_room_public';
+export function getRoomPublic() { try { return localStorage.getItem(VIS_KEY) !== '0'; } catch (e) { return true; } }
+export function setRoomPublic(v) { try { localStorage.setItem(VIS_KEY, v ? '1' : '0'); } catch (e) {} }
+
+export async function createRoom(profile, pickedGame = null, isPublic = getRoomPublic()) {
   await waitForAuth();
   const { auth, rtdb } = await initFirebase();
   const { ref, set, get } = await import(DB_URL);
@@ -128,8 +132,9 @@ export async function createRoom(profile) {
   
   // بنجهز بيانات الغرفة
   const metaData = { 
-    code, hostUid: uid, hostName: profile.name, createdAt: Date.now(), lastEmptyAt: Date.now(), status: 'lobby', votes: {} 
+    code, hostUid: uid, hostName: profile.name, createdAt: Date.now(), lastEmptyAt: Date.now(), status: 'lobby', votes: {}, isPublic: isPublic !== false
   };
+  if (pickedGame && /^[a-z0-9_]{1,20}$/.test(pickedGame)) metaData.pickedGame = pickedGame; // لعبة اتحددت من صفحة الألعاب
   await set(ref(rtdb, `rooms/${code}/meta`), metaData);
   
   // بنبعت البيانات دي مع الدخول عشان نمنع مشكلة ROOM_NOT_FOUND
@@ -286,12 +291,13 @@ export async function subscribeToPublicRooms(callback) {
           continue;
         }
         publicRooms.push({
-          code, hostName: room.meta?.hostName || 'لاعب', playerCount: 0, createdAt: createdAt, isEmpty: true
+          code, hostName: room.meta?.hostName || 'لاعب', playerCount: 0, createdAt: createdAt, isEmpty: true, isPrivate: room.meta?.isPublic === false
         });
         continue;
       }
 
       emptySeen.delete(code);
+      if (room.meta?.isPublic === false) continue; // الغرف الخاصة اللي فيها ناس مش بتظهر لحد، بالكود بس
 
       // الغرف اللي فيها لاعبين
       // الغرفة بتفضل ظاهرة حتى لو في لعبة شغالة (عشان حد يقدر يدخل)، طول ما فيها مكان
