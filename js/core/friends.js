@@ -107,6 +107,7 @@ export async function sendMessage(id, text, extra = null) {
   if (extra && extra.audio) { msg.audio = extra.audio; msg.dur = Math.round(extra.dur || 0); }
   if (extra && extra.img) msg.img = extra.img;
   if (extra && extra.reply) msg.reply = extra.reply;
+  if (extra && extra.big) msg.big = extra.big;
   await addDoc(collection(db, 'friendships', id, 'msgs'), msg);
   await updateDoc(doc(db, 'friendships', id), { lastAt: at, lastFrom: me, lastText: (extra && extra.img ? '📷 ' : '') + text.slice(0, 60), [`read.${me}`]: at });
 }
@@ -194,3 +195,9 @@ export async function checkLock(id, pw) {
   return (await sha(salt + '|' + id + '|' + pw)) === h;
 }
 export function removeLock(id) { try { localStorage.removeItem(LK(id)); } catch (e) {} }
+
+// ----- تفاعل بإيموجي على رسالة (ضغطة تانية على نفس الإيموجي بتشيله) -----
+export async function reactTo(fid, mid, emoji, current) {
+  const me = getUid(); const { db } = await initFirebase(); const { doc, updateDoc, deleteField } = await fsm();
+  await updateDoc(doc(db, 'friendships', fid, 'msgs', mid), { [`rx.${me}`]: current === emoji ? deleteField() : emoji });
+}
