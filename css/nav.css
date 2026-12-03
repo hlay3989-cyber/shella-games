@@ -227,3 +227,17 @@ body.comfort.has-pattern #bg-pattern{opacity:.05;animation:none}
 body.comfort *{text-shadow:none!important}
 body.comfort .pmenu,body.comfort .sheet,body.comfort .bottom-nav,body.comfort .nav-avatar,body.comfort .card{box-shadow:none!important}
 body.comfort .btn-primary,body.comfort .seg-pill{box-shadow:none!important;filter:none}
+
+/* مستطيل طلب الصداقة: بيطلع من جنب الشاشة ويرجع */
+.req-ban{position:fixed;top:calc(96px + env(safe-area-inset-top));right:0;z-index:9500;display:flex;align-items:center;gap:10px;max-width:min(92vw,360px);padding:10px 12px 12px;background:color-mix(in srgb,var(--bg-elevated) 94%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--border-strong);border-right:0;border-radius:22px 0 0 22px;box-shadow:0 10px 30px rgba(0,0,0,.4);transform:translateX(105%);overflow:hidden;transition:transform .5s cubic-bezier(.22,1.15,.36,1)}
+.req-ban.in{transform:none}
+.req-ban.out{transform:translateX(105%);transition:transform .42s cubic-bezier(.55,0,.8,.4)}
+.req-av{flex:none}.req-av .avatar{width:46px;height:46px}.req-q{font-size:30px}
+.req-tx{display:flex;flex-direction:column;min-width:0;flex:1}
+.req-tx b{font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.req-tx span{font-size:12px;color:var(--text-muted)}
+.req-b{flex:none;width:40px;height:40px;border-radius:50%;border:0;font-size:18px;font-weight:800;cursor:pointer;color:#fff;transition:transform .15s}
+.req-b:active{transform:scale(.88)}
+.req-b.ok{background:#22c55e}.req-b.no{background:#ef4444}
+.req-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--gradient-brand);transform-origin:left;animation:reqBar linear forwards}
+@keyframes reqBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
