@@ -266,6 +266,43 @@ export async function renderDm(root, params) {
     } catch (err) { console.warn(err); showToast(err.message === 'big' ? 'الصورة كبيرة، جرّب صورة تانية' : 'الصورة ماتبعتتش (' + (err.code || err.message || '?') + ')', 'error'); }
   });
 
+  // زرار الميكروفون يتبدل بزرار الإرسال لما تكتب
+  const go = root.querySelector('#dm-go'), mic = root.querySelector('#dm-mic'), recBox = root.querySelector('#dm-rec');
+  const camBtn = root.querySelector('#dm-cam');
+  function sync() { const has = !!inp.value.trim(); go.hidden = !has; mic.hidden = has; }
+  inp.addEventListener('input', sync); sync();
+
+  let rec = null;
+  async function startRec() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { showToast('المتصفح ده مش بيدعم التسجيل، افتح الموقع من Chrome', 'error'); return; }
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { showToast(micErr(e), 'error'); return; }
+    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    let mr; try { mr = new MediaRecorder(stream, Object.assign(mime ? { mimeType: mime } : {}, { audioBitsPerSecond: 16000 })); } catch (e) { stream.getTracks().forEach((t) => t.stop()); showToast('التسجيل مش شغال على الجهاز ده', 'error'); return; }
+    const chunks = []; const r = rec = { mr, stream, chunks, t0: Date.now(), send: false, timer: null };
+    mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    mr.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop()); clearInterval(r.timer);
+      recBox.hidden = true; inp.hidden = false; camBtn.hidden = false; sync(); if (rec === r) rec = null;
+      if (!r.send) return;
+      const dur = Math.min(MAX_SEC, (Date.now() - r.t0) / 1000);
+      if (dur < 0.7) { showToast('التسجيل قصير أوي', 'info'); return; }
+      const blob = new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' });
+      const url = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(blob); });
+      if (!url) { showToast('فشل تجهيز التسجيل', 'error'); return; }
+      if (url.length > MAX_CHARS) { showToast('التسجيل كبير، قصّره شوية', 'error'); return; }
+      try { Sound.click(); const rp = replyTo; setReply(null); await sendMessage(id, '🎤 رسالة صوتية', { audio: url, dur, reply: rp || undefined }); }
+      catch (e) { console.warn(e); showToast('الرسالة الصوتية ماتبعتتش (' + (e.code || e.message || '?') + ')', 'error'); }
+    };
+    mr.start(250);
+    inp.hidden = true; go.hidden = true; mic.hidden = true; camBtn.hidden = true; recBox.hidden = false;
+    const tt = root.querySelector('#dm-rt');
+    r.timer = setInterval(() => { const s = (Date.now() - r.t0) / 1000; tt.textContent = fmt(s); if (s >= MAX_SEC) stopRec(true); }, 200);
+  }
+  function stopRec(send) { if (!rec) return; rec.send = !!send; try { rec.mr.state !== 'inactive' && rec.mr.stop(); } catch (e) {} }
+  mic.addEventListener('click', startRec);
+  root.querySelector('#dm-rx').addEventListener('click', () => stopRec(false));
+  root.querySelector('#dm-rs').addEventListener('click', () => stopRec(true));
+
   root.querySelector('#dm-form').addEventListener('submit', async (e) => {
     e.preventDefault(); const t = inp.value.trim(); if (!t) return;
     inp.value = ''; sync(); Sound.click();
