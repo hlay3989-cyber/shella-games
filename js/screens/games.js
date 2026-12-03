@@ -8,7 +8,7 @@ import { GAMES } from '../games/index.js';
 import { getExplain } from '../games/explain.js';
 
 // تقسيم الألعاب (عدّل الأرقام هنا لو عايز تنقل لعبة من قائمة لقائمة)
-const KIDS = ['bomb', 'wordle', 'guess', 'justone', 'wavelength', 'whoami', 'killer'];
+const KIDS = ['memory', 'bomb', 'wordle', 'guess', 'justone', 'wavelength', 'whoami', 'killer'];
 let tab = 'kids';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
