@@ -3,7 +3,7 @@ import { navigate, setCleanup } from '../core/router.js';
 import { getUid } from '../core/session.js';
 import { renderAvatar, showToast, showModal } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
-import { hasLock, setLock, checkLock, removeLock, editMessage, deleteWithMark, clearChatForMe, deleteAllMine, cleanupMine, startFriends, onFriendsChange, getFriendships, otherUid, getUser, sendMessage, subscribeMessages, markRead, removeFriendship, deleteMessage } from '../core/friends.js';
+import { reactTo, hasLock, setLock, checkLock, removeLock, editMessage, deleteWithMark, clearChatForMe, deleteAllMine, cleanupMine, startFriends, onFriendsChange, getFriendships, otherUid, getUser, sendMessage, subscribeMessages, markRead, removeFriendship, deleteMessage } from '../core/friends.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = (t) => { try { return new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
@@ -11,6 +11,22 @@ const hm = (t) => { try { return new Date(t).toLocaleTimeString('ar-EG', { hour:
 const fmt = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const MAX_SEC = 30, MAX_CHARS = 115000;
 let curAudio = null;
+const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const ALL_EMO = '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😎 🤓 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😶 😐 😑 😬 🙄 😯 😴 🤤 😷 🤒 🤕 🤢 🤮 🥴 😵 🤠 🥸 👍 👎 👏 🙌 🙏 🤝 💪 👌 ✌️ 🤞 🤟 🤘 👋 ✋ 🖐️ 👊 ✊ ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ❣️ 💕 💞 💖 💗 💘 💯 🔥 ⭐ ✨ 🎉 🎊 🎈 🎁 🏆 🥇 ⚽ 🎮 🎲 🍕 🍔 🍟 🍫 🍩 ☕ 🌹 🌸 🌞 🌙 ⚡ 💥 💤 💩 👻 💀 🤖 👀 🧠 🐱 🐶 🐰 🦁'.split(' ');
+const LIKES = ['👍', '❤️', '😂', '🔥', '😍', '👏', '🎉', '💯', '😎', '🥰', '🙏', '💪'];
+const PK = 'dmprefs';
+const DEF_PREF = { blur: 0, dim: 100, bubble: 'theme', hue: 252, lit: 62, like: '👍' };
+function readPrefs() { try { return JSON.parse(localStorage.getItem(PK) || '{}'); } catch (e) { return {}; } }
+function writePrefs(p) { try { localStorage.setItem(PK, JSON.stringify(p)); } catch (e) {} }
+function effPrefs(id) { const p = readPrefs(); return { ...DEF_PREF, ...(p.all || {}), ...((p.chats || {})[id] || {}) }; }
+function setPref(scope, id, patch) {
+  const p = readPrefs();
+  if (scope === 'all') p.all = { ...(p.all || {}), ...patch };
+  else { p.chats = p.chats || {}; p.chats[id] = { ...(p.chats[id] || {}), ...patch }; }
+  writePrefs(p);
+}
+function getBg(id) { try { return localStorage.getItem('dmbg_' + id) || localStorage.getItem('dmbg_all') || ''; } catch (e) { return ''; } }
+function setBg(scope, id, url) { try { const k = 'dmbg_' + (scope === 'all' ? 'all' : id); if (url) localStorage.setItem(k, url); else localStorage.removeItem(k); } catch (e) { throw new Error('big'); } }
 const unlocked = new Set(); // المحادثات اللي اتفتحت بالباسورد (بتتقفل تاني لما تخرج)
 function wireVoice(v, m) {
   const btn = v.querySelector('.dm-vp'), bar = v.querySelector('.dm-vbar i'), tm = v.querySelector('.dm-vt');
@@ -29,15 +45,15 @@ function wireVoice(v, m) {
   });
 }
 // بيصغّر الصورة (أقصى 900px) ويضغطها JPEG لحد ما تبقى أقل من حوالي 95 كيلوبايت
-async function shrink(file) {
+async function shrink(file, maxChars = 120000, side0 = 900) {
   const bmp = await (window.createImageBitmap ? createImageBitmap(file) : new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }));
-  let side = 900, q = 0.7;
+  let side = side0, q = 0.7;
   for (let i = 0; i < 6; i++) {
     const sc = Math.min(1, side / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     const url = c.toDataURL('image/jpeg', q);
-    if (url.length <= 120000) return url;
+    if (url.length <= maxChars) return url;
     side = Math.round(side * 0.8); q = Math.max(0.4, q - 0.08);
   }
   throw new Error('big');
@@ -78,6 +94,7 @@ export async function renderDm(root, params) {
   }
 
   root.innerHTML = `
+    <div class="dm-bgw" id="dm-bgw"></div>
     <div class="dm-head">
       <button class="icon-btn" id="dm-back" type="button" aria-label="رجوع">›</button>
       ${renderAvatar(friend, 'avatar-sm')}
@@ -89,6 +106,7 @@ export async function renderDm(root, params) {
       <div class="dm-replybar" id="dm-rb" hidden><div class="dm-rq" id="dm-rq"></div><button class="dm-x" id="dm-rbx" type="button" aria-label="إلغاء الرد">✕</button></div>
       <button class="dm-send dm-cam" id="dm-cam" type="button" aria-label="صورة">📷</button><input type="file" id="dm-file" accept="image/*" hidden>
       <input class="input" id="dm-in" maxlength="500" placeholder="اكتب رسالة..." enterkeyhint="send">
+      <button class="dm-send dm-like" id="dm-like" type="button" aria-label="لايك">👍</button>
       <button class="dm-send" id="dm-go" type="submit" aria-label="إرسال" hidden>➤</button>
       <button class="dm-send dm-mic" id="dm-mic" type="button" aria-label="تسجيل صوتي">🎤</button>
       <div class="dm-rec" id="dm-rec" hidden><button class="dm-x" id="dm-rx" type="button" aria-label="إلغاء">🗑</button><span class="dm-rdot"></span><span id="dm-rt">0:00</span><span class="muted small" style="flex:1">بيسجّل...</span><button class="dm-send" id="dm-rs" type="button" aria-label="إرسال التسجيل">➤</button></div>
@@ -127,12 +145,14 @@ export async function renderDm(root, params) {
   }
   root.querySelector('#dm-menu').addEventListener('click', async () => {
     const a = await choose(friend.name, [
+      { a: 'custom', label: '🎨 تخصيص المحادثة (خلفية، ألوان، إيموجي)' },
       { a: 'clear', label: '🧹 مسح الشات عندي (هو يفضل شايفه)' },
       { a: 'mine', label: '🗑 مسح كل رسايلي عند الاتنين', danger: true },
       { a: 'lock', label: hasLock(id) ? '🔐 تغيير / إزالة باسورد الشات' : '🔒 تعيين باسورد للشات' },
       { a: 'unfriend', label: '🚫 إلغاء الصداقة', danger: true }
     ]);
-    if (a === 'clear') {
+    if (a === 'custom') openCustom();
+    else if (a === 'clear') {
       if (await showModal({ title: 'مسح الشات عندك', message: 'هتفضل المحادثة فاضية عندك بس. وصاحبك هيفضل شايف كل حاجة.', confirmText: 'مسح' })) { try { await clearChatForMe(id); showToast('اتمسح الشات عندك', 'success'); } catch (e) { showToast('حصل خطأ', 'error'); } }
     } else if (a === 'mine') {
       if (await showModal({ title: 'مسح كل رسايلك', message: 'كل رسايلك (نص وصور وصوت) هتتمسح عندك وعند صاحبك، ومفيش رجوع. تكمل؟', confirmText: 'امسح الكل', danger: true })) { try { const n = await deleteAllMine(id); showToast(`اتمسح ${n} رسالة`, 'success'); } catch (e) { console.warn(e); showToast('حصل خطأ', 'error'); } }
@@ -149,12 +169,17 @@ export async function renderDm(root, params) {
 
   const nameOf = (uid) => (uid === me ? 'أنت' : friend.name);
   const snip = (m) => (m.audio ? '🎤 رسالة صوتية' : m.img && (!m.text || m.text === '📷 صورة') ? '📷 صورة' : String(m.text || '').slice(0, 80));
-  const bubble = (m) => m.deleted ? `<div class="dm-m ${m.from === me ? 'me' : 'them'} gone" data-id="${m.id}" data-mine="0"><div class="dm-t dm-exp">🚫 رسالة محذوفة</div><div class="dm-time">${hm(m.at)}</div></div>` : `<div class="dm-m ${m.from === me ? 'me' : 'them'}" data-id="${m.id}" data-mine="${m.from === me ? 1 : 0}">
+  const rxHtml = (m) => {
+    const g = {}; Object.entries(m.rx || {}).forEach(([u, e]) => { (g[e] = g[e] || []).push(u); });
+    const k = Object.keys(g); if (!k.length) return '';
+    return `<div class="dm-rx">${k.map((e) => `<button type="button" class="dm-rxc ${g[e].includes(me) ? 'mine' : ''}" data-e="${esc(e)}" data-m="${m.id}">${esc(e)}${g[e].length > 1 ? ' ' + g[e].length : ''}</button>`).join('')}</div>`;
+  };
+  const bubble = (m) => m.big ? `<div class="dm-m big ${m.from === me ? 'me' : 'them'}" data-id="${m.id}" data-mine="${m.from === me ? 1 : 0}"><div class="dm-bigemo" style="font-size:${34 + m.big * 26}px">${esc(m.text)}</div>${rxHtml(m)}</div>` : m.deleted ? `<div class="dm-m ${m.from === me ? 'me' : 'them'} gone" data-id="${m.id}" data-mine="0"><div class="dm-t dm-exp">🚫 رسالة محذوفة</div><div class="dm-time">${hm(m.at)}</div></div>` : `<div class="dm-m ${m.from === me ? 'me' : 'them'}" data-id="${m.id}" data-mine="${m.from === me ? 1 : 0}">
     ${m.reply ? `<div class="dm-quote" data-go="${esc(m.reply.id)}"><b>${esc(nameOf(m.reply.from))}</b><span>${esc(m.reply.text)}</span></div>` : ''}
     ${m.img ? `<img class="dm-img" src="${m.img}" alt="صورة" loading="lazy">` : ''}
     ${m.audio ? `<div class="dm-voice" data-i="${m.id}"><button class="dm-vp" type="button">▶</button><div class="dm-vbar"><i></i></div><span class="dm-vt">${fmt(m.dur)}</span></div>`
       : (m.expired ? `<div class="dm-t dm-exp">${esc(m.text)}</div>` : m.img && (!m.text || m.text === '📷 صورة') ? '' : `<div class="dm-t">${esc(m.text)}</div>`)}
-    <div class="dm-time">${m.edited ? '✏️ معدّلة · ' : ''}${hm(m.at)}</div></div>`;
+    <div class="dm-time">${m.edited ? '✏️ معدّلة · ' : ''}${hm(m.at)}</div>${rxHtml(m)}</div>`;
   const clearedAt = () => { const ff = getFriendships().find((x) => x.id === id); return (ff && ff.cleared && ff.cleared[me]) || 0; };
   let raw = [], lastCl = clearedAt();
   let all = [], replyTo = null;
@@ -236,6 +261,8 @@ export async function renderDm(root, params) {
     const v = document.createElement('div'); v.className = 'dm-view'; v.innerHTML = `<img src="${src}" alt="">`; v.addEventListener('click', () => v.remove()); document.body.appendChild(v);
   }
   box.addEventListener('click', (e) => {
+    if (lpFired) return;
+    const rc = e.target.closest('.dm-rxc'); if (rc) { const mm = all.find((x) => x.id === rc.dataset.m); if (mm) toggleRx(mm, rc.dataset.e); return; }
     if (e.target.closest('.dm-vp')) return;
     const img = e.target.closest('.dm-img'); if (img) { viewImg(img.src); return; }
     const q = e.target.closest('.dm-quote');
@@ -269,7 +296,7 @@ export async function renderDm(root, params) {
   // زرار الميكروفون يتبدل بزرار الإرسال لما تكتب
   const go = root.querySelector('#dm-go'), mic = root.querySelector('#dm-mic'), recBox = root.querySelector('#dm-rec');
   const camBtn = root.querySelector('#dm-cam');
-  function sync() { const has = !!inp.value.trim(); go.hidden = !has; mic.hidden = has; }
+  function sync() { const has = !!inp.value.trim(); go.hidden = !has; mic.hidden = has; likeBtn.hidden = has; }
   inp.addEventListener('input', sync); sync();
 
   let rec = null;
@@ -294,7 +321,7 @@ export async function renderDm(root, params) {
       catch (e) { console.warn(e); showToast('الرسالة الصوتية ماتبعتتش (' + (e.code || e.message || '?') + ')', 'error'); }
     };
     mr.start(250);
-    inp.hidden = true; go.hidden = true; mic.hidden = true; camBtn.hidden = true; recBox.hidden = false;
+    inp.hidden = true; go.hidden = true; mic.hidden = true; likeBtn.hidden = true; camBtn.hidden = true; recBox.hidden = false;
     const tt = root.querySelector('#dm-rt');
     r.timer = setInterval(() => { const s = (Date.now() - r.t0) / 1000; tt.textContent = fmt(s); if (s >= MAX_SEC) stopRec(true); }, 200);
   }
@@ -302,6 +329,101 @@ export async function renderDm(root, params) {
   mic.addEventListener('click', startRec);
   root.querySelector('#dm-rx').addEventListener('click', () => stopRec(false));
   root.querySelector('#dm-rs').addEventListener('click', () => stopRec(true));
+
+  // ===== التفاعل بإيموجي (ضغطة مطوّلة على الرسالة) =====
+  let lpFired = false;
+  function toggleRx(m, emoji) { reactTo(id, m.id, emoji, m.rx && m.rx[me]).catch((e) => showToast('التفاعل ماتبعتش (' + (e.code || '?') + ')', 'error')); }
+  function openReact(m) {
+    const wrap = document.createElement('div'); wrap.className = 'sheet-back';
+    wrap.innerHTML = `<div class="sheet"><div class="sheet-grip"></div>
+      <div class="rx-quick">${QUICK.map((e) => `<button type="button" data-e="${e}" class="${m.rx && m.rx[me] === e ? 'on' : ''}">${e}</button>`).join('')}<button type="button" data-more="1">➕</button></div>
+      <div class="rx-grid" id="rx-grid" hidden>${ALL_EMO.map((e) => `<button type="button" data-e="${e}">${e}</button>`).join('')}</div></div>`;
+    const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 280); };
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) return close();
+      if (e.target.closest('[data-more]')) { wrap.querySelector('#rx-grid').hidden = false; return; }
+      const b = e.target.closest('[data-e]'); if (!b) return; close(); toggleRx(m, b.dataset.e);
+    });
+    document.getElementById('modals').appendChild(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
+  }
+  let lpT = null, lpX = 0, lpY = 0;
+  box.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.dm-m'); if (!el || el.classList.contains('gone') || e.target.closest('.dm-rxc')) return;
+    lpX = e.clientX; lpY = e.clientY; clearTimeout(lpT);
+    lpT = setTimeout(() => { const m = all.find((x) => x.id === el.dataset.id); if (m) { lpFired = true; vibrate(20); openReact(m); setTimeout(() => { lpFired = false; }, 400); } }, 450);
+  });
+  const lpCancel = () => clearTimeout(lpT);
+  box.addEventListener('pointerup', lpCancel); box.addEventListener('pointercancel', lpCancel); box.addEventListener('scroll', lpCancel, { passive: true });
+  box.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - lpX) > 12 || Math.abs(e.clientY - lpY) > 12) lpCancel(); });
+  box.addEventListener('contextmenu', (e) => { if (e.target.closest('.dm-m')) e.preventDefault(); });
+
+  // ===== زرار اللايك (اضغط واستمر عشان يكبر) =====
+  const likeBtn = root.querySelector('#dm-like');
+  let likeT0 = 0, likeRaf = 0;
+  function likeReset() { cancelAnimationFrame(likeRaf); likeBtn.style.transform = ''; likeBtn.classList.remove('growing'); }
+  function likeGrow() { const t = Date.now() - likeT0; const k = Math.min(1, t / 1200); likeBtn.style.transform = `scale(${1 + k * 1.6}) translateY(${-k * 18}px)`; likeRaf = requestAnimationFrame(likeGrow); }
+  likeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); likeT0 = Date.now(); likeBtn.classList.add('growing'); likeBtn.setPointerCapture && likeBtn.setPointerCapture(e.pointerId); likeGrow(); });
+  likeBtn.addEventListener('pointerup', async () => {
+    const t = Date.now() - likeT0; likeReset();
+    const level = t < 300 ? 1 : t < 800 ? 2 : 3; vibrate(15);
+    const rp = replyTo; setReply(null);
+    try { await sendMessage(id, effPrefs(id).like, { big: level, reply: rp || undefined }); } catch (e) { showToast('ماتبعتش (' + (e.code || e.message || '?') + ')', 'error'); }
+  });
+  likeBtn.addEventListener('pointercancel', likeReset);
+  likeBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ===== تخصيص الشكل: خلفية + ألوان رسايلي + إيموجي اللايك =====
+  const bgw = root.querySelector('#dm-bgw');
+  function applyPrefs() {
+    const p = effPrefs(id), bg = getBg(id);
+    bgw.style.backgroundImage = bg ? `url("${bg}")` : 'none';
+    bgw.style.filter = bg ? `blur(${p.blur}px) brightness(${p.dim / 100})` : 'none';
+    bgw.style.display = bg ? 'block' : 'none';
+    root.style.setProperty('--dm-me', p.bubble === 'custom' ? `linear-gradient(135deg, hsl(${p.hue} 85% ${p.lit}%), hsl(${(p.hue + 28) % 360} 85% ${Math.max(25, p.lit - 8)}%))` : 'var(--gradient-brand)');
+    likeBtn.textContent = p.like;
+  }
+  applyPrefs();
+  function openCustom() {
+    let scope = readPrefs().chats && readPrefs().chats[id] ? 'chat' : 'all';
+    const wrap = document.createElement('div'); wrap.className = 'sheet-back';
+    const render = () => {
+      const p = effPrefs(id), hasBg = !!getBg(id);
+      wrap.innerHTML = `<div class="sheet"><div class="sheet-grip"></div><div style="font-weight:800;text-align:center;margin-bottom:8px">🎨 تخصيص المحادثة</div>
+        <div class="seg" id="cs-scope" style="margin-bottom:10px"><button class="seg-b ${scope === 'chat' ? 'on' : ''}" data-s="chat" type="button">المحادثة دي بس</button><button class="seg-b ${scope === 'all' ? 'on' : ''}" data-s="all" type="button">كل المحادثات</button><span class="seg-pill" style="transform:translateX(${scope === 'chat' ? '0' : '-100%'})"></span></div>
+        <div class="sh-blk"><b>🖼 صورة الخلفية</b>
+          <div class="row" style="gap:8px;margin-top:6px"><button class="btn btn-secondary btn-sm" id="cs-pick" style="min-height:40px">اختار صورة</button>${hasBg ? '<button class="btn btn-danger btn-sm" id="cs-rm" style="min-height:40px">إزالة</button>' : ''}</div><input type="file" id="cs-file" accept="image/*" hidden>
+          ${hasBg ? `<div class="st-lbl" style="margin-top:8px">تغبيش: <span id="cv-b">${p.blur}</span></div><input type="range" class="rng" id="cs-blur" min="0" max="20" value="${p.blur}"><div class="st-lbl">الإضاءة: <span id="cv-d">${p.dim}%</span></div><input type="range" class="rng" id="cs-dim" min="25" max="130" value="${p.dim}">` : ''}
+        </div>
+        <div class="sh-blk"><b>💬 لون رسايلي</b>
+          <div class="seg" id="cs-bub" style="margin:6px 0"><button class="seg-b ${p.bubble === 'theme' ? 'on' : ''}" data-b="theme" type="button">زي الثيم</button><button class="seg-b ${p.bubble === 'custom' ? 'on' : ''}" data-b="custom" type="button">لون مخصص</button><span class="seg-pill" style="transform:translateX(${p.bubble === 'theme' ? '0' : '-100%'})"></span></div>
+          ${p.bubble === 'custom' ? `<input type="range" class="rng hue" id="cs-hue" min="0" max="360" value="${p.hue}"><div class="st-lbl">الفتح والغمق</div><input type="range" class="rng" id="cs-lit" min="30" max="75" value="${p.lit}">` : ''}
+        </div>
+        <div class="sh-blk"><b>👍 إيموجي اللايك</b><div class="rx-likes">${LIKES.map((e) => `<button type="button" data-l="${e}" class="${p.like === e ? 'on' : ''}">${e}</button>`).join('')}</div></div>
+        <button class="btn btn-primary btn-block" id="cs-done" style="margin-top:6px">تمام</button></div>`;
+      wire();
+    };
+    const sc = () => (scope === 'all' ? 'all' : 'chat');
+    function wire() {
+      const q = (s) => wrap.querySelector(s);
+      q('#cs-scope').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) { scope = b.dataset.s; render(); } });
+      q('#cs-pick').addEventListener('click', () => q('#cs-file').click());
+      q('#cs-file').addEventListener('change', async (e) => {
+        const f0 = e.target.files && e.target.files[0]; if (!f0) return;
+        try { const url = await shrink(f0, 260000, 1000); setBg(sc(), id, url); applyPrefs(); render(); } catch (err) { showToast(err.message === 'big' ? 'الصورة كبيرة، جرّب صورة تانية' : 'مقدرناش نحفظ الصورة', 'error'); }
+      });
+      q('#cs-rm')?.addEventListener('click', () => { setBg(sc(), id, null); if (sc() === 'chat') { try { localStorage.removeItem('dmbg_all'); } catch (e) {} } applyPrefs(); render(); });
+      q('#cs-blur')?.addEventListener('input', (e) => { setPref(sc(), id, { blur: +e.target.value }); q('#cv-b').textContent = e.target.value; applyPrefs(); });
+      q('#cs-dim')?.addEventListener('input', (e) => { setPref(sc(), id, { dim: +e.target.value }); q('#cv-d').textContent = e.target.value + '%'; applyPrefs(); });
+      q('#cs-bub').addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (b) { setPref(sc(), id, { bubble: b.dataset.b }); applyPrefs(); render(); } });
+      q('#cs-hue')?.addEventListener('input', (e) => { setPref(sc(), id, { hue: +e.target.value }); applyPrefs(); });
+      q('#cs-lit')?.addEventListener('input', (e) => { setPref(sc(), id, { lit: +e.target.value }); applyPrefs(); });
+      wrap.querySelector('.rx-likes').addEventListener('click', (e) => { const b = e.target.closest('[data-l]'); if (b) { setPref(sc(), id, { like: b.dataset.l }); applyPrefs(); render(); } });
+      q('#cs-done').addEventListener('click', close);
+    }
+    const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 280); };
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+    document.getElementById('modals').appendChild(wrap); render(); requestAnimationFrame(() => wrap.classList.add('in'));
+  }
 
   root.querySelector('#dm-form').addEventListener('submit', async (e) => {
     e.preventDefault(); const t = inp.value.trim(); if (!t) return;
