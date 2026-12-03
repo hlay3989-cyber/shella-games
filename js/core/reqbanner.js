@@ -13,6 +13,9 @@ export function initReqBanner() {
   if (started) return; started = true;
   onFriendsChange((list) => {
     const me = getUid(); if (!me) return;
+    // أي طلب اختفى أو اتقبل بنشيله من "اتشاف" عشان لو اتبعت تاني يظهر من غير ريفرش
+    const pend = new Set(list.filter((f) => f.status === 'pending' && f.from !== me).map((f) => f.id));
+    seen.forEach((id) => { if (!pend.has(id)) seen.delete(id); });
     list.forEach((f) => {
       if (f.status !== 'pending' || f.from === me || seen.has(f.id)) return;
       seen.add(f.id);
