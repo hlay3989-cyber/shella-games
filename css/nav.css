@@ -347,3 +347,14 @@ body.comfort .btn-primary,body.comfort .seg-pill{box-shadow:none!important;filte
 .call-b.no{background:#e5484d}.call-b.no{transform:rotate(135deg)}.call-b.no:active{transform:rotate(135deg) scale(.9)}
 .call-b.ok{background:#2fbf71;animation:callShake 1.2s ease-in-out infinite}
 @keyframes callShake{0%,100%{transform:rotate(0)}10%,30%{transform:rotate(-12deg)}20%,40%{transform:rotate(12deg)}50%{transform:rotate(0)}}
+
+/* حالة الاتصال */
+.pdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px;background:transparent;vertical-align:middle}
+.pdot.on{background:#2fbf71;box-shadow:0 0 0 3px rgba(47,191,113,.25)}
+.pdot.away{background:#f0b429}
+.pdot.off{background:#7b7b88}
+.fr-st{font-size:12px;color:var(--text-muted,#9a9aa8);min-height:0}
+.dm-sub{font-size:12px;font-weight:400;color:var(--text-muted,#9a9aa8);min-height:0}
+.dm-sub.on{color:#2fbf71}
+.fr-vis{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:var(--s-md)}
+.fr-vis-t{font-weight:700}
