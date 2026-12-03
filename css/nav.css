@@ -311,3 +311,12 @@ body.comfort .btn-primary,body.comfort .seg-pill{box-shadow:none!important;filte
 .sg-bar{flex:1;height:10px;border-radius:99px;background:var(--border);overflow:hidden}.sg-bar i{display:block;height:100%;background:var(--gradient-brand);transition:width .8s cubic-bezier(.16,1,.3,1)}
 .sg-jrow{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)}
 .sg-jrow .btn{margin-inline-start:6px}
+
+/* ضرب الخلد */
+.wm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:340px;margin:12px auto 0;touch-action:manipulation}
+.wm-hole{position:relative;aspect-ratio:1;border-radius:50%;border:0;padding:0;overflow:hidden;background:radial-gradient(ellipse at 50% 70%,#2a1c12 0 55%,#4a3220 56% 100%);box-shadow:inset 0 -6px 10px rgba(0,0,0,.45);-webkit-tap-highlight-color:transparent;user-select:none}
+.wm-m{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(32px,11vw,52px);transform:translateY(105%);transition:transform .12s ease-out}
+.wm-hole.up .wm-m{transform:translateY(8%)}
+.wm-hole.hit{box-shadow:inset 0 0 0 4px var(--success,#2ecc71)}
+.wm-hole.bomb.up{box-shadow:inset 0 0 0 3px rgba(231,76,60,.7)}
+.wm-hole.gold.up{box-shadow:inset 0 0 0 3px rgba(241,196,15,.8)}
