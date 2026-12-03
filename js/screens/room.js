@@ -783,11 +783,13 @@ function renderUI(root, data, myUid) {
     </div>
 
     ${isHost && soloMode ? `<p class="center small muted mt-lg">${startInfo.ok ? 'إنت البشري الوحيد، فمفيش تصويت. اضغط على أي لعبة وهتبدأ على طول.' : startInfo.reason}</p>` : isHost ? `
-      <button class="btn btn-primary btn-block mt-lg" id="btn-start-game" ${startInfo.ok ? '' : 'disabled style="opacity:0.5;"'}>ابدأ التصويت 🗳️</button>
+      <div id="start-wrap" class="start-wrap floating"><button class="btn btn-primary btn-block" id="btn-start-game" ${startInfo.ok ? '' : 'disabled style="opacity:0.5;"'}>ابدأ التصويت 🗳️</button></div>
+      <div id="start-sentinel" style="height:1px;"></div>
       ${startInfo.ok ? '' : `<p class="center small mt-sm" style="color:var(--danger);">${startInfo.reason}</p>`}
     ` : `<p class="center muted small mt-lg">مستنيين القائد يبدأ...</p>`}
     ${restartBtns}
     <button class="btn btn-danger btn-block mt-md" id="btn-leave">🚪 خروج من الغرفة</button>
+    <div style="height:110px;"></div>
   `;
 
   content.querySelector('#btn-pen-done')?.addEventListener('click', () => markPenaltyDone(currentCode, myUid));
@@ -812,6 +814,7 @@ function renderUI(root, data, myUid) {
       chip.addEventListener('click', () => cycleBotLevel(currentCode, chip.dataset.uid, chip.dataset.level));
     });
     content.querySelector('#btn-start-game')?.addEventListener('click', () => startVoting(currentCode, data, myUid));
+    setupStartFloat(content);
     content.querySelectorAll('.btn-kick, .btn-kick-bot').forEach(btn => {
       btn.addEventListener('click', () => kickPlayer(currentCode, btn.dataset.uid));
     });
@@ -1364,6 +1367,36 @@ function renderVoteScreen(content, data, myUid, players, voteOpen, res) {
     const ok = await confirmLeave();
     if (ok) navigate('home', {}, { replace: true });
   });
+}
+
+
+// زرار "ابدأ التصويت": بيظهر عايم تحت من أول ما تدخل الغرفة، وبينزل معاك وإنت بتنزل، ولما توصل مكانه الأصلي بيستقر فيه بحركة ناعمة
+let startIO = null;
+function setupStartFloat(root) {
+  try { startIO && startIO.disconnect(); } catch (e) {}
+  startIO = null;
+  const wrap = root.querySelector('#start-wrap'), sent = root.querySelector('#start-sentinel');
+  if (!wrap || !sent) return;
+  if (!document.getElementById('start-float-css')) {
+    const st = document.createElement('style'); st.id = 'start-float-css';
+    st.textContent = `
+      .start-wrap{position:sticky;bottom:96px;z-index:60;margin-top:18px;padding:6px 0;transition:filter .5s}
+      .start-wrap .btn{transition:transform .45s cubic-bezier(.34,1.56,.64,1),box-shadow .45s ease}
+      .start-wrap.floating .btn{box-shadow:0 10px 28px rgba(124,92,255,.55),0 0 0 3px rgba(124,92,255,.18);transform:translateY(0) scale(1.02);animation:sfIn .6s cubic-bezier(.34,1.56,.64,1) both}
+      .start-wrap.settled .btn{box-shadow:none;transform:none;animation:sfSettle .7s cubic-bezier(.34,1.56,.64,1) both}
+      @keyframes sfIn{from{opacity:0;transform:translateY(40px) scale(.9)}to{opacity:1;transform:translateY(0) scale(1.02)}}
+      @keyframes sfSettle{0%{transform:translateY(-14px) scale(1.04)}55%{transform:translateY(5px) scale(.99)}100%{transform:none}}
+      @media (prefers-reduced-motion:reduce){.start-wrap .btn{animation:none!important;transition:none}}`;
+    document.head.appendChild(st);
+  }
+  if (!('IntersectionObserver' in window)) { wrap.classList.remove('floating'); wrap.classList.add('settled'); wrap.style.position = 'static'; return; }
+  // العلامة اللي تحت الزرار: لما تظهر فوق منطقة الزرار العايم، يبقى الزرار وصل مكانه الأصلي
+  startIO = new IntersectionObserver((es) => {
+    const settled = es[0].isIntersecting;
+    if (settled && !wrap.classList.contains('settled')) { wrap.classList.remove('floating'); wrap.classList.add('settled'); }
+    else if (!settled && !wrap.classList.contains('floating')) { wrap.classList.remove('settled'); wrap.classList.add('floating'); }
+  }, { rootMargin: '0px 0px -100px 0px', threshold: 0 });
+  startIO.observe(sent);
 }
 
 async function addBot(code, currentPlayers) {
