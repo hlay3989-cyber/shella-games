@@ -1,5 +1,5 @@
 // الشات الخاص مع صديق
-import { navigate, setCleanup } from '../core/router.js';
+import { navigate, setCleanup, pushOverlay } from '../core/router.js';
 import { getUid } from '../core/session.js';
 import { renderAvatar, showToast, showModal } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
@@ -11,11 +11,22 @@ const hm = (t) => { try { return new Date(t).toLocaleTimeString('ar-EG', { hour:
 const fmt = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const MAX_SEC = 30, MAX_CHARS = 115000;
 let curAudio = null;
+// نافذة فوق الشاشة: زرار الرجوع بتاع التليفون يقفلها بس
+function hook(el, closeFn) {
+  let live = true;
+  const release = pushOverlay(() => { live = false; closeFn(); });
+  const mo = new MutationObserver(() => { if (!el.isConnected) { mo.disconnect(); if (live) { live = false; release(); } } });
+  mo.observe(el.parentNode, { childList: true });
+}
+function mount(wrap) {
+  document.getElementById('modals').appendChild(wrap);
+  hook(wrap, () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 280); });
+}
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const ALL_EMO = '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😎 🤓 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😶 😐 😑 😬 🙄 😯 😴 🤤 😷 🤒 🤕 🤢 🤮 🥴 😵 🤠 🥸 👍 👎 👏 🙌 🙏 🤝 💪 👌 ✌️ 🤞 🤟 🤘 👋 ✋ 🖐️ 👊 ✊ ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ❣️ 💕 💞 💖 💗 💘 💯 🔥 ⭐ ✨ 🎉 🎊 🎈 🎁 🏆 🥇 ⚽ 🎮 🎲 🍕 🍔 🍟 🍫 🍩 ☕ 🌹 🌸 🌞 🌙 ⚡ 💥 💤 💩 👻 💀 🤖 👀 🧠 🐱 🐶 🐰 🦁'.split(' ');
 const LIKES = ['👍', '❤️', '😂', '🔥', '😍', '👏', '🎉', '💯', '😎', '🥰', '🙏', '💪'];
 const PK = 'dmprefs';
-const DEF_PREF = { blur: 0, dim: 100, bubble: 'theme', hue: 252, lit: 62, like: '👍' };
+const DEF_PREF = { blur: 0, dim: 100, bubble: 'theme', hue: 252, lit: 62, like: '👍', bz: 100, bx: 50, by: 50 };
 function readPrefs() { try { return JSON.parse(localStorage.getItem(PK) || '{}'); } catch (e) { return {}; } }
 function writePrefs(p) { try { localStorage.setItem(PK, JSON.stringify(p)); } catch (e) {} }
 function effPrefs(id) { const p = readPrefs(); return { ...DEF_PREF, ...(p.all || {}), ...((p.chats || {})[id] || {}) }; }
@@ -46,7 +57,10 @@ function wireVoice(v, m) {
 }
 // بيصغّر الصورة (أقصى 900px) ويضغطها JPEG لحد ما تبقى أقل من حوالي 95 كيلوبايت
 async function shrink(file, maxChars = 120000, side0 = 900) {
-  const bmp = await (window.createImageBitmap ? createImageBitmap(file) : new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }));
+  await new Promise((r) => setTimeout(r, 30));
+  let bmp;
+  try { bmp = await createImageBitmap(file, { resizeWidth: side0 * 1.2, resizeQuality: 'medium' }); } catch (e) { bmp = null; }
+  if (!bmp) bmp = await (window.createImageBitmap ? createImageBitmap(file) : new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }));
   let side = side0, q = 0.7;
   for (let i = 0; i < 6; i++) {
     const sc = Math.min(1, side / Math.max(bmp.width, bmp.height));
@@ -120,7 +134,7 @@ export async function renderDm(root, params) {
       wrap.innerHTML = `<div class="sheet"><div class="sheet-grip"></div>${title ? `<div style="font-weight:800;margin:0 0 10px;text-align:center">${esc(title)}</div>` : ''}${buttons.map((b) => `<button class="btn ${b.danger ? 'btn-danger' : 'btn-secondary'} btn-block" data-a="${b.a}" style="margin-top:8px;min-height:48px">${b.label}</button>`).join('')}<button class="btn btn-block" data-a="" style="margin-top:8px;min-height:44px;color:var(--text-muted)">إلغاء</button></div>`;
       const done = (v) => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 280); resolve(v); };
       wrap.addEventListener('click', (e) => { if (e.target === wrap) return done(null); const b = e.target.closest('[data-a]'); if (b) done(b.dataset.a || null); });
-      document.getElementById('modals').appendChild(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
+      mount(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
     });
   }
   function askPw() {
@@ -141,7 +155,7 @@ export async function renderDm(root, params) {
       if (p1 !== p2) { showToast('الباسورد مش متطابق', 'error'); return; }
       try { await setLock(id, p1); unlocked.add(id); showToast('اتقفلت المحادثة بالباسورد 🔒', 'success'); close(); } catch (err) { showToast('مقدرناش نحفظه', 'error'); }
     });
-    document.getElementById('modals').appendChild(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
+    mount(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
   }
   root.querySelector('#dm-menu').addEventListener('click', async () => {
     const a = await choose(friend.name, [
@@ -225,7 +239,7 @@ export async function renderDm(root, params) {
         const v = ta.value.trim(); if (!v) { showToast('اكتب نص', 'info'); return; }
         done({ text: v, mark: b.dataset.m === '1' });
       });
-      document.getElementById('modals').appendChild(wrap); requestAnimationFrame(() => { wrap.classList.add('in'); ta.focus(); });
+      mount(wrap); requestAnimationFrame(() => { wrap.classList.add('in'); ta.focus(); });
     });
   }
   function openMenu(m) {
@@ -255,10 +269,10 @@ export async function renderDm(root, params) {
         try { if (ch === 'mark') await deleteWithMark(id, m.id); else await deleteMessage(id, m.id); } catch (err) { showToast('مقدرناش نمسحها', 'error'); }
       }
     });
-    document.getElementById('modals').appendChild(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
+    mount(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
   }
   function viewImg(src) {
-    const v = document.createElement('div'); v.className = 'dm-view'; v.innerHTML = `<img src="${src}" alt="">`; v.addEventListener('click', () => v.remove()); document.body.appendChild(v);
+    const v = document.createElement('div'); v.className = 'dm-view'; v.innerHTML = `<img src="${src}" alt="">`; v.addEventListener('click', () => v.remove()); document.body.appendChild(v); hook(v, () => v.remove());
   }
   box.addEventListener('click', (e) => {
     if (lpFired) return;
@@ -345,7 +359,7 @@ export async function renderDm(root, params) {
       if (e.target.closest('[data-more]')) { wrap.querySelector('#rx-grid').hidden = false; return; }
       const b = e.target.closest('[data-e]'); if (!b) return; close(); toggleRx(m, b.dataset.e);
     });
-    document.getElementById('modals').appendChild(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
+    mount(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
   }
   let lpT = null, lpX = 0, lpY = 0;
   box.addEventListener('pointerdown', (e) => {
@@ -379,20 +393,21 @@ export async function renderDm(root, params) {
     bgw.style.backgroundImage = bg ? `url("${bg}")` : 'none';
     bgw.style.filter = bg ? `blur(${p.blur}px) brightness(${p.dim / 100})` : 'none';
     bgw.style.display = bg ? 'block' : 'none';
+    bgw.style.backgroundPosition = `${p.bx}% ${p.by}%`; bgw.style.transformOrigin = `${p.bx}% ${p.by}%`; bgw.style.transform = `scale(${p.bz / 100})`;
     root.style.setProperty('--dm-me', p.bubble === 'custom' ? `linear-gradient(135deg, hsl(${p.hue} 85% ${p.lit}%), hsl(${(p.hue + 28) % 360} 85% ${Math.max(25, p.lit - 8)}%))` : 'var(--gradient-brand)');
     likeBtn.textContent = p.like;
   }
   applyPrefs();
   function openCustom() {
     let scope = readPrefs().chats && readPrefs().chats[id] ? 'chat' : 'all';
-    const wrap = document.createElement('div'); wrap.className = 'sheet-back';
+    const wrap = document.createElement('div'); wrap.className = 'sheet-back peek';
     const render = () => {
       const p = effPrefs(id), hasBg = !!getBg(id);
       wrap.innerHTML = `<div class="sheet"><div class="sheet-grip"></div><div style="font-weight:800;text-align:center;margin-bottom:8px">🎨 تخصيص المحادثة</div>
         <div class="seg" id="cs-scope" style="margin-bottom:10px"><button class="seg-b ${scope === 'chat' ? 'on' : ''}" data-s="chat" type="button">المحادثة دي بس</button><button class="seg-b ${scope === 'all' ? 'on' : ''}" data-s="all" type="button">كل المحادثات</button><span class="seg-pill" style="transform:translateX(${scope === 'chat' ? '0' : '-100%'})"></span></div>
         <div class="sh-blk"><b>🖼 صورة الخلفية</b>
           <div class="row" style="gap:8px;margin-top:6px"><button class="btn btn-secondary btn-sm" id="cs-pick" style="min-height:40px">اختار صورة</button>${hasBg ? '<button class="btn btn-danger btn-sm" id="cs-rm" style="min-height:40px">إزالة</button>' : ''}</div><input type="file" id="cs-file" accept="image/*" hidden>
-          ${hasBg ? `<div class="st-lbl" style="margin-top:8px">تغبيش: <span id="cv-b">${p.blur}</span></div><input type="range" class="rng" id="cs-blur" min="0" max="20" value="${p.blur}"><div class="st-lbl">الإضاءة: <span id="cv-d">${p.dim}%</span></div><input type="range" class="rng" id="cs-dim" min="25" max="130" value="${p.dim}">` : ''}
+          ${hasBg ? `<div class="st-lbl" style="margin-top:8px">تغبيش: <span id="cv-b">${p.blur}</span></div><input type="range" class="rng" id="cs-blur" min="0" max="20" value="${p.blur}"><div class="st-lbl">الإضاءة: <span id="cv-d">${p.dim}%</span></div><input type="range" class="rng" id="cs-dim" min="25" max="130" value="${p.dim}"><div class="st-lbl">تكبير الصورة</div><input type="range" class="rng" id="cs-bz" min="100" max="250" value="${p.bz}"><div class="st-lbl">يمين ↔ شمال</div><input type="range" class="rng" id="cs-bx" min="0" max="100" value="${p.bx}"><div class="st-lbl">فوق ↕ تحت</div><input type="range" class="rng" id="cs-by" min="0" max="100" value="${p.by}">` : ''}
         </div>
         <div class="sh-blk"><b>💬 لون رسايلي</b>
           <div class="seg" id="cs-bub" style="margin:6px 0"><button class="seg-b ${p.bubble === 'theme' ? 'on' : ''}" data-b="theme" type="button">زي الثيم</button><button class="seg-b ${p.bubble === 'custom' ? 'on' : ''}" data-b="custom" type="button">لون مخصص</button><span class="seg-pill" style="transform:translateX(${p.bubble === 'theme' ? '0' : '-100%'})"></span></div>
@@ -409,11 +424,12 @@ export async function renderDm(root, params) {
       q('#cs-pick').addEventListener('click', () => q('#cs-file').click());
       q('#cs-file').addEventListener('change', async (e) => {
         const f0 = e.target.files && e.target.files[0]; if (!f0) return;
-        try { const url = await shrink(f0, 260000, 1000); setBg(sc(), id, url); applyPrefs(); render(); } catch (err) { showToast(err.message === 'big' ? 'الصورة كبيرة، جرّب صورة تانية' : 'مقدرناش نحفظ الصورة', 'error'); }
+        try { showToast('بنجهّز الصورة...', 'info'); const url = await shrink(f0, 260000, 900); setBg(sc(), id, url); applyPrefs(); render(); } catch (err) { showToast(err.message === 'big' ? 'الصورة كبيرة، جرّب صورة تانية' : 'مقدرناش نحفظ الصورة', 'error'); }
       });
       q('#cs-rm')?.addEventListener('click', () => { setBg(sc(), id, null); if (sc() === 'chat') { try { localStorage.removeItem('dmbg_all'); } catch (e) {} } applyPrefs(); render(); });
       q('#cs-blur')?.addEventListener('input', (e) => { setPref(sc(), id, { blur: +e.target.value }); q('#cv-b').textContent = e.target.value; applyPrefs(); });
       q('#cs-dim')?.addEventListener('input', (e) => { setPref(sc(), id, { dim: +e.target.value }); q('#cv-d').textContent = e.target.value + '%'; applyPrefs(); });
+      ['bz', 'bx', 'by'].forEach((k) => q('#cs-' + k)?.addEventListener('input', (e) => { setPref(sc(), id, { [k]: +e.target.value }); applyPrefs(); }));
       q('#cs-bub').addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (b) { setPref(sc(), id, { bubble: b.dataset.b }); applyPrefs(); render(); } });
       q('#cs-hue')?.addEventListener('input', (e) => { setPref(sc(), id, { hue: +e.target.value }); applyPrefs(); });
       q('#cs-lit')?.addEventListener('input', (e) => { setPref(sc(), id, { lit: +e.target.value }); applyPrefs(); });
@@ -422,7 +438,7 @@ export async function renderDm(root, params) {
     }
     const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 280); };
     wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
-    document.getElementById('modals').appendChild(wrap); render(); requestAnimationFrame(() => wrap.classList.add('in'));
+    mount(wrap); render(); requestAnimationFrame(() => wrap.classList.add('in'));
   }
 
   root.querySelector('#dm-form').addEventListener('submit', async (e) => {
