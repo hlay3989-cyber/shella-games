@@ -1,56 +1,73 @@
-/* =============================================
-   الشريط السفلي + نقاط الهيدر + حركات عامة
-   ============================================= */
-.points-pill{display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 14px;border-radius:var(--r-full);background:var(--surface);border:1px solid var(--border);font-weight:800;font-size:var(--fs-sm);color:var(--text);transition:transform .25s cubic-bezier(.34,1.56,.64,1),background var(--t-fast)}
-.points-pill:active{transform:scale(.93)}
-.points-pill.bump{animation:ppBump .6s cubic-bezier(.34,1.56,.64,1)}
-@keyframes ppBump{0%{transform:scale(1)}40%{transform:scale(1.18);background:var(--primary-soft)}100%{transform:scale(1)}}
+// الشريط السفلي: الرئيسية | الألعاب | (صورتك) | الأصدقاء | حسابي
+import { navigate, getCurrentScreen } from './router.js';
+import { renderAvatar } from './ui.js';
+import { onProfileChange } from './session.js';
+import { Sound, vibrate } from './sound.js';
 
-/* لما الشريط ظاهر نسيب مكان تحت للمحتوى */
-body.has-nav .screen{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
-body.has-nav .toasts{bottom:calc(104px + env(safe-area-inset-bottom))}
+const ICONS = {
+  home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>',
+  games: '<svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".8"/><circle cx="18" cy="13.5" r=".8"/></svg>',
+  friends: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M17 14.2c2.2.2 3.8 1.7 4.2 4.3"/></svg>',
+  account: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><circle cx="9" cy="10.5" r="2"/><path d="M5.8 16c.5-1.6 1.7-2.3 3.2-2.3s2.7.7 3.2 2.3M14.5 9.5h3.5M14.5 13h3.5"/></svg>'
+};
+// الترتيب بيطلع من اليمين للشمال (الصفحة عربي)
+const ITEMS = [
+  { id: 'home', label: 'الرئيسية', route: 'home' },
+  { id: 'games', label: 'الألعاب', route: 'games' },
+  { id: 'me', center: true, label: 'أنا', route: 'profile' },
+  { id: 'friends', label: 'الأصدقاء', route: 'friends' },
+  { id: 'account', label: 'حسابي', route: 'account' }
+];
+const HIDDEN_ON = ['room']; // جوه الغرفة الشريط بيختفي عشان ما يغطيش اللعب
 
-.bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;align-items:flex-end;justify-content:space-around;
-  padding:8px 8px calc(8px + env(safe-area-inset-bottom));
-  background:color-mix(in srgb,var(--bg-elevated) 90%,transparent);
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
-  border:1px solid var(--border);border-bottom:0;border-radius:26px 26px 0 0;
-  box-shadow:0 -8px 28px rgba(0,0,0,.35);
-  transition:transform .45s cubic-bezier(.34,1.2,.64,1),opacity .3s}
-.bottom-nav.hide{transform:translateY(120%);opacity:0;pointer-events:none}
+let nav = null, lastPts = null;
 
-.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;color:var(--text-muted);font-weight:700;font-size:11px;position:relative;-webkit-tap-highlight-color:transparent}
-.nav-ico{width:46px;height:34px;border-radius:17px;display:flex;align-items:center;justify-content:center;transition:background .3s,transform .4s cubic-bezier(.34,1.56,.64,1),color .3s}
-.nav-ico svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.nav-item:active .nav-ico{transform:scale(.86)}
-.nav-item.active{color:var(--primary)}
-.nav-item.active .nav-ico{background:var(--primary-soft);transform:translateY(-3px) scale(1.08)}
-.nav-item.active .nav-lbl{color:var(--text)}
-.nav-item.pop .nav-ico{animation:navPop .5s cubic-bezier(.34,1.56,.64,1)}
-@keyframes navPop{0%{transform:scale(.7)}60%{transform:translateY(-6px) scale(1.18)}100%{transform:translateY(-3px) scale(1.08)}}
+function paint(name) {
+  if (!nav) return;
+  const hide = HIDDEN_ON.includes(name);
+  nav.classList.toggle('hide', hide);
+  document.body.classList.toggle('has-nav', !hide);
+  const active = { home: 'home', games: 'games', profile: 'me', friends: 'friends', account: 'account' }[name];
+  nav.querySelectorAll('[data-id]').forEach((el) => {
+    const on = el.dataset.id === active;
+    if (on && !el.classList.contains('active')) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+    el.classList.toggle('active', on);
+  });
+}
 
-/* زرار صورتك في النص */
-.nav-center{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:-26px;color:var(--text-muted);font-weight:700;font-size:11px}
-.nav-avatar{width:60px;height:60px;border-radius:50%;padding:3px;background:var(--gradient-brand);box-shadow:0 8px 22px rgba(124,92,255,.45);transition:transform .4s cubic-bezier(.34,1.56,.64,1),box-shadow .3s;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.nav-avatar .avatar{width:100%;height:100%;border:3px solid var(--bg-elevated);background:var(--surface)}
-.nav-avatar .q{font-size:22px;font-weight:800;color:#fff}
-.nav-center:active .nav-avatar{transform:scale(.9)}
-.nav-center.active .nav-avatar{transform:translateY(-3px) scale(1.07);box-shadow:0 12px 28px rgba(124,92,255,.65)}
-.nav-center.active{color:var(--text)}
+function setPoints(profile) {
+  const v = Number(profile && profile.lifetimeScore) || 0;
+  const el = document.getElementById('points-val'); if (!el) return;
+  let txt = String(v); try { txt = v.toLocaleString('ar-EG'); } catch (e) {}
+  el.textContent = txt;
+  if (lastPts !== null && v !== lastPts) { const p = document.getElementById('points-pill'); if (p) { p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); } }
+  lastPts = v;
+}
 
-/* دخول ناعم للصفحات والكروت بالتتابع */
-.screen>*{animation:itemIn .45s cubic-bezier(.22,1,.36,1) both}
-.screen>*:nth-child(1){animation-delay:.02s}.screen>*:nth-child(2){animation-delay:.07s}.screen>*:nth-child(3){animation-delay:.12s}
-.screen>*:nth-child(4){animation-delay:.17s}.screen>*:nth-child(5){animation-delay:.22s}.screen>*:nth-child(n+6){animation-delay:.27s}
-@keyframes itemIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.menu-card,.list-item,.card{transition:transform .2s cubic-bezier(.34,1.56,.64,1),background var(--t-fast),border-color var(--t-fast),box-shadow var(--t-fast)}
-.menu-card:active,button.list-item:active{transform:scale(.97)}
+export function initNav() {
+  if (nav) return;
+  nav = document.createElement('nav');
+  nav.className = 'bottom-nav'; nav.setAttribute('aria-label', 'التنقل');
+  nav.innerHTML = ITEMS.map((it) => it.center
+    ? `<button class="nav-center" data-id="${it.id}" type="button" aria-label="${it.label}"><span class="nav-avatar" id="nav-avatar"><span class="q">؟</span></span><span class="nav-lbl">${it.label}</span></button>`
+    : `<button class="nav-item" data-id="${it.id}" type="button"><span class="nav-ico">${ICONS[it.id]}</span><span class="nav-lbl">${it.label}</span></button>`).join('');
+  document.body.appendChild(nav);
 
-.soon-card{text-align:center;padding:var(--s-xl) var(--s-md)}
-.soon-card .big{font-size:54px;margin-bottom:var(--s-sm);display:inline-block;animation:floaty 3s ease-in-out infinite}
-@keyframes floaty{50%{transform:translateY(-8px) rotate(4deg)}}
+  nav.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-id]'); if (!b) return;
+    const it = ITEMS.find((x) => x.id === b.dataset.id); if (!it) return;
+    vibrate(12);
+    if (getCurrentScreen() === it.route) return;
+    navigate(it.route);
+  });
+  const pill = document.getElementById('points-pill');
+  if (pill) pill.addEventListener('click', () => { Sound.click(); navigate('account'); });
 
-@media (prefers-reduced-motion:reduce){
-  .screen>*,.soon-card .big,.nav-item.pop .nav-ico,.points-pill.bump{animation:none!important}
-  .bottom-nav,.nav-ico,.nav-avatar{transition:none}
+  window.addEventListener('shella:route', (e) => paint(e.detail && e.detail.name));
+  onProfileChange((profile) => {
+    const av = document.getElementById('nav-avatar');
+    if (av) av.innerHTML = (profile && profile.name) ? renderAvatar(profile, 'avatar-md') : '<span class="q">؟</span>';
+    setPoints(profile);
+  });
+  paint(getCurrentScreen() || 'home');
 }
