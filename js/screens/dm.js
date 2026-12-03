@@ -4,6 +4,7 @@ import { getUid } from '../core/session.js';
 import { renderAvatar, showToast, showModal } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
 import { startCall } from '../core/callui.js';
+import { watchStatus, describe, isHidden } from '../core/friendstatus.js';
 import { reactTo, hasLock, setLock, checkLock, removeLock, editMessage, deleteWithMark, clearChatForMe, deleteAllMine, cleanupMine, startFriends, onFriendsChange, getFriendships, otherUid, getUser, sendMessage, subscribeMessages, markRead, removeFriendship, deleteMessage } from '../core/friends.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -113,7 +114,7 @@ export async function renderDm(root, params) {
     <div class="dm-head">
       <button class="icon-btn" id="dm-back" type="button" aria-label="رجوع">›</button>
       ${renderAvatar(friend, 'avatar-sm')}
-      <div class="dm-title">${esc(friend.name)}</div>
+      <div class="dm-title">${esc(friend.name)}<div class="dm-sub" id="dm-sub"></div></div>
       <button class="icon-btn" id="dm-call" type="button" aria-label="مكالمة صوتية">📞</button>
       <button class="icon-btn" id="dm-menu" type="button" aria-label="المزيد">⋯</button>
     </div>
@@ -178,7 +179,20 @@ export async function renderDm(root, params) {
     });
     mount(wrap); requestAnimationFrame(() => wrap.classList.add('in'));
   }
-  root.querySelector('#dm-call').addEventListener('click', () => { Sound.click(); startCall(otherUid(f, me), id, friend); });
+  // حالة صاحبك (متصل / آخر ظهور)
+  let peerSt = null;
+  const subEl = root.querySelector('#dm-sub');
+  const paintSub = () => { const d = isHidden() ? { k: 'none', text: '' } : describe(peerSt); subEl.className = 'dm-sub ' + d.k; subEl.textContent = d.text; };
+  const offSt = watchStatus(otherUid(f, me), (v) => { peerSt = v; paintSub(); });
+  const stT = setInterval(paintSub, 30000);
+  const mo2 = new MutationObserver(() => { if (!root.isConnected) { mo2.disconnect(); offSt(); clearInterval(stT); } });
+  if (root.parentNode) mo2.observe(root.parentNode, { childList: true });
+  root.querySelector('#dm-call').addEventListener('click', () => {
+    Sound.click();
+    const d = describe(peerSt);
+    if (!isHidden() && d.k === 'off') { showToast('صاحبك مش فاتح الموقع دلوقتي، المكالمة مش هتوصله', 'info'); return; }
+    startCall(otherUid(f, me), id, friend);
+  });
   root.querySelector('#dm-menu').addEventListener('click', async () => {
     const a = await choose(friend.name, [
       { a: 'custom', label: '🎨 تخصيص المحادثة' },

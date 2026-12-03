@@ -3,6 +3,7 @@ import { navigate, setCleanup } from '../core/router.js';
 import { getProfile, getUid } from '../core/session.js';
 import { renderAvatar, showToast, showModal } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
+import { watchStatus, describe, isHidden, setHidden } from '../core/friendstatus.js';
 import { hasLock, onFriendsChange, startFriends, ensureFriendCode, findByCode, getUser, sendRequest, acceptRequest, removeFriendship, otherUid, relationWith } from '../core/friends.js';
 
 const cache = new Map();
@@ -32,7 +33,10 @@ export async function renderFriends(root) {
       <div id="fr-found"></div>
     </div>
     <div id="fr-reqs"></div>
-    <div id="fr-list"></div>`;
+    <div id="fr-list"></div>
+    <div class="card fr-vis"><div class="fr-vis-t">👁 أظهر حالتي لأصدقائي<div class="muted small">متصل الآن / آخر ظهور. لو قفلتها مش هتشوف حالتهم برضه.</div></div><button class="btn btn-secondary btn-sm" id="fr-hide" type="button"></button></div>`;
+  const hb = root.querySelector('#fr-hide'); const paintHide = () => { hb.textContent = isHidden() ? 'مقفول' : 'شغّال'; hb.classList.toggle('btn-primary', !isHidden()); };
+  paintHide(); hb.addEventListener('click', () => { setHidden(!isHidden()); paintHide(); renderStatus(); });
   const q = (s) => root.querySelector(s);
 
   ensureFriendCode().then((c) => { if (c && q('#fr-code')) q('#fr-code').textContent = c; });
@@ -59,7 +63,16 @@ export async function renderFriends(root) {
     } catch (e) { box.innerHTML = `<div class="small mt-sm" style="color:var(--danger)">${esc(e.message)}</div>`; }
   });
 
-  let rendering = 0;
+  let rendering = 0, offs = [];
+  const paintOne = (uid, v) => {
+    const d = isHidden() ? { k: 'none', text: '' } : describe(v);
+    root.querySelectorAll(`[data-su="${uid}"]`).forEach((e) => { e.className = 'pdot ' + d.k; });
+    root.querySelectorAll(`[data-sx="${uid}"]`).forEach((e) => { e.textContent = d.text; });
+  };
+  const vals = {};
+  function renderStatus() { Object.keys(vals).forEach((u) => paintOne(u, vals[u])); }
+  function watchAll(uids) { offs.forEach((o) => o()); offs = uids.map((u) => watchStatus(u, (v) => { vals[u] = v; paintOne(u, v); })); }
+  const tick = setInterval(renderStatus, 30000);
   const off = onFriendsChange(async (fs) => {
     const my = ++rendering;
     const incoming = fs.filter((f) => f.status === 'pending' && f.from !== me);
@@ -68,7 +81,7 @@ export async function renderFriends(root) {
     const all = await Promise.all([...incoming, ...sent, ...friends].map(async (f) => [f.id, await user(otherUid(f, me))]));
     if (my !== rendering || !root.isConnected) return;
     const U = Object.fromEntries(all);
-    const row = (f, right, click) => { const u = U[f.id] || { name: '؟' }; return `<div class="fr-row ${click ? 'tap' : ''}" data-id="${f.id}">${renderAvatar(u, 'avatar-sm')}<div class="fr-main"><div class="fr-name">${esc(u.name)}</div>${hasLock(f.id) ? '<div class="fr-last">🔒 محادثة مقفولة</div>' : f.lastText ? `<div class="fr-last">${f.lastFrom === me ? 'أنت: ' : ''}${esc(f.lastText)}</div>` : ''}</div>${right}</div>`; };
+    const row = (f, right, click) => { const u = U[f.id] || { name: '؟' }; return `<div class="fr-row ${click ? 'tap' : ''}" data-id="${f.id}">${renderAvatar(u, 'avatar-sm')}<div class="fr-main"><div class="fr-name">${f.status === 'accepted' ? `<span class="pdot" data-su="${otherUid(f, me)}"></span>` : ''}${esc(u.name)}</div>${f.status === 'accepted' ? `<div class="fr-st" data-sx="${otherUid(f, me)}"></div>` : ''}${hasLock(f.id) ? '<div class="fr-last">🔒 محادثة مقفولة</div>' : f.lastText ? `<div class="fr-last">${f.lastFrom === me ? 'أنت: ' : ''}${esc(f.lastText)}</div>` : ''}</div>${right}</div>`; };
     q('#fr-reqs').innerHTML = (incoming.length ? `<div class="st-sec">طلبات صداقة (${incoming.length})</div><div class="card st-list">${incoming.map((f) => row(f, `<button class="btn btn-primary btn-sm fr-acc" data-id="${f.id}" style="min-height:38px">قبول</button><button class="btn btn-secondary btn-sm fr-rej" data-id="${f.id}" style="min-height:38px">رفض</button>`)).join('')}</div>` : '')
       + (sent.length ? `<div class="st-sec">في انتظار الموافقة</div><div class="card st-list">${sent.map((f) => row(f, `<button class="btn btn-secondary btn-sm fr-rej" data-id="${f.id}" style="min-height:38px">إلغاء</button>`)).join('')}</div>` : '');
     q('#fr-list').innerHTML = `<div class="st-sec">أصدقائي (${friends.length})</div>` + (friends.length
@@ -76,7 +89,8 @@ export async function renderFriends(root) {
       : '<div class="card soon-card"><div class="big">🤝</div><p class="muted small">لسه مفيش أصدقاء. ضيف صاحبك بالكود، أو من جوه الغرفة.</p></div>');
     root.querySelectorAll('.fr-acc').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; try { await acceptRequest(b.dataset.id); Sound.win && Sound.win(); showToast('بقيتوا أصدقاء 🎉', 'success'); } catch (e) { showToast('حصل خطأ', 'error'); b.disabled = false; } }));
     root.querySelectorAll('.fr-rej').forEach((b) => b.addEventListener('click', async () => { try { await removeFriendship(b.dataset.id); } catch (e) { showToast('حصل خطأ', 'error'); } }));
+    watchAll(friends.map((f) => otherUid(f, me)));
     root.querySelectorAll('#fr-list .fr-row.tap').forEach((r) => r.addEventListener('click', () => { Sound.click(); navigate('dm', { id: r.dataset.id }); }));
   });
-  setCleanup(off);
+  setCleanup(() => { off(); offs.forEach((o) => o()); clearInterval(tick); });
 }
