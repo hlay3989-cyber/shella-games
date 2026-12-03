@@ -141,8 +141,8 @@ export async function renderDm(root, params) {
   // قايمة صغيرة بتتفتح من زرار ⋯ في الركن (زي واتساب)
   function popMenu(buttons, anchor) {
     return new Promise((resolve) => {
-      const wrap = document.createElement('div'); wrap.className = 'pop-back';
-      wrap.innerHTML = `<div class="pop">${buttons.map((b, i) => `<button type="button" class="pop-i ${b.danger ? 'danger' : ''}" style="--i:${i}" data-a="${b.a || ''}">${esc(b.label)}</button>`).join('')}</div>`;
+      const wrap = document.createElement('div'); wrap.className = 'pm-back';
+      wrap.innerHTML = `<div class="pmenu">${buttons.map((b, i) => `<button type="button" class="pm-i ${b.danger ? 'danger' : ''}" style="--i:${i}" data-a="${b.a || ''}">${esc(b.label)}</button>`).join('')}</div>`;
       const pop = wrap.firstChild;
       mount(wrap);
       const r = anchor.getBoundingClientRect(), W = Math.min(260, innerWidth - 24);
