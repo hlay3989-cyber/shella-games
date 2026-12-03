@@ -1,6 +1,6 @@
 // صفحة الألعاب: كروت، ضغطة على اللعبة تفتح نافذة معلوماتها، وتحتها "إنشاء غرفة"
 import { getProfile, hasProfile } from '../core/session.js';
-import { createRoom } from '../core/presence.js';
+import { createRoom, getRoomPublic, setRoomPublic } from '../core/presence.js';
 import { navigate } from '../core/router.js';
 import { showToast } from '../core/ui.js';
 import { Sound, vibrate } from '../core/sound.js';
@@ -51,18 +51,30 @@ function openSheet(g) {
         ${ex.how ? `<div class="sh-blk"><b>🕹️ إزاي نلعب</b><p>${esc(ex.how)}</p></div>` : ''}
         ${ex.points ? `<div class="sh-blk"><b>🏆 النقاط</b><p>${esc(ex.points)}</p></div>` : ''}
       </div>
+      <div class="seg vis" id="sh-vis" style="margin-top:var(--s-sm)">
+        <button class="seg-b ${getRoomPublic() ? 'on' : ''}" data-v="1" type="button">🌍 عامة</button>
+        <button class="seg-b ${getRoomPublic() ? '' : 'on'}" data-v="0" type="button">🔒 خاصة</button>
+        <span class="seg-pill" style="transform:translateX(${getRoomPublic() ? '0' : '-100%'})"></span>
+      </div>
+      <p class="hint center" id="sh-vis-t">${getRoomPublic() ? 'الغرفة هتظهر للناس في قايمة الغرف الشغالة' : 'الغرفة مش هتظهر لحد، بالكود بس'}</p>
       <button class="btn btn-primary btn-lg btn-block" id="sh-create">🎲 إنشاء غرفة</button>
     </div>`;
   const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 280); };
   wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
   host.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('in'));
+  wrap.querySelector('#sh-vis').addEventListener('click', (e) => {
+    const b = e.target.closest('.seg-b'); if (!b) return; const pub = b.dataset.v === '1'; setRoomPublic(pub); Sound.click();
+    wrap.querySelectorAll('#sh-vis .seg-b').forEach((x) => x.classList.toggle('on', x === b));
+    wrap.querySelector('#sh-vis .seg-pill').style.transform = `translateX(${pub ? '0' : '-100%'})`;
+    wrap.querySelector('#sh-vis-t').textContent = pub ? 'الغرفة هتظهر للناس في قايمة الغرف الشغالة' : 'الغرفة مش هتظهر لحد، بالكود بس';
+  });
   const btn = wrap.querySelector('#sh-create');
   btn.addEventListener('click', async () => {
     Sound.click(); vibrate(20);
     btn.disabled = true; btn.textContent = 'جاري إنشاء الغرفة...';
     try {
-      const code = await createRoom(getProfile(), g.id);
+      const code = await createRoom(getProfile(), g.id, getRoomPublic());
       wrap.remove();
       showToast('اتعملت الغرفة!', 'success');
       navigate('room', { code });
