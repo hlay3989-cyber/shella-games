@@ -295,3 +295,20 @@ body.comfort .btn-primary,body.comfort .seg-pill{box-shadow:none!important;filte
 .ch-msg{min-height:44px;margin-top:8px}
 .ch-promo{display:flex;justify-content:center;gap:8px;margin-top:8px}.ch-promo[hidden]{display:none}
 .ch-pcb{width:56px;height:56px;border-radius:12px;border:2px solid var(--primary);background:var(--surface);font-size:34px;display:flex;align-items:center;justify-content:center}
+
+/* فقرات الشلة */
+.sg-score{display:flex;gap:8px;justify-content:center;margin:8px 0}
+.sg-t{flex:1;padding:6px 8px;border-radius:12px;background:var(--surface);border:2px solid var(--border);font-size:var(--fs-sm);transition:all .3s}
+.sg-t.r.act{border-color:#ef4444;background:rgba(239,68,68,.14)}.sg-t.b.act{border-color:#3b82f6;background:rgba(59,130,246,.14)}
+.sg-t b{font-size:18px;margin-inline-start:4px}
+.sg-big{font-size:38px;font-weight:900;margin:8px 0;color:var(--primary);animation:bigPop .4s cubic-bezier(.22,1.4,.36,1)}
+.sg-list{display:flex;flex-direction:column;gap:6px;margin-top:8px;text-align:start}
+.sg-clue{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 10px;animation:itemIn .35s both}
+.sg-clue.sys{border-color:#f5b301;background:rgba(245,179,1,.12)}
+.sg-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sg-o.on{border-color:var(--primary);background:var(--primary-soft)}
+.sg-x2{background:#f5b301;color:#111;border-radius:8px;padding:0 6px;font-size:14px}
+
+.ch-pk{padding:8px 4px;border-bottom:1px solid var(--border)}
+.ch-cb{width:44px;height:40px;border-radius:12px;border:2px solid var(--border);background:var(--surface);font-size:20px;margin-inline-start:6px}
+.ch-cb.on{border-color:var(--primary);background:var(--primary-soft);transform:scale(1.08)}
