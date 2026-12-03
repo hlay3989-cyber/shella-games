@@ -35,7 +35,7 @@ async function next() {
   void el.offsetWidth; el.classList.add('in'); Sound.click && Sound.click(); vibrate(20);
   el.querySelector('.req-bar').style.animationDuration = SHOW_MS + 'ms';
   let done = false;
-  const out = () => { if (done) return; done = true; el.classList.remove('in'); el.classList.add('out'); setTimeout(() => { el.remove(); busy = false; next(); }, 450); };
+  const out = () => { if (done) return; done = true; el.classList.remove('in'); el.classList.add('out'); setTimeout(() => { el.remove(); busy = false; next(); }, 800); };
   const t = setTimeout(out, SHOW_MS);
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('.req-b'); if (!b || done) return; clearTimeout(t); out();
