@@ -9,6 +9,9 @@ import { renderProfile } from './screens/profile.js';
 import { renderAccount } from './screens/account.js';
 import { renderRoom } from './screens/room.js';
 import { renderHowto } from './screens/howto.js';
+import { renderGames } from './screens/games.js';
+import { renderFriends } from './screens/friends.js';
+import { initNav } from './core/nav.js';
 
 function initTheme() {
   let saved = 'dark';
@@ -70,14 +73,16 @@ function initHeaderLogo() {
 async function main() {
   initTheme();
   initSound();
-  initProfileButton();
   initHeaderLogo();
+  initNav();
   
   registerRoute('home', renderHome);
   registerRoute('profile', renderProfile);
   registerRoute('account', renderAccount);
   registerRoute('room', renderRoom);
   registerRoute('howto', renderHowto);
+  registerRoute('games', renderGames);
+  registerRoute('friends', renderFriends);
 
   const loadingEl = document.getElementById('app-loading');
   const appEl = document.getElementById('app');
