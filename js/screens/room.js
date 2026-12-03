@@ -680,6 +680,20 @@ function renderUI(root, data, myUid) {
   // شاشة اللوبي
   const live = players.filter(p => p.online);
   const startInfo = getStartInfo(live);
+  // اللعبة المختارة من صفحة الألعاب (لو موجودة وماحدش فتح تصويت)
+  const pg = (data.meta && !data.meta.voteStartedAt && !data.meta.voteResult && !data.meta.explain) ? GAMES.find(x => x.id === data.meta.pickedGame) : null;
+  const pgSt = pg ? gameStatus(pg, live) : null;
+  const pickedHtml = pg ? `
+    <div class="card mt-lg" style="border:1px solid var(--primary);background:var(--primary-soft);text-align:center;">
+      <div style="font-size:34px;">${pg.icon}</div>
+      <div style="font-weight:800;font-size:17px;margin-top:2px;">اللعبة المختارة: ${pg.name}</div>
+      <div class="small muted" style="margin:4px 0 10px;">${pg.desc}</div>
+      ${pgSt.ok ? '' : `<div class="small" style="color:var(--warning);margin-bottom:10px;">${pgSt.reason}</div>`}
+      ${isHost ? `
+        <button class="btn btn-primary btn-block" id="btn-start-picked" ${pgSt.ok ? '' : 'disabled style="opacity:.5;"'}>ابدأ ${pg.name} ▶️</button>
+        <button class="btn btn-secondary btn-block mt-sm" id="btn-clear-picked" style="min-height:42px;">غيّر اللعبة</button>
+      ` : `<div class="small muted">مستنيين القائد يبدأ اللعبة...</div>`}
+    </div>` : '';
   // لو إنت البشري الوحيد (لوحدك أو مع كمبيوتر): مفيش تصويت، بتضغط على اللعبة وتبدأ على طول
   const soloMode = live.filter(p => !p.isBot).length === 1;
 
@@ -766,6 +780,7 @@ function renderUI(root, data, myUid) {
       `).join('')}
     </div>
 
+    ${pickedHtml}
     <h3 class="section-title mt-lg">${soloMode ? 'اختار اللعبة' : 'الألعاب المتاحة'}</h3>
     <div class="games-vote-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       ${orderedGames(data.meta).map(g => {
@@ -810,6 +825,8 @@ function renderUI(root, data, myUid) {
 
   if (isHost) {
     content.querySelector('#btn-add-bot')?.addEventListener('click', () => addBot(currentCode, data.players));
+    content.querySelector('#btn-start-picked')?.addEventListener('click', () => startPicked(currentCode, roomData || data, data.meta.pickedGame));
+    content.querySelector('#btn-clear-picked')?.addEventListener('click', () => clearPicked(currentCode));
     content.querySelectorAll('.bot-chip').forEach(chip => {
       chip.addEventListener('click', () => cycleBotLevel(currentCode, chip.dataset.uid, chip.dataset.level));
     });
@@ -842,6 +859,28 @@ async function startSolo(code, d, gameId) {
   const g = GAMES.find(x => x.id === gameId);
   if (!g || !gameStatus(g, getLivePlayers(d)).ok) { showToast('اللعبة دي مش متاحة دلوقتي', 'info'); return; }
   await beginCountdown(code, { ...d, meta: { ...m, explain: { gameId } } });
+}
+
+// اللعبة اللي اتحددت من صفحة الألعاب: القائد يبدأها (لو بشري واحد على طول، ولو أكتر تظهر شاشة الشرح)
+async function startPicked(code, d, gameId) {
+  const m = d.meta || {};
+  if (m.status !== 'lobby' || m.voteStartedAt || m.voteResult || m.explain) return;
+  const g = GAMES.find(x => x.id === gameId);
+  const live = getLivePlayers(d);
+  if (!g || !gameStatus(g, live).ok) { showToast(g ? gameStatus(g, live).reason : 'اللعبة مش متاحة', 'info'); return; }
+  if (live.filter(p => !p.isBot).length <= 1) return startSolo(code, d, gameId);
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}`), { 'meta/explain/gameId': g.id, 'meta/explain/at': serverTimestamp(), 'meta/ready': null, 'meta/votes': null });
+  } catch (e) { showToast('معرفناش نبدأ، جرّب تاني', 'error'); }
+}
+async function clearPicked(code) {
+  try {
+    const { rtdb } = await initFirebase();
+    const { ref, update } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js');
+    await update(ref(rtdb, `rooms/${code}/meta`), { pickedGame: null });
+  } catch (e) {}
 }
 
 // اللعبة اللي اتلعبت لسه بتتحط في آخر القايمة
@@ -1039,6 +1078,7 @@ async function beginCountdown(code, d) {
       'meta/explain': null,
       'meta/ready': null,
       'meta/lastGameId': g.id,
+      'meta/pickedGame': null,
       'meta/roster': roster,
       'gameState': null
     });
