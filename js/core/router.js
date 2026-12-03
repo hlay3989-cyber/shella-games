@@ -6,6 +6,17 @@ let currentParams = {};
 let currentCleanup = null; // دالة التنظيف اللي هتشتغل لما نسيب الشاشة
 let currentBackGuard = null; // دالة بتسأل المستخدم قبل ما زرار الرجوع يخرجه (true = اخرج، false = خليك)
 let guardBusy = false;
+// ===== نوافذ فوق الشاشة (صورة مكبّرة، قوائم): زرار الرجوع يقفلها بدل ما يخرّجك =====
+const overlays = [];
+let skipPops = 0;
+export function pushOverlay(closeFn) {
+  overlays.push(closeFn);
+  window.history.pushState({ name: currentScreen, params: currentParams, ov: 1 }, '', window.location.href);
+  return () => { // بتتنده لما النافذة تتقفل بإيدك
+    const i = overlays.indexOf(closeFn); if (i < 0) return;
+    overlays.splice(i, 1); skipPops++; window.history.back();
+  };
+}
 
 export function registerRoute(name, handler) {
   routes.set(name, handler);
@@ -83,6 +94,8 @@ async function renderScreen(name, params) {
 export async function initRouter() {
   // لما تدوس زرار الرجوع بتاع التليفون
   window.addEventListener('popstate', async (e) => {
+    if (skipPops > 0) { skipPops--; return; }
+    if (overlays.length) { const c = overlays.pop(); try { c(); } catch (err) {} return; }
     // 0. لو الشاشة محتاجة تأكيد (زي الغرفة)، نسأل الأول
     if (currentBackGuard) {
       // بنرجّع الشاشة الحالية في الـ history عشان المستخدم ميطلعش بره الموقع
