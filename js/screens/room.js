@@ -20,6 +20,7 @@ import { createKiller } from '../games/killer.js';
 import { createWordle } from '../games/wordle.js';
 import { createBomb } from '../games/bomb.js';
 import { createMemory } from '../games/memory.js';
+import { createChess } from '../games/chess.js';
 import { createLiar } from '../games/liar.js';
 import { createWho } from '../games/who.js';
 import { createGuess } from '../games/guess.js';
@@ -574,6 +575,7 @@ function renderUI(root, data, myUid) {
     else if (gameId === 'wordle') activeGameObj = createWordle(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'bomb') activeGameObj = createBomb(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'memory') activeGameObj = createMemory(currentCode, myUid, gamePlayers, isHost);
+    else if (gameId === 'chess') activeGameObj = createChess(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'liar') activeGameObj = createLiar(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'who') activeGameObj = createWho(currentCode, myUid, gamePlayers, isHost);
     else if (gameId === 'guess') activeGameObj = createGuess(currentCode, myUid, gamePlayers, isHost);
