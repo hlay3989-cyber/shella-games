@@ -294,6 +294,7 @@ export async function renderDm(root, params) {
   });
 
   // زرار الميكروفون يتبدل بزرار الإرسال لما تكتب
+  const likeBtn = root.querySelector('#dm-like');
   const go = root.querySelector('#dm-go'), mic = root.querySelector('#dm-mic'), recBox = root.querySelector('#dm-rec');
   const camBtn = root.querySelector('#dm-cam');
   function sync() { const has = !!inp.value.trim(); go.hidden = !has; mic.hidden = has; likeBtn.hidden = has; }
@@ -358,7 +359,6 @@ export async function renderDm(root, params) {
   box.addEventListener('contextmenu', (e) => { if (e.target.closest('.dm-m')) e.preventDefault(); });
 
   // ===== زرار اللايك (اضغط واستمر عشان يكبر) =====
-  const likeBtn = root.querySelector('#dm-like');
   let likeT0 = 0, likeRaf = 0;
   function likeReset() { cancelAnimationFrame(likeRaf); likeBtn.style.transform = ''; likeBtn.classList.remove('growing'); }
   function likeGrow() { const t = Date.now() - likeT0; const k = Math.min(1, t / 1200); likeBtn.style.transform = `scale(${1 + k * 1.6}) translateY(${-k * 18}px)`; likeRaf = requestAnimationFrame(likeGrow); }
