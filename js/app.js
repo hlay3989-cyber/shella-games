@@ -1,5 +1,6 @@
 import './pwa.js';
 import { login, onProfileChange } from './core/session.js';
+import { passGate } from './core/gate.js';
 import { healProfile } from './core/heal.js';
 import { initRouter, registerRoute } from './core/router.js';
 import { renderAvatar } from './core/ui.js';
@@ -63,6 +64,9 @@ async function main() {
   initTheme();
   initSound();
   initHeaderLogo();
+  try { await login(); } catch (e) { console.warn('Firebase مشكلة:', e); }
+  await passGate();   // بوابة كلمة السر: من غيرها الموقع مش بيفتح
+  healProfile();
   initNav();
   
   registerRoute('home', renderHome);
@@ -81,11 +85,6 @@ async function main() {
   if (loadingEl) loadingEl.style.display = 'none';
   if (appEl) appEl.removeAttribute('hidden');
   
-  login().then(() => {
-    console.log('Firebase اتصل بنجاح');
-    healProfile();
-  }).catch(e => { console.warn('Firebase مشكلة:', e); });
-
   try {
     await initRouter();
   } catch (e) {
