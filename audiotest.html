@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اختبار الصوت</title>
+<style>
+body{margin:0;background:#0f1117;color:#eee;font:16px/1.6 system-ui,sans-serif;padding:14px 14px 80px}
+h1{font-size:20px;margin:6px 0 2px}h2{font-size:16px;margin:18px 0 6px;color:#a78bfa}
+p{margin:4px 0;opacity:.85}
+button{font:inherit;color:#fff;background:#2b2f45;border:1px solid #444a6a;border-radius:12px;padding:12px 14px;margin:4px 4px 4px 0;cursor:pointer}
+button:active{transform:scale(.96)}button.p{background:#6d4aff;border-color:#8b6dff}button.r{background:#b91c1c;border-color:#ef4444}button.g{background:#15803d;border-color:#22c55e}
+#log{background:#0a0c12;border:1px solid #2a2e44;border-radius:10px;padding:10px;font:12.5px/1.6 ui-monospace,monospace;white-space:pre-wrap;max-height:300px;overflow:auto;direction:ltr;text-align:left}
+.box{background:#171a26;border:1px solid #2a2e44;border-radius:14px;padding:10px 12px;margin:8px 0}
+#st{font-weight:700}
+</style></head><body>
+<h1>🔊 اختبار مسار الصوت</h1>
+<p>الهدف: نعرف الصوت بيروح فين (بلوتوث / سماعة الأذن / المكبر الكبير) في كل حالة. <b>سمّع بودنك</b> وجاوب بالأزرار. ما فيش أي مفاتيح أو بيانات في الصفحة دي.</p>
+<div class="box"><div>حالة المايك: <span id="st">مقفول</span></div>
+<button class="p" id="mon">🎤 افتح المايك</button><button class="r" id="moff">⛔ اقفل المايك</button>
+<button id="mon2">🎤 افتح (من غير تحسينات)</button></div>
+
+<h2>1) اسمع نغمة (3 ثواني)</h2>
+<p>دوس واحدة، سمّع، وبعدين دوس مكان الصوت اللي سمعته.</p>
+<div class="box">
+<button class="p" data-t="file">▶ نغمة كملف صوت عادي</button>
+<button class="p" data-t="stream">▶ نغمة زي المكالمة (MediaStream)</button>
+<button class="p" data-t="direct">▶ نغمة مباشرة (WebAudio)</button>
+<div style="margin-top:8px">الصوت طلع من:
+<button class="g" data-a="بلوتوث">🎧 بلوتوث</button><button class="g" data-a="سماعة الأذن">📞 سماعة الأذن</button><button class="g" data-a="المكبر الكبير">🔊 المكبر</button><button class="g" data-a="مفيش صوت">🚫 ولا حاجة</button></div></div>
+
+<h2>2) السماعات اللي المتصفح شايفها</h2>
+<div class="box"><button id="devs">🔍 اعرض السماعات</button><div id="dl"></div></div>
+
+<h2>3) السجل</h2>
+<div id="log"></div>
+<button class="p" id="copy">📋 انسخ التقرير</button><button id="clr">🗑 امسح</button>
+<p>بعد ما تخلّص: دوس "انسخ التقرير" وابعته لي في الشات.</p>
+
+<audio id="el" playsinline></audio>
+<script>
+const $=s=>document.querySelector(s), L=$('#log'), t0=Date.now();
+const log=m=>{L.textContent+=`[${((Date.now()-t0)/1000).toFixed(1)}s] ${m}\n`;L.scrollTop=L.scrollHeight};
+let mic=null, ac=null, lastTest='-';
+const env=()=>`مايك=${mic?'شغال':'مقفول'} | صفحة=${document.visibilityState}`;
+log('UA: '+navigator.userAgent);
+log('setSinkId: '+('setSinkId' in HTMLMediaElement.prototype)+' | audioSession(iOS): '+('audioSession' in navigator));
+log('الصفحة: '+(location.protocol));
+navigator.mediaDevices&&navigator.mediaDevices.addEventListener('devicechange',async()=>{log('🔔 devicechange (جهاز اتوصّل/اتفصل)');await listD(true)});
+document.addEventListener('visibilitychange',()=>log('visibility: '+document.visibilityState));
+async function listD(quiet){try{const a=await navigator.mediaDevices.enumerateDevices();const o=a.filter(d=>d.kind==='audiooutput'),i=a.filter(d=>d.kind==='audioinput');
+ log(`سماعات (${o.length}): `+(o.map(d=>`"${d.label||'؟'}"`).join(' , ')||'مفيش')); log(`مايكات (${i.length}): `+(i.map(d=>`"${d.label||'؟'}"`).join(' , ')||'مفيش'));
+ if(!quiet){const dl=$('#dl');dl.innerHTML='';o.forEach(d=>{const b=document.createElement('button');b.textContent='🔈 '+(d.label||d.deviceId.slice(0,6));b.onclick=async()=>{try{await $('#el').setSinkId(d.deviceId);log('setSinkId → '+d.label);}catch(e){log('setSinkId فشل: '+e.name)}};dl.appendChild(b)});if(!o.length)dl.textContent='المتصفح ما بيعرضش أجهزة سماعة.'}}catch(e){log('enumerate فشل: '+e.name)}}
+$('#devs').onclick=()=>listD(false);
+async function micOn(ec){try{if(mic)micOff();mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:ec,noiseSuppression:ec,autoGainControl:ec},video:false});
+ const tr=mic.getAudioTracks()[0];$('#st').textContent='شغال ('+(tr.label||'؟')+')';log(`🎤 المايك اتفتح [تحسينات=${ec}] جهاز: "${tr.label}"`);await listD(true)}catch(e){log('المايك فشل: '+e.name)}}
+function micOff(){if(mic){mic.getTracks().forEach(t=>t.stop());mic=null}$('#st').textContent='مقفول';log('⛔ المايك اتقفل')}
+$('#mon').onclick=()=>micOn(true);$('#mon2').onclick=()=>micOn(false);$('#moff').onclick=micOff;
+function wav(){const sr=22050,n=sr*3,b=new DataView(new ArrayBuffer(44+n*2));const w=(o,s)=>[...s].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');b.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,sr,true);b.setUint32(28,sr*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++){const beep=Math.floor(i/(sr*.5))%2===0;b.setInt16(44+i*2,beep?Math.sin(2*Math.PI*440*i/sr)*12000:0,true)}return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+async function tone(kind){lastTest=kind;log(`▶ نغمة (${kind}) — ${env()}`);const el=$('#el');
+ try{if(kind==='file'){el.srcObject=null;el.src=wav();await el.play();setTimeout(()=>el.pause(),3000)}
+ else{ac=ac||new (window.AudioContext||window.webkitAudioContext)();await ac.resume();const o=ac.createOscillator(),g=ac.createGain();g.gain.value=.3;o.frequency.value=440;o.connect(g);
+  if(kind==='direct'){g.connect(ac.destination);o.start();setTimeout(()=>o.stop(),3000)}
+  else{const d=ac.createMediaStreamDestination();g.connect(d);o.start();el.removeAttribute('src');el.srcObject=d.stream;await el.play();setTimeout(()=>{o.stop();el.pause();el.srcObject=null},3000)}}}
+ catch(e){log('تشغيل النغمة فشل: '+e.name)}}
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>tone(b.dataset.t));
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>log(`✅ إجابتك لنغمة (${lastTest}): ${b.dataset.a} — ${env()}`));
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(L.textContent);alert('اتنسخ')}catch(e){const r=document.createRange();r.selectNodeContents(L);getSelection().removeAllRanges();getSelection().addRange(r);alert('حدّد النص واعمل نسخ')}};
+$('#clr').onclick=()=>{L.textContent=''};
+</script></body></html>
