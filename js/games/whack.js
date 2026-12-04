@@ -21,16 +21,19 @@ export function createWhack(roomCode, myUid, players, isHost) {
   }
 
   async function finish(st) {
-    const pts = st.pts || {};
-    const ids = Object.values(kit.live).filter(p => p && p.uid).map(p => p.uid);
-    ids.sort((a, b) => (pts[b] || 0) - (pts[a] || 0));
+    const pts = st.pts || {}, hits = st.hits || {};
+    // الترتيب بالنقط، ومين ما ضربش ولا حاجة (صفر أو أقل) مالوش مركز ولا مكافأة
+    const all = Object.values(kit.live).filter(p => p && p.uid).map(p => p.uid);
+    all.sort((a, b) => ((pts[b] || 0) - (pts[a] || 0)) || ((hits[b] || 0) - (hits[a] || 0)));
     const up = {}, bonus = {};
-    ids.forEach((u, i) => {
+    const winners = all.filter(u => (pts[u] || 0) > 0);
+    all.forEach((u) => {
       let add = Math.max(0, pts[u] || 0) * ROOM_X;
-      if (ids.length >= 2 && i < 3) { bonus[u] = END_BONUS[i]; add += END_BONUS[i]; }
-      up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + add;
+      const i = winners.indexOf(u);
+      if (i >= 0 && i < 3 && all.length >= 2) { bonus[u] = END_BONUS[i]; add += END_BONUS[i]; }
+      if (kit.live[u] && !kit.live[u].isBot) up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + add;
     });
-    Object.assign(up, { 'gameState/phase': 'final', 'gameState/ranking': ids, 'gameState/bonus': Object.keys(bonus).length ? bonus : null, 'gameState/finalEnds': now() + FINAL_MS, 'gameState/moles': null, 'gameState/answers': null });
+    Object.assign(up, { 'gameState/phase': 'final', 'gameState/ranking': all, 'gameState/winners': winners, 'gameState/bonus': Object.keys(bonus).length ? bonus : null, 'gameState/finalEnds': now() + FINAL_MS, 'gameState/moles': null, 'gameState/answers': null });
     await writeRoom(roomCode, up);
   }
 
@@ -50,7 +53,7 @@ export function createWhack(roomCode, myUid, players, isHost) {
     const t = now();
     if (t >= st.endsAt) return finish(st);
     if (t < st.begin) return;
-    const moles = { ...(st.moles || {}) }, pts = { ...(st.pts || {}) }, up = {};
+    const moles = { ...(st.moles || {}) }, pts = { ...(st.pts || {}) }, hits = { ...(st.hits || {}) }, up = {};
     let changed = false, last = null;
     const ans = st.answers || {};
     // الضربات
@@ -72,6 +75,7 @@ export function createWhack(roomCode, myUid, players, isHost) {
       claims.sort((a, b) => a.t - b.t);
       const w = claims[0];
       pts[w.u] = (pts[w.u] || 0) + KINDS[m.k].v;
+      if (m.k !== 'b') hits[w.u] = (hits[w.u] || 0) + 1;
       last = { uid: w.u, k: m.k, h: m.h, n: Date.now() };
       delete moles[id]; up[`gameState/answers/${w.u}/${id}`] = null; changed = true;
       Object.keys(ans).forEach(u => { up[`gameState/answers/${u}/${id}`] = null; });
@@ -86,7 +90,7 @@ export function createWhack(roomCode, myUid, players, isHost) {
       nextSpawn = t + Math.max(380, 850 - el * 8) * (0.8 + Math.random() * 0.5);
     }
     if (!changed) return;
-    Object.assign(up, { 'gameState/moles': Object.keys(moles).length ? moles : null, 'gameState/pts': pts });
+    Object.assign(up, { 'gameState/moles': Object.keys(moles).length ? moles : null, 'gameState/pts': pts, 'gameState/hits': hits });
     if (last) up['gameState/last'] = last;
     await writeRoom(roomCode, up);
   }
@@ -140,8 +144,9 @@ export function createWhack(roomCode, myUid, players, isHost) {
     if (st.phase === 'final') {
       if (c.dataset.sig === `f:${st.gid}`) return; c.dataset.sig = `f:${st.gid}`;
       const pts = st.pts || {};
-      const rows = (st.ranking || []).map((u, i) => `<div class="row justify-between" style="padding:6px 8px;border-radius:8px;${u === myUid ? 'background:var(--bg-elevated);' : ''}"><span>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.'} ${nameOf(u)}</span><span class="small">${pts[u] || 0} ضربة ${st.bonus && st.bonus[u] ? `<strong style="color:var(--success)">+${st.bonus[u]}</strong>` : ''}</span></div>`).join('');
-      c.innerHTML = `<div class="card center"><h2 class="page-title" style="font-size:22px;">🏁 خلصت الجولة</h2><p>الفايز: <strong>${(st.ranking || [])[0] ? nameOf(st.ranking[0]) : '-'}</strong> 🏆</p></div><div class="card mt-md">${rows}</div>`;
+      const win = new Set(st.winners || []);
+      const rows = (st.ranking || []).map((u, i) => { const w = win.has(u); return `<div class="row justify-between" style="padding:6px 8px;border-radius:8px;${u === myUid ? 'background:var(--bg-elevated);' : ''}${w ? '' : 'opacity:.6;'}"><span>${w ? (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.') : '—'} ${nameOf(u)}</span><span class="small">${w ? `${pts[u] || 0} نقطة` : (pts[u] ? `${pts[u]} نقطة` : 'ما لعبش')} ${st.bonus && st.bonus[u] ? `<strong style="color:var(--success)">+${st.bonus[u]}</strong>` : ''}</span></div>`; }).join('');
+      c.innerHTML = `<div class="card center"><h2 class="page-title" style="font-size:22px;">🏁 خلصت الجولة</h2><p>${(st.winners || [])[0] ? `الفايز: <strong>${nameOf(st.winners[0])}</strong> 🏆` : 'مفيش حد سجّل نقط'}</p></div><div class="card mt-md">${rows}</div>`;
       return;
     }
     if (c.dataset.sig !== `g:${st.gid}`) {
