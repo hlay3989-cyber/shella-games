@@ -5,6 +5,8 @@ import { pushOverlay } from './router.js';
 import { renderAvatar } from './ui.js';
 import { Sound } from './sound.js';
 import { watchStatus, describe } from './friendstatus.js';
+import { startCall } from './callui.js';
+import { showToast } from './ui.js';
 import { onFriendsChange, getFriendships, otherUid, getUser, sendMessage, subscribeMessages, markRead, unreadCount, hasLock } from './friends.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -63,13 +65,18 @@ async function showList() {
 async function showChat(id, friend) {
   if (hasLock(id)) { const { showToast } = await import('./ui.js'); showToast('المحادثة دي بباسورد. افتحها من صفحة الأصدقاء بعد ما تخرج', 'info'); return; }
   try { offList && offList(); } catch (e) { /* خلاص */ } offList = null; openId = id;
-  const body = panel && panel.querySelector('#rc-body'); if (!body) return; const me = getUid();
+  const body = panel && panel.querySelector('#rc-body'); if (!body) return; const me = getUid(); let peerSt;
   const ff = getFriendships().find((x) => x.id === id), peer = ff ? otherUid(ff, me) : '';
   stClear();
-  body.innerHTML = `<div class="rc-h"><button type="button" class="rc-x" id="rc-bk" aria-label="رجوع">›</button><span style="flex:1;text-align:center;line-height:1.3"><b><i class="pdot" data-su="${peer}"></i>${esc((friend && friend.name) || 'صديق')}</b><br><small data-sx="${peer}" style="opacity:.7"></small></span><button type="button" class="rc-x" id="rc-cl" aria-label="قفل">✕</button></div>
+  body.innerHTML = `<div class="rc-h"><button type="button" class="rc-x" id="rc-bk" aria-label="رجوع">›</button><span style="flex:1;text-align:center;line-height:1.3"><b><i class="pdot" data-su="${peer}"></i>${esc((friend && friend.name) || 'صديق')}</b><br><small data-sx="${peer}" style="opacity:.7"></small></span><button type="button" class="rc-x" id="rc-call" aria-label="اتصل">📞</button><button type="button" class="rc-x" id="rc-cl" aria-label="قفل">✕</button></div>
     <div class="rc-msgs" id="rc-msgs"></div>
     <div class="rc-in"><input id="rc-i" class="input" maxlength="500" placeholder="اكتب رسالة..." autocomplete="off"><button type="button" class="btn btn-primary" id="rc-s">إرسال</button></div>`;
-  if (peer) stOffs.push(watchStatus(peer, (v) => stPaint(body, peer, v)));
+  if (peer) stOffs.push(watchStatus(peer, (v) => { peerSt = v; stPaint(body, peer, v); }));
+  body.querySelector('#rc-call').addEventListener('click', () => {
+    if (!peer) return; const d = describe(peerSt);
+    if (d.k === 'off') { showToast('صاحبك مش فاتح الموقع دلوقتي، المكالمة مش هتوصله', 'info'); return; }
+    close(); startCall(peer, id, friend || { name: 'صديق' });   // نقفل اللوحة عشان شاشة المكالمة تظهر، وإنت لسه في الغرفة
+  });
   body.querySelector('#rc-bk').addEventListener('click', showList); body.querySelector('#rc-cl').addEventListener('click', close);
   const box = body.querySelector('#rc-msgs'), inp = body.querySelector('#rc-i');
   const send = async () => { const v = inp.value.trim(); if (!v) return; inp.value = ''; try { await sendMessage(id, v); } catch (e) { inp.value = v; } };
