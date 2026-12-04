@@ -18,27 +18,59 @@ const PAIRS = (() => {
   return Object.entries(c).filter(([, n]) => n >= 5).map(([p]) => p);
 })();
 
+// مفتاح المقارنة للتكرار: من غير "ال" التعريف (الكتاب = كتاب)
+const wkey = (x) => { const w = normAr(x); return /^ال.{3,}/.test(w) ? w.slice(2) : w; };
+// صفوف الكيبورد: لو فيه ٥ حروف ورا بعض كلهم من نفس الصف بتبقى كتابة عشوائية
+const MASH = ['ضصثقفغعهخحج', 'شسيبلاتنمكط', 'ئءؤرلاىةوزظ', 'جحخهعغفقثصض', 'طكمنتالبيسش'];
+const hasRun = (w, row) => { for (let i = 0; i + 5 <= w.length; i++) if ([...w.slice(i, i + 5)].every(c => row.includes(c))) return true; return false; };
 // بيتأكد إن الكلمة تنفع (بيرجّع رسالة خطأ أو null)
 export function checkWord(raw, prompt, used) {
   const w = normAr(raw);
   if (!isArabicWord(w) || w.length < 3) return 'اكتب كلمة عربي من ٣ حروف على الأقل';
   if (!w.includes(prompt)) return `الكلمة لازم يكون فيها "${prompt}"`;
   if (/(.)\1\1/.test(w) || new Set(w).size < 3) return 'دي مش كلمة حقيقية 😅';
-  if ((used || []).includes(w)) return 'الكلمة دي اتقالت قبل كده';
+  if (w === prompt) return 'اكتب كلمة كاملة مش الحرفين بس';
+  if (MASH.some(r => hasRun(w, r))) return 'دي مش كلمة، دي كتابة عشوائية 😅';
+  const k = wkey(w);
+  if ((used || []).some(u => wkey(u) === k)) return 'الكلمة دي اتقالت قبل كده';
   return null;
 }
-// تحقق أونلاين من إن الكلمة حقيقية (ويكاموس + ويكيبيديا العربي). لو الشبكة وقعت أو اتأخرت بنقبلها.
+// (متوقف دلوقتي: أي كلمة بتتقبل) كان تحقق أونلاين من إن الكلمة حقيقية: بنسأل قواميس النت (ويكاموس العربي + ويكيبيديا العربي + ويكاموس الإنجليزي للعربي)
+// بكل الأشكال المحتملة للكتابة (همزة/تاء مربوطة/ألف مقصورة/ال التعريف). اللي بيتأكد بيتحفظ في الموبايل فمش بيتسأل تاني.
+// لو الشبكة وقعت أو اتأخرت بنقبل الكلمة (ما نظلمش اللاعب).
 const wordCache = new Map(); const WSET = new Set(WORDS.map(normAr));
+const LS_KEY = 'shella_bomb_dict_v1';
+try { const o = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); Object.keys(o).forEach(k => wordCache.set(k, o[k] === 1)); } catch (e) { /* مفيش تخزين */ }
+const saveCache = () => { try { const o = {}; let n = 0; for (const [k, v] of wordCache) { if (n++ > 4000) break; o[k] = v ? 1 : 0; } localStorage.setItem(LS_KEY, JSON.stringify(o)); } catch (e) { /* عادي */ } };
+// كل أشكال كتابة الكلمة المحتملة في القواميس (بحد أقصى ٤٨ عشان طلب واحد)
+export function spellVariants(w) {
+  const out = new Set([w]);
+  const add = (x) => { if (out.size < 48) out.add(x); };
+  let cur = [w];
+  const expand = (fn) => { const nx = []; cur.forEach(x => { nx.push(x); fn(x).forEach(y => nx.push(y)); }); cur = [...new Set(nx)].slice(0, 48); };
+  expand(x => /ه$/.test(x) ? [x.slice(0, -1) + 'ة'] : []);                      // مدرسه → مدرسة
+  expand(x => /ي$/.test(x) ? [x.slice(0, -1) + 'ى'] : []);                      // مستشفي → مستشفى
+  expand(x => /^ا/.test(x) && !/^ال/.test(x) ? ['أ' + x.slice(1), 'إ' + x.slice(1)] : []);   // اسد → أسد
+  expand(x => /^ال./.test(x) ? [x.slice(2)] : []);                              // الكتاب → كتاب
+  expand(x => /ا.$/.test(x) && x.length > 4 ? [x.replace(/ا(.)$/, 'أ$1')] : []);
+  cur.forEach(add);
+  return [...out];
+}
+const queryHost = (host, titles) => fetch(`https://${host}/w/api.php?action=query&titles=${encodeURIComponent(titles.join('|'))}&redirects=1&format=json&origin=*`)
+  .then(r => r.json()).then(j => Object.values((j.query || {}).pages || {}).some(pg => pg && pg.missing === undefined && pg.invalid === undefined && Number(pg.pageid) > 0));
 export async function isRealWord(w) {
+  return true;   // أي كلمة عربي فيها الحرفين بتتقبل (عامية وأسماء غريبة كمان) — من غير تحقق من النت
   if (WSET.has(w)) return true;
   if (wordCache.has(w)) return wordCache.get(w);
-  const q = (host) => fetch(`https://${host}/w/api.php?action=query&titles=${encodeURIComponent(w)}&format=json&origin=*`)
-    .then(r => r.json()).then(j => { const pg = Object.values((j.query || {}).pages || {})[0]; return !!pg && pg.missing === undefined && pg.invalid === undefined; });
+  const titles = spellVariants(w);
   try {
-    const ctl = new Promise((res) => setTimeout(() => res('timeout'), 3000));
-    const r = await Promise.race([Promise.all([q('ar.wiktionary.org'), q('ar.wikipedia.org')]).then(a => a[0] || a[1]), ctl]);
+    const ctl = new Promise((res) => setTimeout(() => res('timeout'), 3500));
+    const hosts = ['ar.wiktionary.org', 'ar.wikipedia.org'];
+    // أول مصدر يقول "موجودة" يكفي (مش لازم نستنى الباقي)
+    const any = new Promise((res) => { let left = hosts.length, ok = false, bad = 0; hosts.forEach(h => queryHost(h, titles).then(v => { if (v && !ok) { ok = true; res(true); } }).catch(() => { bad++; }).finally(() => { if (--left === 0 && !ok) res(bad === hosts.length ? 'timeout' : false); })); });
+    const r = await Promise.race([any, ctl]);
     if (r === 'timeout') return true;
-    wordCache.set(w, r); return r;
+    wordCache.set(w, r); saveCache(); return r;
   } catch (e) { return true; }
 }
 const hearts = (n) => (n > 0 ? '❤️'.repeat(n) : '💀');
@@ -112,7 +144,7 @@ export function createBomb(roomCode, myUid, players, isHost) {
       const { level, personality } = resolveBot(bot);
       const acc = Math.min(0.95, Math.max(0.25, level.acc + personality.accMod));
       const [a, b] = level.delay;
-      const pool = WORDS.filter(w => w.includes(st.prompt) && !(st.used || []).includes(w));
+      const pool = WORDS.filter(w => w.includes(st.prompt) && !(st.used || []).some(u => wkey(u) === wkey(w)));
       const can = pool.length && Math.random() < acc;
       m = botMem[bot.uid] = { key: mk, at: now() + (a + Math.random() * (b - a)) * 1.6 * personality.speed, word: can ? pool[Math.floor(Math.random() * pool.length)] : null, sent: false };
     }
