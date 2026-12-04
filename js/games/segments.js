@@ -105,14 +105,15 @@ export function createSegments(roomCode, myUid, players, isHost) {
     const [ico, nm] = T[st.type], seg = Math.floor(st.i / 2) + 1, k = st.k + 1;
     let body = '';
     if (st.type === 'reverse') {
-      body = isJudge ? `<div class="muted small">اقرا الكلمة دي بالعكس بصوتك، والشلة تخمّن:</div><div class="sg-rev" id="sg-rev"></div>
-        <div class="row" style="gap:8px;justify-content:center"><button class="btn btn-secondary btn-sm" id="sg-rev-go" type="button">▶ اعرضها حرف حرف</button><button class="btn btn-secondary btn-sm" id="sg-rev-hide" type="button">🙈 اخفيها</button></div>`
+      body = isJudge ? `<div class="muted small">اقرا الكلمة دي بالعكس بصوتك، والشلة تخمّن:</div><div class="sg-rev" id="sg-rev">${[...st.show].map(ch => `<span class="sg-rl on">${esc(ch)}</span>`).join('')}</div>
+        <div class="sg-ans" style="margin:8px 0">✅ الكلمة الصح (إنت بس اللي شايفها): <b>${esc(st.ans)}</b></div>
+        <div class="row" style="gap:8px;justify-content:center"><button class="btn btn-secondary btn-sm" id="sg-rev-go" type="button">▶ اعرضها حرف حرف (بطيء)</button><button class="btn btn-secondary btn-sm" id="sg-rev-hide" type="button">🙈 اخفيها</button></div>`
         : `<div style="font-size:44px;margin:12px 0">🎧</div><div style="font-weight:800">اسمعوا القائد وخمّنوا الكلمة!</div><div class="muted small">قولوا إجابتكم بصوتكم</div>`;
     } else if (st.pic) body = `<div style="display:flex;justify-content:center;margin:8px 0">${picHtml(st.pic, { en: st.en, w: 220, h: 220, noName: true })}</div><div style="font-weight:800">${esc(st.show)}</div>`;
     else if (st.type === 'quiz') body = `<div style="font-size:20px;font-weight:800;margin:10px 0;line-height:1.6">${esc(st.show)}</div>`;
     else if (st.type === 'artist') body = `<div class="muted">هات لي أغنية لـ</div><div class="sg-big">${esc(st.show)}</div>`;
     else body = `<div style="font-size:44px;margin:12px 0">🎧</div><div style="font-weight:800">اسمعوا كويس!</div>`;
-    if (isJudge) body += `<div class="sg-ans">🔒 الإجابة (إنت بس اللي شايفها): <b>${esc(st.ans)}</b>${st.extra ? `<div class="small muted">${esc(st.extra)}</div>` : ''}</div>`;
+    if (isJudge && st.type !== 'reverse') body += `<div class="sg-ans">🔒 الإجابة (إنت بس اللي شايفها): <b>${esc(st.ans)}</b>${st.extra ? `<div class="small muted">${esc(st.extra)}</div>` : ''}</div>`;
     else if (st.reveal) body += `<div class="sg-ans">✅ الإجابة: <b>${esc(st.ans)}</b></div>`;
     return `<div class="card center"><div class="row justify-between small muted"><span>فقرة ${seg} · سؤال ${k}/2</span><span>🎙 جاوب بالصوت</span></div><h3 style="margin:6px 0">${ico} ${nm}</h3>${body}</div>`;
   }
@@ -130,7 +131,7 @@ export function createSegments(roomCode, myUid, players, isHost) {
     const box = rootEl && rootEl.querySelector('#sg-rev'); if (!box) return;
     box.innerHTML = [...st.show].map(ch => `<span class="sg-rl">${esc(ch)}</span>`).join('');
     const ls = box.querySelectorAll('.sg-rl'); let i = 0;
-    revTimer = setInterval(() => { if (i >= ls.length) { clearInterval(revTimer); return; } ls[i++].classList.add('on'); }, 650);
+    revTimer = setInterval(() => { if (i >= ls.length) { clearInterval(revTimer); return; } ls[i++].classList.add('on'); }, 1300);
   }
   function paintBell() {
     const c = content(); if (!c || !state || state.phase !== 'play') return;

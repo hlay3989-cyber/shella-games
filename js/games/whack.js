@@ -1,16 +1,16 @@
-// "ضرب الخلد": خُلد بيطلع من الحفر لثواني قليلة، اضرب بسرعة! 🐹 = +١، ⭐ ذهبي = +٣، 💣 قنبلة = −٢ (متضربهاش!).
+// "ضرب الخلد": خُلد بيطلع من الحفر لثواني قليلة، اضرب بسرعة! 🐹 = +١، ⭐ ذهبي = +٢، 💣 قنبلة = −٢ (متضربهاش!).
 // القائد هو اللي بيطلّع الخلد ويحسم مين ضربه الأول. اللاعب بيكتب ضربته بس في gameState/answers/{uid}/{id}.
 // الجولة ٦٠ ثانية. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل.
 import { initFirebase } from '../firebase-config.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS } from './kit.js';
 
 const ROUND_MS = 60000, FINAL_MS = 9000, MAX_ALIVE = 3, FAIR_MS = 120, ROOM_X = 2;
-const KINDS = { n: { e: '🐹', v: 1 }, g: { e: '⭐', v: 3 }, b: { e: '💣', v: -2 } };
+const KINDS = { n: { e: '🐹', v: 1 }, g: { e: '⭐', v: 2 }, b: { e: '💣', v: -2 } };
 const validState = (st) => !!(st && st.gid && st.phase && st.endsAt);
 
 export function createWhack(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
-  let busy = false, endedGid = null, seq = 0, nextSpawn = 0, seenAt = {}, botPlan = {}, seenGid = null, tapped = new Set();
+  let acc = { gid: null, pts: {}, hits: {} }, busy = false, endedGid = null, seq = 0, nextSpawn = 0, seenAt = {}, botPlan = {}, seenGid = null, tapped = new Set();
   const content = () => rootEl && rootEl.querySelector('#room-content');
   const nameOf = (u) => esc((kit.live[u] || {}).name || 'لاعب');
 
@@ -21,7 +21,7 @@ export function createWhack(roomCode, myUid, players, isHost) {
   }
 
   async function finish(st) {
-    const pts = st.pts || {}, hits = st.hits || {};
+    const pts = (acc.gid === st.gid ? acc.pts : st.pts) || {}, hits = (acc.gid === st.gid ? acc.hits : st.hits) || {};
     // الترتيب بالنقط، ومين ما ضربش ولا حاجة (صفر أو أقل) مالوش مركز ولا مكافأة
     const all = Object.values(kit.live).filter(p => p && p.uid).map(p => p.uid);
     all.sort((a, b) => ((pts[b] || 0) - (pts[a] || 0)) || ((hits[b] || 0) - (hits[a] || 0)));
@@ -33,7 +33,7 @@ export function createWhack(roomCode, myUid, players, isHost) {
       if (i >= 0 && i < 3 && all.length >= 2) { bonus[u] = END_BONUS[i]; add += END_BONUS[i]; }
       if (kit.live[u] && !kit.live[u].isBot) up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + add;
     });
-    Object.assign(up, { 'gameState/phase': 'final', 'gameState/ranking': all, 'gameState/winners': winners, 'gameState/bonus': Object.keys(bonus).length ? bonus : null, 'gameState/finalEnds': now() + FINAL_MS, 'gameState/moles': null, 'gameState/answers': null });
+    Object.assign(up, { 'gameState/phase': 'final', 'gameState/pts': pts, 'gameState/hits': hits, 'gameState/ranking': all, 'gameState/winners': winners, 'gameState/bonus': Object.keys(bonus).length ? bonus : null, 'gameState/finalEnds': now() + FINAL_MS, 'gameState/moles': null, 'gameState/answers': null });
     await writeRoom(roomCode, up);
   }
 
@@ -53,7 +53,8 @@ export function createWhack(roomCode, myUid, players, isHost) {
     const t = now();
     if (t >= st.endsAt) return finish(st);
     if (t < st.begin) return;
-    const moles = { ...(st.moles || {}) }, pts = { ...(st.pts || {}) }, hits = { ...(st.hits || {}) }, up = {};
+    if (acc.gid !== st.gid) acc = { gid: st.gid, pts: { ...(st.pts || {}) }, hits: { ...(st.hits || {}) } };   // المجموع بيتحسب عند القائد نفسه، فمفيش نقطة بتضيع من حالة قديمة
+    const moles = { ...(st.moles || {}) }, pts = acc.pts, hits = acc.hits, up = {};
     let changed = false, last = null;
     const ans = st.answers || {};
     // الضربات
@@ -151,7 +152,7 @@ export function createWhack(roomCode, myUid, players, isHost) {
     }
     if (c.dataset.sig !== `g:${st.gid}`) {
       c.dataset.sig = `g:${st.gid}`; tapped = new Set();
-      c.innerHTML = `<div class="card center"><div class="row justify-between small muted"><span>🐹 +1 &nbsp; ⭐ +3 &nbsp; 💣 −2</span><span id="wm-timer" style="font-size:18px;font-weight:700;"></span></div>
+      c.innerHTML = `<div class="card center"><div class="row justify-between small muted"><span>🐹 +1 &nbsp; ⭐ +2 &nbsp; 💣 −2</span><span id="wm-timer" style="font-size:18px;font-weight:700;"></span></div>
         <div class="wm-grid">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(h => `<button type="button" class="wm-hole" data-h="${h}" data-id=""><span class="wm-m"></span></button>`).join('')}</div>
         <div class="small muted" style="margin-top:6px">اضرب الخلد بسرعة! 💣 متضربهاش</div></div>
         <div class="card mt-md"><div id="wm-sb"></div></div>`;
