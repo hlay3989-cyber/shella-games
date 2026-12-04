@@ -412,7 +412,7 @@ async function joinBack() {
 // شريط ثابت تحت الشاشة وإنت بتتفرج: انضمام / خروج للغرفة
 function showSpectBar(on, late) {
   let b = document.getElementById('spect-bar');
-  if (!on) { if (b) b.remove(); return; }
+  if (!on || late) { if (b) b.remove(); return; }   // المتفرج المتأخر: من غير شريط (الرجوع بزرار الموبايل)
   if (b) return;
   b = document.createElement('div'); b.id = 'spect-bar';
   b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9000;background:rgba(15,20,40,.95);border-top:1px solid rgba(255,255,255,.2);color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;direction:rtl;font-size:14px;';
