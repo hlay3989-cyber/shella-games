@@ -2,6 +2,9 @@
 // القائد هو اللي بيتحقق من الحركة ويطبّقها (الحركة لازم تكون قانونية). اللاعب بيكتب حركته بس في gameState/answers/{uid}.
 // ساعة: ١٠ دقايق لكل لاعب. الفوز: كش مات / استسلام / وقت / انسحاب. التعادل: بات / تكرار / ٥٠ حركة / مفيش مواد كفاية.
 import { initFirebase } from '../firebase-config.js';
+
+// ستايل الشطرنج في ملف لوحده (css/chess.css): بنحمّله من هنا بنفسنا عشان مفيش حاجة تتنسى في index.html
+(() => { try { if (document.getElementById('chess-css')) return; const l = document.createElement('link'); l.id = 'chess-css'; l.rel = 'stylesheet'; l.href = new URL('../../css/chess.css', import.meta.url).href + '?v=6'; document.head.appendChild(l); } catch (e) { /* مش مشكلة */ } })();
 import { resolveBot } from '../bots/personalities.js';
 import { DB, now, esc, shuffle, openKit, writeRoom } from './kit.js';
 import { newPos, posFromState, stateFields, posKey, makeMove, legalMoves, inCheck, outcome, findKing, pickBotMove } from './chess-engine.js';
@@ -103,7 +106,7 @@ const levelOf = (bot) => { const a = (resolveBot(bot).level || {}).acc || 0.65; 
 
 export function createChess(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
-  let busy = false, endedGid = null, botMem = {};
+  let busy = false, endedGid = null, botMem = {}, epoch = 0;
   let sel = null, promo = null, builtKey = null;
   let pending = null, premove = null, drag = null, prevBoard = null, skipAnim = false;
   const content = () => rootEl && rootEl.querySelector('#room-content');
@@ -144,7 +147,7 @@ export function createChess(roomCode, myUid, players, isHost) {
     const capCh = m.fl === 'ep' ? (st.turn === 'w' ? 'p' : 'P') : pos.b[m.t];
     const mvs = (st.mv ? st.mv + ' ' : '') + sqn(m.f) + sqn(m.t) + (m.p || '');
     const out = outcome(np, hist);
-    const up = { ...Object.fromEntries(Object.entries(stateFields(np)).map(([k, v]) => ['gameState/' + k, v])), 'gameState/ply': (st.ply || 0) + 1, 'gameState/last': [m.f, m.t], 'gameState/clock': clock, 'gameState/turnStart': now(), 'gameState/hist': hist, 'gameState/answers': null, 'gameState/check': inCheck(np) ? 1 : null, 'gameState/mv': mvs, ...(eng ? { 'gameState/eng': eng } : {}), 'gameState/cap': (st.cap || '') + (capCh && capCh !== '.' ? capCh : '') };
+    const up = { ...Object.fromEntries(Object.entries(stateFields(np)).map(([k, v]) => ['gameState/' + k, v])), 'gameState/ply': (st.ply || 0) + 1, 'gameState/last': [m.f, m.t], 'gameState/clock': clock, 'gameState/turnStart': now(), 'gameState/hist': hist, 'gameState/answers': null, 'gameState/check': inCheck(np) ? 1 : null, 'gameState/mv': mvs, ...(eng ? { 'gameState/eng': eng } : {}), 'gameState/redo': null, 'gameState/rdn': null, 'gameState/ask': null, 'gameState/cap': (st.cap || '') + (capCh && capCh !== '.' ? capCh : '') };
     if (out) Object.assign(up, finalFields({ ...st, clock }, out.kind === 'mate' ? sideUid(st, st.turn) : null, out.kind));
     await writeRoom(roomCode, up);
   }
@@ -158,12 +161,53 @@ export function createChess(roomCode, myUid, players, isHost) {
     if (!sfOk && sfFails === 0 && sfT0 && Date.now() - sfT0 < 6000) return;   // أول مرة: نستنى المحرك لحد ٦ ثواني قبل ما نلعب بالعادي
     m.done = true; busy = true;
     setTimeout(async () => {
-      const pos0 = posFromState(st); let mv = null, eng = 'sf';
+      const ep0 = epoch, pos0 = posFromState(st); let mv = null, eng = 'sf';
       try { mv = await sfPick(pos0, Number(st.sf) || sfLevelLocal()); } catch (e) { console.warn(e); }
       if (!mv) { eng = 'old'; try { mv = pickBotMove(pos0, levelOf(bot)); } catch (e) { console.warn(e); } }
       if (!mv) { const lm = legalMoves(posFromState(st)); mv = lm[0]; }
-      (mv ? applyMove(st, mv, eng) : Promise.resolve()).finally(() => { busy = false; });
+      (mv && ep0 === epoch ? applyMove(st, mv, eng) : Promise.resolve()).finally(() => { busy = false; });
     }, 30);
+  }
+
+  // ===== رجوع وتقدم =====
+  const mvList = (st) => (st.mv || '').split(' ').filter(Boolean);
+  const undoK = (st, col) => (st.turn === col ? 2 : 1);
+  function canUndo(st, col) {
+    const n = mvList(st).length, mine = col === 'w' ? (n + 1) >> 1 : n >> 1;
+    return mine >= 1 && n >= undoK(st, col);
+  }
+  async function rewind(st, kind, col) {
+    const list = mvList(st); let target, redoNew, rdn = null;
+    if (kind === 'undo') {
+      const k = undoK(st, col); if (list.length < k) return;
+      target = list.slice(0, -k); redoNew = list.slice(-k).concat((st.redo || '').split(' ').filter(Boolean)); rdn = k;
+    } else {
+      const rl = (st.redo || '').split(' ').filter(Boolean); if (!rl.length) return;
+      const n = Math.min(Number(st.rdn) || 2, rl.length); target = list.concat(rl.slice(0, n)); redoNew = rl.slice(n);
+    }
+    let pos = newPos(); const hist = [posKey(pos)]; let cap = '', last = null;
+    for (const u of target) {
+      const f = sqi(u.slice(0, 2)), t = sqi(u.slice(2, 4)), pr = u.slice(4);
+      const m = legalMoves(pos).find(x => x.f === f && x.t === t && (x.p || '') === pr); if (!m) return;
+      const c1 = m.fl === 'ep' ? (pos.turn === 'w' ? 'p' : 'P') : pos.b[m.t]; if (c1 && c1 !== '.') cap += c1;
+      last = [m.f, m.t]; pos = makeMove(pos, m); hist.push(posKey(pos));
+    }
+    const clock = { ...st.clock }; clock[st.turn] = Math.max(0, clock[st.turn] - (now() - st.turnStart));
+    epoch++;
+    await writeRoom(roomCode, { ...Object.fromEntries(Object.entries(stateFields(pos)).map(([k, v]) => ['gameState/' + k, v])), 'gameState/ply': target.length, 'gameState/last': last, 'gameState/hist': hist.slice(-120), 'gameState/cap': cap, 'gameState/mv': target.join(' '), 'gameState/redo': redoNew.length ? redoNew.join(' ') : null, 'gameState/rdn': redoNew.length ? (rdn || Number(st.rdn) || 2) : null, 'gameState/clock': clock, 'gameState/turnStart': now(), 'gameState/check': inCheck(pos) ? 1 : null, 'gameState/answers': null, 'gameState/ask': null });
+  }
+  async function handleReq(st, t, u, r) {
+    const bad = () => writeRoom(roomCode, { [`gameState/answers/${u}`]: null });
+    if (r === 'undo' ? !canUndo(st, t) : !st.redo) return bad();
+    const opp = sideUid(st, t === 'w' ? 'b' : 'w');
+    if (kit.live[opp] && kit.live[opp].isBot) return rewind(st, r, t);          // البوت بيوافق على طول
+    if (st.ask) return bad();
+    return writeRoom(roomCode, { 'gameState/ask': { by: u, t: r, at: now() }, [`gameState/answers/${u}`]: null });
+  }
+  function answerAsk(st, ans, u) {
+    const a = st.ask, col = st.white === a.by ? 'w' : 'b';
+    if (ans === 'ok') return rewind(st, a.t, col);
+    return writeRoom(roomCode, { 'gameState/ask': null, [`gameState/answers/${u}`]: null });
   }
 
   function tick() {
@@ -176,6 +220,12 @@ export function createChess(roomCode, myUid, players, isHost) {
     for (const t of ['w', 'b']) { if (!kit.live[sideUid(st, t)]) { run(finishWin(st, sideUid(st, t === 'w' ? 'b' : 'w'), 'left')); return; } }
     for (const t of ['w', 'b']) { if ((st.answers || {})[sideUid(st, t)] === 'resign') { run(finishWin(st, sideUid(st, t === 'w' ? 'b' : 'w'), 'resign')); return; } }
     if (now() - st.turnStart > st.clock[st.turn]) { run(finishWin(st, sideUid(st, st.turn === 'w' ? 'b' : 'w'), 'time')); return; }
+    if (st.ask && now() - st.ask.at > 20000) { run(writeRoom(roomCode, { 'gameState/ask': null })); return; }
+    for (const t of ['w', 'b']) {
+      const u = sideUid(st, t), r = (st.answers || {})[u];
+      if (r === 'undo' || r === 'redo') { run(handleReq(st, t, u, r)); return; }
+      if ((r === 'ok' || r === 'no') && st.ask && st.ask.by !== u) { run(answerAsk(st, r, u)); return; }
+    }
     const turnUid = sideUid(st, st.turn), tp = kit.live[turnUid];
     if (tp && tp.isBot) { botMove(st); return; }
     const raw = (st.answers || {})[turnUid];
@@ -237,7 +287,7 @@ export function createChess(roomCode, myUid, players, isHost) {
         <div id="ch-msg" class="ch-msg"></div>
         <button class="ch-nopm" id="ch-nopm" type="button" hidden>✖ إلغاء النقلة الاستباقية</button>
         <div class="ch-acts">
-          ${myColor ? '<div class="ch-acts-l"><button type="button" class="ch-ab" id="ch-undo" disabled title="رجوع خطوة">↶</button><button type="button" class="ch-ab" id="ch-redo" disabled title="تقدم خطوة">↷</button></div>' : '<span></span>'}
+          ${myColor ? '<div class="ch-acts-l"><button type="button" class="ch-ab" id="ch-undo" disabled title="رجوع خطوة (لازم الخصم يوافق)">↶</button><button type="button" class="ch-ab" id="ch-redo" disabled title="تقدم خطوة (لازم الخصم يوافق)">↷</button></div>' : '<span></span>'}
           ${myColor ? '<div id="ch-resw"><button class="ch-res" id="ch-resign" type="button"><i class="ch-fill"></i><span>🏳️ استسلام</span></button></div>' : ''}
         </div>
         <div class="ch-mv"><div class="ch-mv-h"><span>📜 النقلات</span><button type="button" id="ch-pgn" class="ch-dots sm" title="انسخ اللعبة (PGN) للمراجعة" hidden>⋯</button></div><div class="ch-mv-l" id="ch-mvl"><span class="muted small">لسه ما فيش نقلات</span></div></div>
@@ -246,6 +296,9 @@ export function createChess(roomCode, myUid, players, isHost) {
       c.querySelector('#ch-board').addEventListener('contextmenu', (e) => { e.preventDefault(); premove = null; sel = null; render(); });
       c.querySelector('#ch-nopm').addEventListener('click', () => { premove = null; sel = null; render(); });
       c.querySelector('#ch-pgn').addEventListener('click', copyPgn);
+      const ub = c.querySelector('#ch-undo'), rb = c.querySelector('#ch-redo');
+      if (ub) ub.addEventListener('click', () => { ub.disabled = true; sendAns('undo'); });
+      if (rb) rb.addEventListener('click', () => { rb.disabled = true; sendAns('redo'); });
       const menu = c.querySelector('#ch-menu');
       c.querySelector('#ch-dots').addEventListener('click', () => {
         if (!menu.hidden) { menu.hidden = true; return; }
@@ -312,7 +365,7 @@ export function createChess(roomCode, myUid, players, isHost) {
       const rs = c.querySelector('#ch-resw'); if (rs) rs.hidden = true; const ua = c.querySelector('.ch-acts-l'); if (ua) ua.hidden = true;
     } else msg.innerHTML = myTurn ? (st.check ? '<span style="color:var(--danger,#ef4444)">⚠️ كش! دورك</span>' : '🎯 دورك') : (myColor ? `<span class="muted">${premove ? 'نقلتك الاستباقية جاهزة ⚡' : 'مستني حركة الخصم...'}</span>` : '<span class="muted">👀 بتتفرج</span>');
     updateClocks();
-    paintCaps(c, st, flip); paintMoves(c, st);
+    paintCaps(c, st, flip); paintMoves(c, st); paintAct(c, st, myColor);
     const npb = c.querySelector('#ch-nopm'); if (npb) npb.hidden = !premove;
     const pg = c.querySelector('#ch-pgn'); if (pg) pg.hidden = !st.mv;
   }
@@ -398,6 +451,25 @@ export function createChess(roomCode, myUid, players, isHost) {
     c.querySelector('#ch-go').addEventListener('click', () => { if (state.white && state.black) w({ ...startFields(state.white, state.black, (Number(state.tm) || 10) * 60000) }); });
   }
 
+  async function sendAns(v) {
+    const { rtdb } = await initFirebase(); const { ref, set } = await import(DB);
+    set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), v);
+  }
+  function paintAct(c, st, col) {
+    const u = c.querySelector('#ch-undo'), r = c.querySelector('#ch-redo'), msg = c.querySelector('#ch-msg');
+    const play = st.phase === 'play';
+    if (u) u.disabled = !(play && col && !st.ask && canUndo(st, col));
+    if (r) r.disabled = !(play && col && !st.ask && st.redo);
+    if (play && col && st.ask && msg) {
+      const lab = st.ask.t === 'undo' ? 'يرجع خطوة' : 'يتقدم خطوة';
+      if (st.ask.by === myUid) msg.innerHTML = `<span class="muted">⏳ مستني موافقة الخصم إنك ${lab}...</span>`;
+      else {
+        msg.innerHTML = `<div class="ch-ask2"><span>${nameOf(st.ask.by)} عايز ${lab}</span><button type="button" class="ch-y" id="ch-ok">✔ موافق</button><button type="button" class="ch-n" id="ch-no">✖ لأ</button></div>`;
+        msg.querySelector('#ch-ok').addEventListener('click', () => sendAns('ok'));
+        msg.querySelector('#ch-no').addEventListener('click', () => sendAns('no'));
+      }
+    }
+  }
   async function sendMove(f, t, p) {
     const { rtdb } = await initFirebase(); const { ref, set } = await import(DB);
     set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), `${state.ply}:${f}:${t}:${p || ''}`);
