@@ -8,8 +8,10 @@ const HIDE_KEY = 'hidestatus';
 let started = false, rt = null, m = null, myRef = null;
 const subs = new Map();   // uid -> { n, off, last, cbs:Set }
 
-export const isHidden = () => { try { return localStorage.getItem(HIDE_KEY) === '1'; } catch (e) { return false; } };
-export function setHidden(v) { try { v ? localStorage.setItem(HIDE_KEY, '1') : localStorage.removeItem(HIDE_KEY); } catch (e) { /* خلاص */ } push(); }
+// الحالة (متصل / آخر ظهور) دايماً ظاهرة لأصدقائك، ومفيش خيار لإخفائها
+export const isHidden = () => false;
+export function setHidden() { try { localStorage.removeItem(HIDE_KEY); } catch (e) { /* خلاص */ } push(); }
+try { localStorage.removeItem(HIDE_KEY); } catch (e) { /* خلاص */ }
 
 function push() {
   if (!myRef || !m) return;
