@@ -23,12 +23,12 @@ export async function passGate() {
   if (passed) return true;
   const ov = overlay();
   ov.innerHTML = '<div style="text-align:center;opacity:.8">🔒 بنتأكد…</div>';
-  let uid = null, rtdb = null, m = null;
+  let uid = null, rtdb = null, m = null, chk = 'الفحص ماحصلش (مفيش اتصال أو تسجيل دخول)';
   try { await waitForAuth(); uid = getUid(); const f = await initFirebase(); rtdb = f.rtdb; m = await import(DB); } catch (e) { /* هنتعامل تحت */ }
   const done = () => { passed = true; try { localStorage.setItem(KEY, uid || '1'); } catch (e) { /* خلاص */ } ov.remove(); return true; };
   if (uid && rtdb) {
-    try { const s = await m.get(m.ref(rtdb, `members/${uid}`)); if (s.exists()) return done(); }
-    catch (e) { try { if (localStorage.getItem(KEY) === uid) return done(); } catch (e2) { /* خلاص */ } }   // النت واقع لحظة: لو دخل قبل كده نسيبه
+    try { const s = await m.get(m.ref(rtdb, `members/${uid}`)); if (s.exists()) return done(); chk = 'القاعدة ردّت: مفيش اسمك في members'; }
+    catch (e) { chk = 'فشل الفحص: ' + String((e && (e.code || e.message)) || e).slice(0, 90); try { if (localStorage.getItem(KEY) === uid) return done(); } catch (e2) { /* خلاص */ } }   // النت واقع لحظة: لو دخل قبل كده نسيبه
   }
   let tries = 0, lockUntil = 0;
   ov.innerHTML = `<div style="width:min(360px,100%);text-align:center">
@@ -39,7 +39,8 @@ export async function passGate() {
     <div id="gate-m" style="margin-top:12px;min-height:22px;color:#fca5a5"></div>
     <div style="margin-top:18px;padding-top:14px;border-top:1px solid #2c3048;font-size:13px;opacity:.85">مش عارف كلمة السر؟ ابعت الكود ده لصاحبك يدخلك:
       <div id="gate-c" dir="ltr" style="margin:8px 0;padding:8px;border-radius:10px;background:#1a1d2b;word-break:break-all;user-select:all;font-family:monospace;font-size:13px">${uid || '(مفيش اتصال)'}</div>
-      <button id="gate-cp" type="button" style="padding:10px 16px;border-radius:12px;border:1px solid #444a6a;background:transparent;color:#fff;font:inherit">📋 انسخ كودي</button></div></div>`;
+      <button id="gate-cp" type="button" style="padding:10px 16px;border-radius:12px;border:1px solid #444a6a;background:transparent;color:#fff;font:inherit">📋 انسخ كودي</button>
+      <div dir="rtl" style="margin-top:10px;font-size:11px;opacity:.6">تشخيص: ${chk}</div></div></div>`;
   const inp = ov.querySelector('#gate-i'), msg = ov.querySelector('#gate-m'), btn = ov.querySelector('#gate-b');
   return new Promise((resolve) => {
     const go = async () => {
