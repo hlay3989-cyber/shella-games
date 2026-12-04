@@ -106,7 +106,7 @@ const levelOf = (bot) => { const a = (resolveBot(bot).level || {}).acc || 0.65; 
 
 export function createChess(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
-  let busy = false, endedGid = null, botMem = {}, epoch = 0;
+  let busy = false, endedGid = null, botMem = {}, epoch = 0, outAt = {};
   let sel = null, promo = null, builtKey = null;
   let pending = null, premove = null, drag = null, prevBoard = null, skipAnim = false;
   const content = () => rootEl && rootEl.querySelector('#room-content');
@@ -217,7 +217,12 @@ export function createChess(roomCode, myUid, players, isHost) {
     if (st.phase === 'final') { if (now() >= (st.finalEnds || 0) && endedGid !== st.gid) { endedGid = st.gid; if (onEndRef) onEndRef(); } return; }
     if (st.phase !== 'play' || busy) return;
     const run = (p) => { busy = true; p.finally(() => { busy = false; }); };
-    for (const t of ['w', 'b']) { if (!kit.live[sideUid(st, t)]) { run(finishWin(st, sideUid(st, t === 'w' ? 'b' : 'w'), 'left')); return; } }
+    // خرج من اللعبة (اتشال من الغرفة، أو خرج لشاشة المشاهدة وفضل أكتر من ٢٥ ثانية من غير ما يرجع): الخصم بيكسب
+    for (const t of ['w', 'b']) {
+      const u = sideUid(st, t), lp = kit.live[u];
+      if (lp && lp.out && !lp.isBot) { outAt[u] = outAt[u] || Date.now(); } else delete outAt[u];
+      if (!lp || (outAt[u] && Date.now() - outAt[u] > 25000)) { run(finishWin(st, sideUid(st, t === 'w' ? 'b' : 'w'), 'left')); return; }
+    }
     for (const t of ['w', 'b']) { if ((st.answers || {})[sideUid(st, t)] === 'resign') { run(finishWin(st, sideUid(st, t === 'w' ? 'b' : 'w'), 'resign')); return; } }
     if (now() - st.turnStart > st.clock[st.turn]) { run(finishWin(st, sideUid(st, st.turn === 'w' ? 'b' : 'w'), 'time')); return; }
     if (st.ask && now() - st.ask.at > 20000) { run(writeRoom(roomCode, { 'gameState/ask': null })); return; }
