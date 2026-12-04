@@ -11,6 +11,7 @@ const validState = (st) => !!(st && st.gid && st.phase && st.endsAt);
 export function createWhack(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
   let acc = { gid: null, pts: {}, hits: {} }, busy = false, endedGid = null, seq = 0, nextSpawn = 0, seenAt = {}, botPlan = {}, seenGid = null, tapped = new Set();
+  let myTaps = 0, myTapsGid = null;
   const content = () => rootEl && rootEl.querySelector('#room-content');
   const nameOf = (u) => esc((kit.live[u] || {}).name || 'لاعب');
 
@@ -133,7 +134,7 @@ export function createWhack(roomCode, myUid, players, isHost) {
 
   function tap(b) {
     const id = b.dataset.id; if (!id || tapped.has(id) || !state || state.phase !== 'play') return;
-    tapped.add(id); b.classList.remove('up'); b.classList.add('hit');
+    tapped.add(id); myTaps++; b.classList.remove('up'); b.classList.add('hit');
     setTimeout(() => b.classList.remove('hit'), 250);
     try { navigator.vibrate && navigator.vibrate(20); } catch (e) { /* ممكن مفيش اهتزاز */ }
     writeRoom(roomCode, { [`gameState/answers/${myUid}/${id}`]: now() }).catch(() => {});
@@ -147,11 +148,11 @@ export function createWhack(roomCode, myUid, players, isHost) {
       const pts = st.pts || {};
       const win = new Set(st.winners || []);
       const rows = (st.ranking || []).map((u, i) => { const w = win.has(u); return `<div class="row justify-between" style="padding:6px 8px;border-radius:8px;${u === myUid ? 'background:var(--bg-elevated);' : ''}${w ? '' : 'opacity:.6;'}"><span>${w ? (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.') : '—'} ${nameOf(u)}</span><span class="small">${w ? `${pts[u] || 0} نقطة` : (pts[u] ? `${pts[u]} نقطة` : 'ما لعبش')} ${st.bonus && st.bonus[u] ? `<strong style="color:var(--success)">+${st.bonus[u]}</strong>` : ''}</span></div>`; }).join('');
-      c.innerHTML = `<div class="card center"><h2 class="page-title" style="font-size:22px;">🏁 خلصت الجولة</h2><p>${(st.winners || [])[0] ? `الفايز: <strong>${nameOf(st.winners[0])}</strong> 🏆` : 'مفيش حد سجّل نقط'}</p></div><div class="card mt-md">${rows}</div>`;
+      c.innerHTML = `<div class="card center"><h2 class="page-title" style="font-size:22px;">🏁 خلصت الجولة</h2><p>${(st.winners || [])[0] ? `الفايز: <strong>${nameOf(st.winners[0])}</strong> 🏆` : 'مفيش حد سجّل نقط'}</p></div><div class="card mt-md">${rows}</div><div class="card mt-md small muted center">ضغطاتك على الخلد: ${myTaps} · اللي اتحسب لك: ${(st.hits || {})[myUid] || 0}${(st.pts || {})[myUid] != null ? ' · نقطك: ' + (st.pts[myUid] || 0) : ''}</div>`;
       return;
     }
     if (c.dataset.sig !== `g:${st.gid}`) {
-      c.dataset.sig = `g:${st.gid}`; tapped = new Set();
+      c.dataset.sig = `g:${st.gid}`; tapped = new Set(); myTaps = 0;
       c.innerHTML = `<div class="card center"><div class="row justify-between small muted"><span>🐹 +1 &nbsp; ⭐ +2 &nbsp; 💣 −2</span><span id="wm-timer" style="font-size:18px;font-weight:700;"></span></div>
         <div class="wm-grid">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(h => `<button type="button" class="wm-hole" data-h="${h}" data-id=""><span class="wm-m"></span></button>`).join('')}</div>
         <div class="small muted" style="margin-top:6px">اضرب الخلد بسرعة! 💣 متضربهاش</div></div>
