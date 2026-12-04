@@ -89,11 +89,14 @@ function bindLook(root, c) {
   root.querySelectorAll('[data-lt]').forEach(b => b.addEventListener('click', () => { lkSet('ch_th', b.dataset.lt); applyLook(c); root.querySelectorAll('[data-lt]').forEach(x => x.classList.toggle('on', x === b)); }));
   root.querySelectorAll('[data-lp]').forEach(b => b.addEventListener('click', () => { lkSet('ch_pc', b.dataset.lp); applyLook(c); root.querySelectorAll('[data-lp]').forEach(x => x.classList.toggle('on', x === b)); }));
 }
-const lvHtml = (v) => `<div class="ch-ai"><span>🤖 قوة الذكاء الاصطناعي: <b class="ch-lvv">${v}</b> / 20 — <b class="ch-lvn">${lvName(v)}</b></span><input type="range" class="ch-lvr" min="1" max="20" step="1" value="${v}"></div>`;
+const LVC = [[2, 'طفل', '👶'], [5, 'مبتدئ', '🙂'], [8, 'متوسط', '😐'], [11, 'ذكي', '🧠'], [14, 'محترف', '💪'], [17, 'أستاذ', '🎓'], [19, 'عبقري', '🔥'], [20, 'وحش', '👹']];
+const lvSel = (v) => (LVC.find(x => v <= x[0]) || LVC[LVC.length - 1])[0];
+const lvHtml = (v) => `<div class="ch-lvs"><div class="small muted">🤖 قوة الذكاء الاصطناعي</div><div class="ch-lvg">${LVC.map(([n, t, e]) => `<button type="button" class="ch-lvc ${lvSel(v) === n ? 'on' : ''}" data-v="${n}"><span>${e}</span><b>${t}</b></button>`).join('')}</div></div>`;
 function bindLevel(root, onChange) {
-  const r = root.querySelector('.ch-lvr'); if (!r) return;
-  r.addEventListener('input', () => { root.querySelector('.ch-lvv').textContent = r.value; root.querySelector('.ch-lvn').textContent = lvName(Number(r.value)); });
-  r.addEventListener('change', () => { const v = Number(r.value); lkSet('sf_lvl', String(v)); onChange(v); });
+  root.querySelectorAll('.ch-lvc').forEach(b => b.addEventListener('click', () => {
+    root.querySelectorAll('.ch-lvc').forEach(x => x.classList.toggle('on', x === b));
+    const v = Number(b.dataset.v); lkSet('sf_lvl', String(v)); onChange(v);
+  }));
 }
 const validState = (st) => !!(st && st.gid && st.phase && (st.phase === 'pick' || (st.board && st.white && st.black && st.clock)));
 const levelOf = (bot) => { const a = (resolveBot(bot).level || {}).acc || 0.65; return a < 0.55 ? 'easy' : a < 0.75 ? 'medium' : a < 0.88 ? 'hard' : 'genius'; };
@@ -225,18 +228,19 @@ export function createChess(roomCode, myUid, players, isHost) {
       const top = flip ? 'w' : 'b', bot = flip ? 'b' : 'w';
       const strip = (t, id) => `<div class="ch-strip" id="${id}"><span class="ch-dot"></span><span class="ch-nm"></span><span class="ch-clk" id="ch-clk-${t}">--:--</span></div>`;
       c.innerHTML = `<div class="card center ch-wrap">
-        <div class="ch-bar"><button type="button" class="ch-dots" id="ch-dots" aria-label="إعدادات">⋯</button></div>
+        <div class="ch-bar"><span class="ch-ttl">♟️ شطرنج</span><button type="button" class="ch-dots" id="ch-dots" aria-label="إعدادات">⋯</button></div>
         <div class="ch-menu" id="ch-menu" hidden></div>
-        ${strip(top, 'ch-top')}
-        <div class="ch-cap" id="ch-cap-top"></div>
+        <div class="ch-pl">${strip(top, 'ch-top')}<div class="ch-cap" id="ch-cap-top"></div></div>
         <div class="ch-board" id="ch-board">${Array.from({ length: 64 }, (_, i) => { const sq = flip ? 63 - i : i; return `<button type="button" class="ch-sq ${((sq >> 3) + (sq & 7)) % 2 ? 'dk' : 'lt'}" data-s="${sq}"></button>`; }).join('')}</div>
-        ${strip(bot, 'ch-bot')}
-        <div class="ch-cap" id="ch-cap-bot"></div>
+        <div class="ch-pl">${strip(bot, 'ch-bot')}<div class="ch-cap" id="ch-cap-bot"></div></div>
         <div id="ch-promo" class="ch-promo" hidden></div>
         <div id="ch-msg" class="ch-msg"></div>
-        <button class="btn btn-secondary btn-sm" id="ch-nopm" type="button" style="margin-top:6px" hidden>✖ إلغاء النقلة الاستباقية</button>
-        <button class="btn btn-secondary btn-sm" id="ch-pgn" type="button" style="margin-top:6px" hidden>📋 انسخ اللعبة للمراجعة (PGN)</button>
-        ${myColor ? '<button class="btn btn-secondary btn-sm" id="ch-resign" type="button" style="margin-top:6px">🏳️ استسلام</button>' : ''}
+        <button class="ch-nopm" id="ch-nopm" type="button" hidden>✖ إلغاء النقلة الاستباقية</button>
+        <div class="ch-acts">
+          ${myColor ? '<div class="ch-acts-l"><button type="button" class="ch-ab" id="ch-undo" disabled title="رجوع خطوة">↶</button><button type="button" class="ch-ab" id="ch-redo" disabled title="تقدم خطوة">↷</button></div>' : '<span></span>'}
+          ${myColor ? '<div id="ch-resw"><button class="ch-res" id="ch-resign" type="button"><i class="ch-fill"></i><span>🏳️ استسلام</span></button></div>' : ''}
+        </div>
+        <div class="ch-mv"><div class="ch-mv-h"><span>📜 النقلات</span><button type="button" id="ch-pgn" class="ch-dots sm" title="انسخ اللعبة (PGN) للمراجعة" hidden>⋯</button></div><div class="ch-mv-l" id="ch-mvl"><span class="muted small">لسه ما فيش نقلات</span></div></div>
       </div>`;
       c.querySelector('#ch-board').addEventListener('pointerdown', onDown);
       c.querySelector('#ch-board').addEventListener('contextmenu', (e) => { e.preventDefault(); premove = null; sel = null; render(); });
@@ -252,12 +256,25 @@ export function createChess(roomCode, myUid, players, isHost) {
         menu.querySelector('#ch-mx').addEventListener('click', () => { menu.hidden = true; });
       });
       const rs = c.querySelector('#ch-resign');
-      if (rs) rs.addEventListener('click', async () => {
-        if (!state || state.phase !== 'play') return;
-        if (rs.dataset.ask !== '1') { rs.dataset.ask = '1'; rs.textContent = 'اضغط تاني للتأكيد 🏳️'; setTimeout(() => { rs.dataset.ask = ''; rs.textContent = '🏳️ استسلام'; }, 3000); return; }
-        const { rtdb } = await initFirebase(); const { ref, set } = await import(DB);
-        set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), 'resign');
-      });
+      if (rs) {
+        let tmr = null;
+        const stop = () => { clearTimeout(tmr); tmr = null; rs.classList.remove('hold'); };
+        const start = (e) => {
+          if (!state || state.phase !== 'play') return; e.preventDefault(); stop(); void rs.offsetWidth; rs.classList.add('hold');
+          tmr = setTimeout(() => {
+            stop(); const w = c.querySelector('#ch-resw'); if (!w) return;
+            w.innerHTML = '<div class="ch-ask"><span>تستسلم؟</span><button type="button" class="ch-y" id="ch-ry">أيوه</button><button type="button" class="ch-n" id="ch-rn">لأ</button></div>';
+            w.querySelector('#ch-rn').addEventListener('click', () => { w.innerHTML = '<button class="ch-res" id="ch-resign" type="button"><i class="ch-fill"></i><span>🏳️ استسلام</span></button>'; builtKey = null; c.dataset.sig = ''; render(); });
+            w.querySelector('#ch-ry').addEventListener('click', async () => {
+              const { rtdb } = await initFirebase(); const { ref, set } = await import(DB);
+              set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), 'resign');
+            });
+          }, 2000);
+        };
+        rs.addEventListener('pointerdown', start);
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => rs.addEventListener(ev, stop));
+        rs.addEventListener('contextmenu', (e) => e.preventDefault());
+      }
     }
     // نقلة استباقية جاهزة وجه دوري: نفّذها لو لسه قانونية
     if (st.phase === 'play' && premove && myColor && st.turn === myColor && !pend(st)) {
@@ -286,18 +303,38 @@ export function createChess(roomCode, myUid, players, isHost) {
     });
     if (prevBoard !== null && prevBoard !== b && lastM[0] >= 0 && !skipAnim) glide(lastM[0], lastM[1]);
     prevBoard = b; skipAnim = false;
-    const setStrip = (id, t) => { const e = c.querySelector('#' + id); if (!e) return; const u = sideUid(st, t); e.querySelector('.ch-nm').innerHTML = `${t === 'w' ? '⚪' : '⚫'} ${nameOf(u)}${u === myUid ? ' (إنت)' : ''}${(kit.live[u] || {}).isBot ? ' 🤖' + (st.eng === 'sf' ? ' <span class="ch-eng ok">Stockfish ✓</span>' : st.eng === 'old' ? ' <span class="ch-eng warn">⚠️ المحرك العادي (مؤقتاً)</span>' : '') : ''}`; e.classList.toggle('turn', st.phase === 'play' && st.turn === t); };
+    const setStrip = (id, t) => { const e = c.querySelector('#' + id); if (!e) return; const u = sideUid(st, t); e.querySelector('.ch-nm').innerHTML = `${t === 'w' ? '⚪' : '⚫'} ${nameOf(u)}${u === myUid ? ' (إنت)' : ''}${(kit.live[u] || {}).isBot ? ' 🤖' + (st.eng === 'sf' ? ' <span class="ch-eng ok">Stockfish ✓</span>' : st.eng === 'old' ? ' <span class="ch-eng warn">⚠️ محرك عادي</span>' : '') : ''}`; e.classList.toggle('turn', st.phase === 'play' && st.turn === t); };
     setStrip('ch-top', flip ? 'w' : 'b'); setStrip('ch-bot', flip ? 'b' : 'w');
     const msg = c.querySelector('#ch-msg');
     if (st.phase === 'final') {
       const r = st.result || {}; const mine = (r.add || {})[myUid];
       msg.innerHTML = `${r.why === 'mate' ? '<div class="ch-mate">كش مات! ♚</div>' : ''}<strong>${r.winner ? `🏆 فاز ${nameOf(r.winner)}` : '🤝 تعادل'}</strong>${r.why === 'mate' ? '' : `<br><span class="muted small">${WHY[r.why] || ''}</span>`}${mine ? `<br><span class="success">+${mine} نقطة</span>` : ''}`;
-      const rs = c.querySelector('#ch-resign'); if (rs) rs.hidden = true;
+      const rs = c.querySelector('#ch-resw'); if (rs) rs.hidden = true; const ua = c.querySelector('.ch-acts-l'); if (ua) ua.hidden = true;
     } else msg.innerHTML = myTurn ? (st.check ? '<span style="color:var(--danger,#ef4444)">⚠️ كش! دورك</span>' : '🎯 دورك') : (myColor ? `<span class="muted">${premove ? 'نقلتك الاستباقية جاهزة ⚡' : 'مستني حركة الخصم...'}</span>` : '<span class="muted">👀 بتتفرج</span>');
     updateClocks();
-    paintCaps(c, st, flip);
+    paintCaps(c, st, flip); paintMoves(c, st);
     const npb = c.querySelector('#ch-nopm'); if (npb) npb.hidden = !premove;
     const pg = c.querySelector('#ch-pgn'); if (pg) pg.hidden = !st.mv;
+  }
+  // شريط النقلات (بالأسماء زي تشيس دوت كوم)
+  let mvKey = '';
+  function movesSan(st) {
+    let pos = newPos(); const out = [];
+    (st.mv || '').split(' ').filter(Boolean).forEach((u) => {
+      const f = sqi(u.slice(0, 2)), t = sqi(u.slice(2, 4)), pr = u.slice(4);
+      const m = legalMoves(pos).find(x => x.f === f && x.t === t && (x.p || '') === pr); if (!m) return;
+      out.push(san(pos, m)); pos = makeMove(pos, m);
+    });
+    return out;
+  }
+  function paintMoves(c, st) {
+    const el = c.querySelector('#ch-mvl'); if (!el) return;
+    const key = `${st.gid}:${st.mv || ''}`; if (key === mvKey) return; mvKey = key;
+    const mv = movesSan(st);
+    if (!mv.length) { el.innerHTML = '<span class="muted small">لسه ما فيش نقلات</span>'; return; }
+    let h = '';
+    mv.forEach((m, i) => { if (i % 2 === 0) h += `<span class="n">${i / 2 + 1}</span>`; h += `<span class="m${i === mv.length - 1 ? ' last' : ''}">${esc(m)}</span>`; });
+    el.innerHTML = h; el.scrollLeft = el.scrollWidth;
   }
   // القطع المأكولة + فرق النقط
   function paintCaps(c, st, flip) {
@@ -329,7 +366,7 @@ export function createChess(roomCode, myUid, players, isHost) {
     try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
       try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) {}
     }
-    if (b) { b.textContent = ok ? '✅ اتنسخت! الصقها في lichess.org/paste' : '⚠️ ما اتنسختش'; setTimeout(() => { b.textContent = '📋 انسخ اللعبة للمراجعة (PGN)'; }, 3500); }
+    if (b) { b.textContent = ok ? '✅' : '⚠️'; b.title = ok ? 'اتنسخت! الصقها في lichess.org/paste' : 'ما اتنسختش'; setTimeout(() => { b.textContent = '⋯'; }, 2500); }
   }
 
   // القائد بيختار مين يلعب أبيض ومين أسود
