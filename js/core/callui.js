@@ -3,7 +3,7 @@ import { waitForAuth, getUid } from './session.js';
 import { getUser } from './friends.js';
 import { renderAvatar, showToast } from './ui.js';
 import { vibrate } from './sound.js';
-import { openCall, listenIncoming, declineCall, micError } from './calls.js';
+import { openCall, listenIncoming, declineCall, micError, findActiveCall, canPickOutput } from './calls.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let cur = null, started = false, ringing = null;   // cur: المكالمة الحالية، ringing: مكالمة جاية في انتظار الرد
@@ -64,7 +64,20 @@ function setButtons(el, kind, h) {
   } else {
     box.innerHTML = `<div class="call-b-wrap"><button class="call-b sm" type="button" id="cb-mute" aria-label="كتم المايك">🎤</button><span>المايك</span></div>
       <div class="call-b-wrap"><button class="call-b no" type="button" id="cb-end" aria-label="إنهاء">📞</button><span>إنهاء</span></div>
-      <div class="call-b-wrap"><button class="call-b sm" type="button" id="cb-deaf" aria-label="كتم الصوت">🔊</button><span>الصوت</span></div>`;
+      <div class="call-b-wrap"><button class="call-b sm" type="button" id="cb-deaf" aria-label="كتم الصوت">🔊</button><span>الصوت</span></div>
+      <div class="call-b-wrap"><button class="call-b sm" type="button" id="cb-ref" aria-label="تحديث الصوت">🔄</button><span>تحديث الصوت</span></div>
+      ${canPickOutput() ? '<div class="call-b-wrap"><button class="call-b sm" type="button" id="cb-out" aria-label="السماعة">🎧</button><span>السماعة</span></div>' : ''}`;
+    box.querySelector('#cb-ref').addEventListener('click', async () => { try { await h.refresh(); showToast('اتحدّث الصوت. لو لسه مش سامع، قفّل البلوتوث وافتحه', 'info'); } catch (e) { /* خلاص */ } });
+    const ob = box.querySelector('#cb-out');
+    if (ob) ob.addEventListener('click', async () => {
+      const list = await h.outputs(); if (!list.length) { showToast('مفيش سماعات تانية ظاهرة', 'info'); return; }
+      const old = el.querySelector('.call-outs'); if (old) { old.remove(); return; }
+      const m = document.createElement('div'); m.className = 'call-outs';
+      m.style.cssText = 'position:absolute;bottom:130px;left:50%;transform:translateX(-50%);background:rgba(20,20,30,.92);border-radius:14px;padding:6px;min-width:220px;z-index:5';
+      m.innerHTML = list.map((o) => `<button type="button" data-id="${esc(o.id)}" style="display:block;width:100%;text-align:right;background:none;border:0;color:#fff;padding:10px 12px;font:inherit">${esc(o.label || 'سماعة')}</button>`).join('');
+      m.addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return; await h.setOutput(b.dataset.id); m.remove(); });
+      el.appendChild(m);
+    });
     let m = false, d = false;
     box.querySelector('#cb-mute').addEventListener('click', (e) => { m = !m; h.mute(m); e.currentTarget.textContent = m ? '🔇' : '🎤'; e.currentTarget.classList.toggle('off', m); });
     box.querySelector('#cb-deaf').addEventListener('click', (e) => { d = !d; h.deaf(d); e.currentTarget.textContent = d ? '🔈' : '🔊'; e.currentTarget.classList.toggle('off', d); });
@@ -73,7 +86,7 @@ function setButtons(el, kind, h) {
 }
 
 // تشغيل المكالمة (للمتصل أو المستقبل) وربطها بالشاشة
-async function run({ role, friend, fid, peerUid, callId, offer }) {
+async function run({ role, friend, fid, peerUid, callId, offer, resume }) {
   if (cur) return;
   const el = build(friend, fid, role === 'callee');
   const st = el.querySelector('#call-st');
@@ -85,7 +98,7 @@ async function run({ role, friend, fid, peerUid, callId, offer }) {
     setTimeout(() => { el.classList.remove('in'); setTimeout(() => { el.remove(); }, 400); cur = null; }, msg ? 1400 : 0);
   };
   const handlers = {
-    end: () => api && api.hangup(), mute: (v) => api && api.mute(v), deaf: (v) => api && api.deaf(v),
+    end: () => api && api.hangup(), refresh: () => api && api.refresh(), outputs: async () => (api ? api.outputs() : []), setOutput: (id) => api && api.setOutput(id), mute: (v) => api && api.mute(v), deaf: (v) => api && api.deaf(v),
     decline: () => { delete el.dataset.ringing; closeUi(); declineCall(callId); },
     accept: async () => {
       if (stopRing) { stopRing(); stopRing = null; } delete el.dataset.ringing;
@@ -97,7 +110,9 @@ async function run({ role, friend, fid, peerUid, callId, offer }) {
     role, callId, peerUid, fid, offer,
     cb: {
       state(s, info) {
-        if (s === 'ringing') st.textContent = 'بيرن…';
+        if (s === 'needtap') { st.textContent = 'اضغط على الشاشة عشان الصوت يشتغل'; el.addEventListener('click', () => api && api.tap(), { once: true }); }
+        else if (s === 'reconnecting') { st.textContent = 'بيعيد الاتصال…'; }
+        else if (s === 'ringing') st.textContent = 'بيرن…';
         else if (s === 'connecting') st.textContent = 'بيوصّل…';
         else if (s === 'active') {
           if (stopRing) { stopRing(); stopRing = null; }
@@ -110,7 +125,10 @@ async function run({ role, friend, fid, peerUid, callId, offer }) {
       }
     }
   });
-  if (role === 'caller') {
+  if (resume) {
+    setButtons(el, 'call', handlers); st.textContent = 'بيرجّع المكالمة…';
+    try { api = await open(); const ok = await api.resume(); if (!ok) closeUi('المكالمة خلصت'); } catch (e) { showToast(micError(e), 'error'); closeUi(); }
+  } else if (role === 'caller') {
     setButtons(el, 'call', handlers);
     try { api = await open(); stopRing = ringtone('out'); await api.start(); } catch (e) { showToast(micError(e), 'error'); closeUi(); }
   } else { stopRing = ringtone('in'); setButtons(el, 'incoming', handlers); }
@@ -128,6 +146,10 @@ export async function initCalls() {
   if (started) return; started = true;
   try { await waitForAuth(); } catch (e) { return; }
   if (!getUid()) return;
+  try {   // لو الصفحة اتعملها ريفرش في نص مكالمة: نرجّعها
+    const a = await findActiveCall();
+    if (a && !cur) { let u = null; try { u = await getUser(a.peer); } catch (e) { /* خلاص */ } run({ role: 'caller', friend: u || { name: 'صديق' }, fid: a.fid, peerUid: a.peer, callId: a.id, resume: true }); }
+  } catch (e) { /* خلاص */ }
   listenIncoming(async (id, d) => {
     if (ringing === id) return;
     if (cur || ringing) { declineCall(id); return; }   // مشغول

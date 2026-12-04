@@ -4,6 +4,7 @@
 // تنبيه: بنستخدم STUN مجاني بس (من غير TURN). على نفس الواي فاي بيشتغل دايماً، وعلى داتا الموبايل ممكن بعض الشبكات تمنع الاتصال.
 import { initFirebase } from '../firebase-config.js';
 import { getToolsRow } from './toolsbar.js';
+import { openMic, rebind, listOutputs, canPickOutput, watchAudio } from './audiodev.js';
 
 const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -33,6 +34,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
   let iceList = STUN, m = null, rtdb = null, joined = false, micOn = true, deaf = false, onlyHost = false, local = null, dead = false;
   let voiceSet = {}, vctl = {}, vself = {}, peers = {}, mutedPeers = {}, speaking = {}, actx = null, unsubs = [], meter = null, rosterTimer = null;
   let els = {}, avs = {}, menu = null, avUi = null;
+  let sinkId = '', stopWatch = null, outs = [], refreshing = false;
   let lastRe = 0, reTimer = null, wasConn = null, netOff = null, selfTimer = null;
   const hostUid = () => (getHostUid ? getHostUid() : null), amHost = () => hostUid() === me;
   // مين صوته بيوصل لمين (الإعدادات الشخصية + تحكم القائد)
@@ -46,6 +48,8 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     return true;
   };
   const say = (t) => { try { if (toast) toast(t, 'error'); } catch (e) {} };
+  const info = (t) => { try { if (toast) toast(t, 'info'); } catch (e) {} };
+  const flagKey = `vcj:${code}`;
   const refOf = (p) => m.ref(rtdb, `rooms/${code}/${p}`);
   const nodeFor = (peer) => (me < peer ? `rtc/${peer}/${me}` : `rtc/${me}/${peer}`);   // rtc/{الأكبر}/{الأصغر}، الأصغر هو اللي بيبدأ
   const nameOf = (u) => ((getPlayers() || {})[u] || {}).name || 'لاعب';
@@ -174,6 +178,10 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     delete peers.__me;
     iceList = await loadIce();
     joined = true; micOn = true; deaf = false; onlyHost = false; local.getAudioTracks().forEach(t => { t.enabled = true; });
+    try { sessionStorage.setItem(flagKey, '1'); } catch (e) {}
+    try { stopWatch && stopWatch(); } catch (e) {}
+    stopWatch = watchAudio(() => (local ? local.getAudioTracks()[0] : null), refreshAudio);
+    listOutputs().then((o) => { outs = o; }).catch(() => {});
     try {
       const mine = refOf(`voice/${me}`); await m.set(mine, Date.now()); m.onDisconnect(mine).remove(); m.onDisconnect(refOf(`vself/${me}`)).remove();
     } catch (e) { say('معرفتش أدخل الصوت'); leave(); return; }
@@ -182,6 +190,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
   }
   async function leave() {
     if (!joined && !local) return; joined = false;
+    try { stopWatch && stopWatch(); } catch (e) {} stopWatch = null;
     clearInterval(meter); meter = null;
     Object.keys(peers).forEach(u => closePeer(u, true));
     if (holdMic) keptMic = local; else { try { local && local.getTracks().forEach(t => t.stop()); } catch (e) {} }
@@ -190,6 +199,27 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     try { await m.set(refOf(`voice/${me}`), null); await m.set(refOf(`vself/${me}`), null); } catch (e) {}
     speaking = {}; paint();
   }
+  // الاتصال بسماعة بلوتوث أو فصلها، أو الرجوع للصفحة بعد ما كنت خارجها: بنفتح المايك من جديد ونعيد ربط السماعة
+  async function refreshAudio(why) {
+    if (!joined || dead || refreshing || !local) return;
+    refreshing = true;
+    try {
+      const old = local, tr = old.getAudioTracks()[0];
+      if (why === 'device' || why === 'back' || !tr || tr.readyState !== 'live' || tr.muted) {
+        try {
+          const ns = await openMic(); ns.getAudioTracks().forEach((t) => { t.enabled = micOn; });
+          local = ns; old.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+          try { if (actx && els.localAn) { actx.createMediaStreamSource(local).connect(els.localAn); } } catch (e) {}
+          applyAudio();
+        } catch (e) { /* خلّي المايك القديم */ }
+      }
+      try { actx && actx.state === 'suspended' && actx.resume(); } catch (e) {}
+      await rebind(Object.values(peers).map(p => p.audio), sinkId);
+      listOutputs().then((o) => { outs = o; }).catch(() => {});
+      if (why === 'manual') info('اتحدّث الصوت 🔄');
+    } finally { refreshing = false; }
+  }
+  const userLeave = () => { try { sessionStorage.removeItem(flagKey); } catch (e) {} return leave(); };
   function measure() {
     const lvl = (an) => { if (!an) return 0; const b = new Uint8Array(an.fftSize); an.getByteTimeDomainData(b); let s = 0; for (let i = 0; i < b.length; i++) { const d = (b[i] - 128) / 128; s += d * d; } return Math.sqrt(s / b.length); };
     const sp = {}; if (micOn && !(vctl[me] || {}).mic && lvl(els.localAn) > 0.04) sp[me] = 1;
@@ -327,7 +357,9 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
           add(toggleRow('🔊 أسمع الناس', () => !deaf, (v2) => setDeaf(!v2)));
           if (!amHost()) add(toggleRow('👑 صوتي للقائد بس', () => onlyHost, (v2) => setOnlyHost(v2)));
           if ((vctl[me] || {}).mic || (vctl[me] || {}).deaf) note('👑 القائد قيّد صوتك');
-          add(arrowRow('🚪 اخرج من الصوت', () => { closeMenu(); leave(); }));
+          add(arrowRow('🔄 تحديث الصوت (بلوتوث / سماعة)', () => { closeMenu(); refreshAudio('manual'); }));
+          if (canPickOutput() && outs.length > 1) add(arrowRow('🔈 اختار السماعة', () => showView('out')));
+          add(arrowRow('🚪 اخرج من الصوت', () => { closeMenu(); userLeave(); }));
         }
         if (amHost()) add(arrowRow('👑 تحكم في الكل', () => showView('all')));
       } else {
@@ -343,6 +375,9 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
       add(toggleRow(() => `🔈 اقفل سماعة ${nm}`, () => (vctl[u] || {}).deaf, (v2) => ctl(u, { deaf: v2 }), true));
       note(`${nm} ما يسمعش:`);
       Object.values(roster()).filter(p => p.uid !== u).forEach(p => add(toggleRow(p.name || 'لاعب', () => ((vctl[u] || {}).block || {})[p.uid], (v2) => ctl(u, { block: { ...((vctl[u] || {}).block || {}), [p.uid]: v2 } }), true)));
+    } else if (v === 'out') {
+      head('🔈 السماعة', true);
+      outs.forEach((o) => add(toggleRow(o.label, () => (sinkId || 'default') === o.id || (!sinkId && o.id === 'default'), () => { sinkId = o.id; rebind(Object.values(peers).map(p => p.audio), sinkId); setTimeout(() => showView('out'), 0); })));
     } else if (v === 'all') {
       head('👑 تحكم في الكل', true);
       const btn = (t, fn) => { const r = document.createElement('div'); r.className = 'vm-r'; r.textContent = t; r.onclick = () => { fn(); r.style.background = 'rgba(74,222,128,.25)'; setTimeout(() => { r.style.background = ''; }, 350); }; box.appendChild(r); };
@@ -367,6 +402,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
       window.addEventListener('online', netBack);
       try { if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', netBack); } catch (e) {}
       netOff = () => { window.removeEventListener('online', netBack); try { navigator.connection && navigator.connection.removeEventListener('change', netBack); } catch (e) {} };
+      try { if (sessionStorage.getItem(flagKey)) setTimeout(() => { if (!joined && !dead) join(); }, 900); } catch (e) {}
       let sig = ''; rosterTimer = setInterval(() => { const n = Object.keys(roster()).sort().join(); if (n !== sig) { sig = n; paint(); } }, 1000);
     } catch (e) {}
   })();
@@ -375,6 +411,6 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
   return {
     join, leave, setMic, setDeaf, setOnlyHost, mutePeer, ctl, ctlAll,
     state: () => ({ joined, micOn, deaf, peers: Object.fromEntries(Object.entries(peers).map(([u, p]) => [u, p.pc ? p.pc.connectionState : 'new'])), speaking, audible: (x, y) => audible(x, y) }),
-    async dispose() { dead = true; clearTimeout(reTimer); clearInterval(selfTimer); try { netOff && netOff(); } catch (e) {} unsubs.forEach(f => { try { f(); } catch (e) {} }); clearInterval(rosterTimer); closeMenu(); await leave(); if (els.wrap) els.wrap.remove(); els = {}; avs = {}; }
+    async dispose() { dead = true; try { sessionStorage.removeItem(flagKey); } catch (e) {} clearTimeout(reTimer); clearInterval(selfTimer); try { netOff && netOff(); } catch (e) {} unsubs.forEach(f => { try { f(); } catch (e) {} }); clearInterval(rosterTimer); closeMenu(); await leave(); if (els.wrap) els.wrap.remove(); els = {}; avs = {}; }
   };
 }
