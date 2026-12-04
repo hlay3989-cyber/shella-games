@@ -1,13 +1,14 @@
 // شات الأصدقاء جوه الغرفة: زرار فوق جنب "ألعاب شيلا"، بيفتح لوحة فيها أصدقاءك ومحادثاتهم من غير ما تخرج من الغرفة.
 // (لوحة خفيفة: نصوص وإرسال. الصور والرسائل الصوتية بتتشاف في صفحة المحادثة الكاملة بعد ما تخرج.)
 import { getUid } from './session.js';
+import { pushOverlay } from './router.js';
 import { renderAvatar } from './ui.js';
 import { Sound } from './sound.js';
 import { onFriendsChange, getFriendships, otherUid, getUser, sendMessage, subscribeMessages, markRead, unreadCount, hasLock } from './friends.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = (t) => { try { return new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
-let btn = null, panel = null, inRoom = false, offList = null, offMsgs = null, openId = null;
+let release = null, btn = null, panel = null, inRoom = false, offList = null, offMsgs = null, openId = null;
 
 function ensureBtn() {
   if (btn) return btn;
@@ -20,8 +21,9 @@ function ensureBtn() {
   return btn;
 }
 
-function close() {
+function close(viaBack) {
   if (!panel) return; const p = panel; panel = null; openId = null;
+  if (release) { const r = release; release = null; if (viaBack !== true) { try { r(); } catch (e) { /* خلاص */ } } }   // زرار الرجوع بيقفل الشات بس ومبيخرجش من الغرفة
   try { offList && offList(); offMsgs && offMsgs(); } catch (e) { /* خلاص */ } offList = offMsgs = null;
   p.classList.remove('in'); setTimeout(() => p.remove(), 280);
 }
@@ -30,6 +32,7 @@ function open() {
   panel = document.createElement('div'); panel.className = 'rc-back';
   panel.innerHTML = '<div class="rc-sheet"><div class="rc-grip"></div><div class="rc-body" id="rc-body"></div></div>';
   document.body.appendChild(panel); void panel.offsetWidth; panel.classList.add('in');
+  release = pushOverlay(() => close(true));
   panel.addEventListener('click', (e) => { if (e.target === panel) close(); });
   showList();
 }
@@ -77,7 +80,7 @@ async function showChat(id, friend) {
 }
 
 export function initRoomChat() {
-  const sync = (name) => { inRoom = name === 'room'; const b = ensureBtn(); if (b) b.hidden = !inRoom; if (!inRoom) close(); };
+  const sync = (name) => { inRoom = name === 'room'; const b = ensureBtn(); if (b) b.hidden = !inRoom; if (!inRoom) close(true); };
   window.addEventListener('shella:route', (e) => sync(e.detail && e.detail.name));
   setTimeout(() => { try { const h = location.hash || ''; sync(/^#\/room\//.test(h) ? 'room' : ''); } catch (e) { /* خلاص */ } }, 600);
 }
