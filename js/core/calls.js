@@ -6,7 +6,7 @@
 import { initFirebase } from '../firebase-config.js';
 import { getUid } from './session.js';
 import { sendMessage } from './friends.js';
-import { openMic, rebind, listOutputs, canPickOutput, watchAudio } from './audiodev.js';
+import { openMic, rebind, listOutputs, canPickOutput, watchAudio, openMicRouted, setPref, wait } from './audiodev.js';
 
 const FS = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 const fsm = () => import(FS);
@@ -31,7 +31,8 @@ export async function openCall({ role, callId, peerUid, fid, offer, cb }) {
   const me = getUid();
   const { db } = await initFirebase();
   const { doc, collection, addDoc, updateDoc, deleteDoc, getDoc, getDocs, onSnapshot } = await fsm();
-  let stream = await openMic();
+  const rt = { kind: '', hadBt: false };
+  let stream = await openMicRouted(rt);
   const ice = await iceList();
   const audio = new Audio(); audio.autoplay = true; audio.playsInline = true; audio.style.display = 'none'; document.body.appendChild(audio);
 
@@ -152,17 +153,25 @@ export async function openCall({ role, callId, peerUid, fid, offer, cb }) {
   }
 
   // بلوتوث/سماعة اتغيّرت أو رجعت للصفحة: نفتح المايك من جديد ونبدّل المسار، ونعيد ربط الصوت
+  let lastRef = 0;
   async function refresh(why) {
     if (ended) return;
+    if ((why === 'device' || why === 'back') && Date.now() - lastRef < 2500) return;   // نتجاهل أحداث الأجهزة اللي بسبب إعادة فتحنا للمايك
     const tr = stream.getAudioTracks()[0];
-    if (why === 'device' || why === 'back' || why === 'manual' || !tr || tr.readyState !== 'live' || tr.muted) {
+    if (why === 'device' || why === 'back' || why === 'manual' || why === 'route' || !tr || tr.readyState !== 'live' || tr.muted) {
+      // "ريفرش خفيف": نقفل المايك والسماعة بالكامل ونستنى شوية ونفتحهم من جديد، عشان أندرويد يختار المسار من الأول (زي الريفرش)
+      const held = audio.srcObject;
+      stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* خلاص */ } });
+      try { audio.pause(); audio.srcObject = null; } catch (e) { /* خلاص */ }
+      await wait(450);
       try {
-        const ns = await openMic(); ns.getAudioTracks().forEach((t) => { t.enabled = !muted; });
+        const ns = await openMicRouted(rt); ns.getAudioTracks().forEach((t) => { t.enabled = !muted; });
         if (pc) pc.getSenders().forEach((s) => { if (s.track && s.track.kind === 'audio') { try { s.replaceTrack(ns.getAudioTracks()[0]); } catch (e) { /* خلاص */ } } });
-        const old = stream; stream = ns; old.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* خلاص */ } });
-      } catch (e) { /* نكمّل بالمايك الحالي */ }
+        stream = ns;
+      } catch (e) { /* نكمّل */ }
+      try { if (held) audio.srcObject = held; } catch (e) { /* خلاص */ }
     }
-    await rebind([audio], sink);
+    await rebind([audio], sink); lastRef = Date.now();
     if (pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) recover();
   }
   const onNet = () => { if (!ended && pc && pc.connectionState !== 'connected') { downSince = downSince || Date.now(); recover(); } };
@@ -172,6 +181,8 @@ export async function openCall({ role, callId, peerUid, fid, offer, cb }) {
     mute(on) { muted = !!on; stream.getAudioTracks().forEach((t) => { t.enabled = !muted; }); },
     deaf(on) { deafened = !!on; audio.muted = deafened; },
     refresh: () => refresh('manual'),
+    kind: () => rt.kind,
+    async setKind(k) { rt.kind = k; setPref(k); await refresh('route'); },
     tap() { audio.play().catch(() => {}); },
     async outputs() { return listOutputs(); },
     async setOutput(id) { sink = id; await rebind([audio], sink); },

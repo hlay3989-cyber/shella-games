@@ -1,16 +1,8 @@
-// شاشة اختيار مسار الصوت: بلوتوث / سماعة المكالمات (الأذن) / المكبر (الصوت العالي). بتتفتح من زرار ⋯ في الصوت ومن المكالمات.
-// حدود المتصفح (بنقولها بصراحة): الموقع مش بيقدر "يفرض" مسار الصوت. بيقدر يختار سماعة من اللي المتصفح بيعرضها (setSinkId).
-// لو المتصفح بتاعك مش بيعرض سماعة الأذن أو المكبر كأجهزة منفصلة، الخيار بيبان "مش ظاهر على جهازك"، وتغيّر المسار من لوحة الصوت في الموبايل ثم تدوس 🔄.
-import { listOutputs, canPickOutput } from './audiodev.js';
-
-export function classify(label) {
-  const l = String(label || '').toLowerCase();
-  if (/bluetooth|buds|airpods|airdots|headset|headphone|earbud|hands-?free|بلوتوث|سماعة رأس/.test(l)) return 'bt';
-  if (/speaker|مكبر|سبيكر/.test(l)) return 'spk';
-  if (/earpiece|receiver|handset|الأذن|المكالمات/.test(l)) return 'ear';
-  return 'other';
-}
-export const KIND_TXT = { bt: 'بلوتوث', ear: 'سماعة المكالمات', spk: 'المكبر', other: 'السماعة' };
+// شاشة اختيار مسار الصوت: بلوتوث / سماعة المكالمات (الأذن) / المكبر (الصوت العالي).
+// بتشتغل عن طريق اختيار المايك (Speakerphone / Headset earpiece / Bluetooth headset)، وده اللي أندرويد بيربط بيه مسار الصوت كله.
+import { listInputs } from './audiodev.js';
+export const KIND_TXT = { bt: 'بلوتوث', ear: 'سماعة المكالمات', spk: 'المكبر', auto: 'السماعة' };
+export const currentRouteName = async (kind) => KIND_TXT[kind] || KIND_TXT.auto;
 
 let styled = false;
 function css() {
@@ -31,48 +23,34 @@ function css() {
 .ar-o.sel{background:rgba(124,92,255,.35);border-color:#a78bfa;box-shadow:0 0 0 3px rgba(167,139,250,.25)}
 .ar-o.na{opacity:.45}
 .ar-o small{font-size:11px;opacity:.75;min-height:14px;text-align:center}
-.ar-more{margin-top:10px;display:flex;flex-direction:column;gap:6px}
-.ar-more button{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:12px;padding:10px 12px;font:inherit;text-align:right;cursor:pointer}
-.ar-more button.sel{border-color:#a78bfa;background:rgba(124,92,255,.3)}
 .ar-note{margin-top:10px;font-size:12.5px;line-height:1.7;opacity:.8;text-align:center}
 .ar-ref{margin-top:12px;width:100%;padding:12px;border-radius:14px;border:0;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-weight:700;cursor:pointer}`;
   document.head.appendChild(s);
 }
 
-// getSink(): السماعة الحالية ('' = الافتراضي) | setSink(id): بتبدّل السماعة | onRefresh(): تحديث الصوت
-export async function openRoute({ getSink, setSink, onRefresh }) {
+// getKind(): المسار الحالي | setKind(kind): بيحوّل | onRefresh(): تحديث الصوت
+export async function openRoute({ getKind, setKind, onRefresh }) {
   css();
   if (document.querySelector('.ar-back')) return;
-  const outs = await listOutputs();
-  const can = canPickOutput();
-  const by = { bt: null, ear: null, spk: null }; const other = [];
-  outs.forEach((o) => { const k = classify(o.label); if (by[k] === null && k !== 'other') by[k] = o; else if (o.id !== 'default' && o.id !== 'communications') other.push(o); });
+  let ins = await listInputs();
   const w = document.createElement('div'); w.className = 'ar-back';
   const close = () => { w.classList.remove('in'); setTimeout(() => w.remove(), 280); };
-  const sel = () => getSink() || '';
   function draw() {
-    const cur = sel();
-    const card = (k, ico, name) => { const o = by[k]; return `<button type="button" class="ar-o ${o && o.id === cur ? 'sel' : ''} ${o && can ? '' : 'na'}" data-k="${k}"><span class="ai">${ico}</span><span>${name}</span><small>${o ? (o.id === cur ? 'شغّالة دلوقتي' : '') : 'مش ظاهرة على جهازك'}</small></button>`; };
+    const cur = getKind();
+    const has = (k) => ins.some(i => i.kind === k);
+    const card = (k, ico, name) => `<button type="button" class="ar-o ${cur === k ? 'sel' : ''} ${has(k) ? '' : 'na'}" data-k="${k}"><span class="ai">${ico}</span><span>${name}</span><small>${cur === k ? 'شغّالة دلوقتي' : has(k) ? '' : (k === 'bt' ? 'مش موصّل' : 'مش ظاهرة')}</small></button>`;
     w.innerHTML = `<div class="ar-sheet"><div class="ar-grip"></div><div class="ar-t">🔈 الصوت يطلع من فين؟</div>
       <div class="ar-opts">${card('bt', '🎧', 'بلوتوث')}${card('ear', '📞', 'سماعة المكالمات')}${card('spk', '🔊', 'المكبر')}</div>
-      ${other.length && can ? `<div class="ar-more">${other.map((o) => `<button type="button" data-id="${String(o.id).replace(/"/g, '')}" class="${o.id === cur ? 'sel' : ''}">${String(o.label).replace(/[<>&]/g, '')}</button>`).join('')}</div>` : ''}
-      <div class="ar-note">${can ? 'لو الخيار مش ظاهر أو الصوت ما اتغيّرش، المتصفح مش بيسمح لينا نتحكم فيه على جهازك. غيّره من لوحة الصوت بتاعة الموبايل وبعدين دوس 🔄.' : 'المتصفح بتاعك مش بيسمح بتغيير السماعة من الموقع. غيّرها من لوحة الصوت بتاعة الموبايل وبعدين دوس 🔄 تحديث الصوت.'}</div>
+      <div class="ar-note">الاختيار ده بيغيّر المايك المستخدم كمان (مايك البلوتوث أو مايك التليفون). لو الصوت ما اتغيّرش دوس 🔄.</div>
       <button type="button" class="ar-ref" id="ar-ref">🔄 تحديث الصوت</button></div>`;
   }
   draw(); document.body.appendChild(w); void w.offsetWidth; w.classList.add('in');
   w.addEventListener('click', async (e) => {
     if (e.target === w) { close(); return; }
     if (e.target.closest('#ar-ref')) { try { await onRefresh(); } catch (er) { /* خلاص */ } close(); return; }
-    const c = e.target.closest('[data-k]'), m = e.target.closest('[data-id]');
-    let id = null;
-    if (c) { const o = by[c.dataset.k]; if (!o || !can) return; id = o.id; } else if (m) id = m.dataset.id; else return;
-    try { await setSink(id); } catch (er) { /* خلاص */ }
-    draw(); setTimeout(close, 450);
+    const c = e.target.closest('[data-k]'); if (!c) return;
+    const k = c.dataset.k; if (!ins.some(i => i.kind === k)) return;
+    try { await setKind(k); } catch (er) { /* خلاص */ }
+    ins = await listInputs(); draw(); setTimeout(close, 450);
   });
-}
-// اسم المسار الحالي (للكتابة تحت الزرار)
-export async function currentRouteName(sink) {
-  if (!sink) return KIND_TXT.other;
-  const o = (await listOutputs()).find((x) => x.id === sink);
-  return KIND_TXT[o ? classify(o.label) : 'other'];
 }

@@ -81,7 +81,7 @@ async function run({ role, friend, fid, peerUid, callId, offer, resume }) {
   if (cur) return;
   const el = build(friend, fid, role === 'callee');
   const st = el.querySelector('#call-st');
-  let stopRing = null, tmr = null, wake = null, api = null, since = 0, sink = '';
+  let stopRing = null, tmr = null, wake = null, api = null, since = 0;
   cur = { el, stop: () => { if (stopRing) { stopRing(); stopRing = null; } } };
   const closeUi = (msg) => {
     if (stopRing) { stopRing(); stopRing = null; } clearInterval(tmr); try { wake && wake.release(); } catch (e) { /* خلاص */ }
@@ -90,7 +90,7 @@ async function run({ role, friend, fid, peerUid, callId, offer, resume }) {
   };
   const handlers = {
     end: () => api && api.hangup(), refresh: () => api && api.refresh(),
-    route: () => openRoute({ getSink: () => sink, setSink: async (id) => { sink = id; if (api) await api.setOutput(id); const l = el.querySelector('#cb-rl'); if (l) l.textContent = await currentRouteName(id); }, onRefresh: () => api && api.refresh() }), mute: (v) => api && api.mute(v),
+    route: () => openRoute({ getKind: () => (api ? api.kind() : ''), setKind: async (k) => { if (api) await api.setKind(k); const l = el.querySelector('#cb-rl'); if (l) l.textContent = await currentRouteName(k); }, onRefresh: () => api && api.refresh() }),
     decline: () => { delete el.dataset.ringing; closeUi(); declineCall(callId); },
     accept: async () => {
       if (stopRing) { stopRing(); stopRing = null; } delete el.dataset.ringing;

@@ -4,7 +4,7 @@
 // تنبيه: بنستخدم STUN مجاني بس (من غير TURN). على نفس الواي فاي بيشتغل دايماً، وعلى داتا الموبايل ممكن بعض الشبكات تمنع الاتصال.
 import { initFirebase } from '../firebase-config.js';
 import { getToolsRow } from './toolsbar.js';
-import { openMic, rebind, listOutputs, canPickOutput, watchAudio } from './audiodev.js';
+import { openMic, rebind, listOutputs, canPickOutput, watchAudio, openMicRouted, setPref, wait } from './audiodev.js';
 import { openRoute } from './audioroute.js';
 
 const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
@@ -35,7 +35,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
   let iceList = STUN, m = null, rtdb = null, joined = false, micOn = true, deaf = false, onlyHost = false, local = null, dead = false;
   let voiceSet = {}, vctl = {}, vself = {}, peers = {}, mutedPeers = {}, speaking = {}, actx = null, unsubs = [], meter = null, rosterTimer = null;
   let els = {}, avs = {}, menu = null, avUi = null;
-  let sinkId = '', stopWatch = null, outs = [], refreshing = false;
+  let rt = { kind: '', hadBt: false }, sinkId = '', stopWatch = null, outs = [], refreshing = false;
   let lastRe = 0, reTimer = null, wasConn = null, netOff = null, selfTimer = null;
   const hostUid = () => (getHostUid ? getHostUid() : null), amHost = () => hostUid() === me;
   // مين صوته بيوصل لمين (الإعدادات الشخصية + تحكم القائد)
@@ -172,7 +172,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     if (keptMic && keptMic.getAudioTracks().some(t => t.readyState === 'live')) { local = keptMic; keptMic = null; }   // إعادة الدخول التلقائية: بنكمل بنفس المايك من غير ما نطلب إذن تاني
     else {
       keptMic = null;
-      try { local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); }
+      try { local = await openMicRouted(rt); }
       catch (e) { say('مقدرتش أفتح المايك — اسمح للمتصفح باستخدامه'); return; }
     }
     try { actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); const s = actx.createMediaStreamSource(local); peers.__me = {}; els.localAn = actx.createAnalyser(); els.localAn.fftSize = 512; s.connect(els.localAn); } catch (e) {}
@@ -201,24 +201,33 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     speaking = {}; paint();
   }
   // الاتصال بسماعة بلوتوث أو فصلها، أو الرجوع للصفحة بعد ما كنت خارجها: بنفتح المايك من جديد ونعيد ربط السماعة
+  let lastRef = 0;
   async function refreshAudio(why) {
     if (!joined || dead || refreshing || !local) return;
+    if ((why === 'device' || why === 'back') && Date.now() - lastRef < 2500) return;   // نتجاهل أحداث الأجهزة اللي بسبب إعادة فتحنا للمايك
     refreshing = true;
     try {
       const old = local, tr = old.getAudioTracks()[0];
-      if (why === 'device' || why === 'back' || !tr || tr.readyState !== 'live' || tr.muted) {
+      if (why === 'device' || why === 'back' || why === 'manual' || why === 'route' || !tr || tr.readyState !== 'live' || tr.muted) {
+        // "ريفرش خفيف": نقفل المايك والسماعة بالكامل الأول ونستنى شوية، وبعدين نفتحهم من جديد (زي ما الريفرش بيعمل). كده أندرويد بيختار المسار من الأول.
+        const held = Object.values(peers).filter(p => p.audio).map(p => [p.audio, p.audio.srcObject]);
+        old.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+        held.forEach(([a]) => { try { a.pause(); a.srcObject = null; } catch (e) {} });
+        await wait(450);
         try {
-          const ns = await openMic(); ns.getAudioTracks().forEach((t) => { t.enabled = micOn; });
-          local = ns; old.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+          const ns = await openMicRouted(rt); ns.getAudioTracks().forEach((t) => { t.enabled = micOn; });
+          local = ns;
           try { if (actx && els.localAn) { actx.createMediaStreamSource(local).connect(els.localAn); } } catch (e) {}
           applyAudio();
-        } catch (e) { /* خلّي المايك القديم */ }
+        } catch (e) { /* المايك ما رجعش: هيحاول تاني مع الضغطة الجاية */ }
+        held.forEach(([a, st]) => { try { if (st) a.srcObject = st; } catch (e) {} });
       }
       try { actx && actx.state === 'suspended' && actx.resume(); } catch (e) {}
       await rebind(Object.values(peers).map(p => p.audio), sinkId);
       listOutputs().then((o) => { outs = o; }).catch(() => {});
       if (why === 'manual') info('اتحدّث الصوت 🔄');
-    } finally { refreshing = false; }
+      if (why === 'device') paint();
+    } finally { refreshing = false; lastRef = Date.now(); }
   }
   const userLeave = () => { try { sessionStorage.removeItem(flagKey); } catch (e) {} return leave(); };
   function measure() {
@@ -291,7 +300,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     els.join = document.createElement('button'); els.join.className = 'vc-pill'; els.join.innerHTML = '<span>🎧</span><span class="jt">انضم للصوت</span>'; els.join.onclick = join;
     els.q = document.createElement('button'); els.q.className = 'vc-q'; els.q.innerHTML = '<span class="vi">🎤</span>'; els.q.style.display = 'none'; els.q.onclick = () => setMic(!micOn);
     els.dots = document.createElement('button'); els.dots.className = 'vc-q vc-d'; els.dots.textContent = '⋯'; els.dots.style.display = 'none'; els.dots.setAttribute('aria-label', 'الصوت والسماعة');
-    els.dots.onclick = (e) => { e.stopPropagation(); openRoute({ getSink: () => sinkId, setSink: async (id) => { sinkId = id; await rebind(Object.values(peers).map(p => p.audio), sinkId); }, onRefresh: () => refreshAudio('manual') }); };
+    els.dots.onclick = (e) => { e.stopPropagation(); openRoute({ getKind: () => rt.kind, setKind: async (k) => { rt.kind = k; setPref(k); await refreshAudio('route'); }, onRefresh: () => refreshAudio('manual') }); };
     els.wrap.append(els.join, els.dots, els.q); getToolsRow().appendChild(els.wrap); avs = {};
   }
   function paint() {

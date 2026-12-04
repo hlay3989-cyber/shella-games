@@ -39,3 +39,30 @@ export function watchAudio(getTrack, cb) {
   document.addEventListener('visibilitychange', vis); window.addEventListener('pageshow', show);
   return () => { clearTimeout(t); try { navigator.mediaDevices.removeEventListener('devicechange', dev); } catch (e) { /* خلاص */ } document.removeEventListener('visibilitychange', vis); window.removeEventListener('pageshow', show); };
 }
+
+
+// ===== التحكم في مسار الصوت عن طريق المايك (اتأكدنا بالتجربة على أندرويد كروم) =====
+// المتصفح بيعرض مايكات اسمها Speakerphone / Headset earpiece / Bluetooth headset. فتح المايك على واحد منهم بيحوّل الصوت كله (المايك + السماعة) لنفس المسار.
+export const classifyIn = (label) => { const l = String(label || '').toLowerCase(); if (/bluetooth/.test(l)) return 'bt'; if (/speaker/.test(l)) return 'spk'; if (/earpiece|receiver|handset/.test(l)) return 'ear'; return 'auto'; };
+export async function listInputs() {
+  try { const a = await navigator.mediaDevices.enumerateDevices(); return a.filter(d => d.kind === 'audioinput').map(d => ({ id: d.deviceId, label: d.label, kind: classifyIn(d.label) })); } catch (e) { return []; }
+}
+export const getPref = () => { try { return localStorage.getItem('route_pref') || ''; } catch (e) { return ''; } };
+export const setPref = (k) => { try { if (k === 'spk' || k === 'ear') localStorage.setItem('route_pref', k); } catch (e) { /* خلاص */ } };
+// state = { kind, hadBt }: لو بلوتوث ظهر → نروح له. لو اتفصل وكنا عليه → نرجع لآخر اختيار (الافتراضي المكبر الكبير)
+export async function resolveRoute(state) {
+  const ins = await listInputs(); const bt = ins.find(i => i.kind === 'bt');
+  let kind = state.kind || '';
+  if (bt && !state.hadBt) kind = 'bt';
+  if (!bt && kind === 'bt') kind = '';
+  if (!kind) kind = bt ? 'bt' : (getPref() || 'spk');
+  const dev = ins.find(i => i.kind === kind);
+  state.kind = kind; state.hadBt = !!bt;
+  return { kind, id: dev ? dev.id : '', hasBt: !!bt };
+}
+// فتح المايك على المسار المناسب (state بيتحدّث لوحده)
+export async function openMicRouted(state) {
+  const r = await resolveRoute(state);
+  try { return await openMic(r.id || undefined); } catch (e) { return openMic(); }
+}
+export const wait = (ms) => new Promise(r => setTimeout(r, ms));
