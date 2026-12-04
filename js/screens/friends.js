@@ -3,7 +3,7 @@ import { navigate, setCleanup } from '../core/router.js';
 import { getProfile, getUid } from '../core/session.js';
 import { renderAvatar, showToast, showModal } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
-import { watchStatus, describe, isHidden, setHidden } from '../core/friendstatus.js';
+import { watchStatus, describe, isHidden } from '../core/friendstatus.js';
 import { hasLock, onFriendsChange, startFriends, ensureFriendCode, findByCode, getUser, sendRequest, acceptRequest, removeFriendship, otherUid, relationWith } from '../core/friends.js';
 
 const cache = new Map();
@@ -33,10 +33,7 @@ export async function renderFriends(root) {
       <div id="fr-found"></div>
     </div>
     <div id="fr-reqs"></div>
-    <div id="fr-list"></div>
-    <div class="card fr-vis"><div class="fr-vis-t">👁 أظهر حالتي لأصدقائي<div class="muted small">متصل الآن / آخر ظهور. لو قفلتها مش هتشوف حالتهم برضه.</div></div><button class="btn btn-secondary btn-sm" id="fr-hide" type="button"></button></div>`;
-  const hb = root.querySelector('#fr-hide'); const paintHide = () => { hb.textContent = isHidden() ? 'مقفول' : 'شغّال'; hb.classList.toggle('btn-primary', !isHidden()); };
-  paintHide(); hb.addEventListener('click', () => { setHidden(!isHidden()); paintHide(); renderStatus(); });
+    <div id="fr-list"></div>`;
   const q = (s) => root.querySelector(s);
 
   ensureFriendCode().then((c) => { if (c && q('#fr-code')) q('#fr-code').textContent = c; });
