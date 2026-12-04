@@ -13,7 +13,7 @@ import { resolveBot } from '../bots/personalities.js';
 import { botsReact } from '../bots/engine.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
-const HAND = 9, INTRO_MS = 5000, BID_MS = 16000, DOUBT_MS = 9000, REVEAL_MS = 6000, PRE_MS = 7000, PULL_MS = 4800, REDIR_MS = 9000, FINAL_MS = 9000, MAX_GAME_MS = 270000, DOUBT_PTS = 5;
+const HAND = 9, INTRO_MS = 5000, BID_MS = 30000, DOUBT_MS = 9000, REVEAL_MS = 6000, PRE_MS = 7000, PULL_MS = 4800, REDIR_MS = 9000, FINAL_MS = 9000, MAX_GAME_MS = 270000, DOUBT_PTS = 5;
 const COLS = ['', '#dc2626', '#2563eb', '#16a34a', '#ea580c', '#7c3aed', '#0f172a'];
 const TNAME = ['', 'واحد', 'اتنين', 'تلاتة', 'أربعة', 'خمسة', 'ستة'];
 // كارت أرقام بس (من غير رسومات): sm = صغير جوه السطر، غير كده = كبير
@@ -232,6 +232,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
     const el = rootEl && rootEl.querySelector('#lr-timer'); if (!el || !state) return;
     const left = Math.max(0, Math.ceil(((state.stageEnds || 0) - now()) / 1000)); el.textContent = `⏱ ${left}`;
     el.style.color = left <= 3 ? 'var(--danger,#ef4444)' : '';
+    const e2 = document.getElementById('lr-ov-t'); if (e2) { e2.textContent = `⏱ ${left}`; e2.style.color = el.style.color; }
   }
   function refreshLive() { const r = rootEl && rootEl.querySelector('#lr-rank'); if (r && kit) r.innerHTML = rankingHtml(kit, myUid); }
   async function send(val) { const { rtdb } = await initFirebase(); const { ref, set } = await import(DB); await set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), val); }
@@ -252,13 +253,43 @@ export function createLiar(roomCode, myUid, players, isHost) {
       const al = (st.alive || {})[u], me = u === myUid, g = (st.gun || {})[u] || { n: 0 };
       const d = (st.dice || {})[u] || [];
       const hideN = d.length || HAND;
-      const diceTxt = !al ? '💀' : me ? handHtml(d, null) : (showDice && st.bid && st.bid.uid === u) ? handHtml(d, st.bid.c) : `${back({ sm: 1 })}<span class="small muted"> ×${hideN}</span>`;
+      const diceTxt = !al ? '💀' : `${back({ sm: 1 })}<span class="small muted"> ×${hideN}</span>`;
       return `<div style="text-align:center;padding:6px;border-radius:12px;${u === st.turn && st.stage === 'bid' ? 'border:2px solid var(--primary);' : 'border:1px solid var(--border,#2a3352);'}${al ? '' : 'opacity:.45;'}">
         <div class="small">${esc((kit.live[u] || {}).name || 'لاعب')}${me ? ' (إنت)' : ''}</div>
         <div style="margin:3px 0;min-height:28px;">${diceTxt}</div>
         <div class="small muted">🔫 ${al ? `${g.n}/6` : 'خرج'}</div></div>`; }).join('')}</div>`;
   }
   const cardsHtml = (st) => { const c = cardsOf(st, myUid); return `<div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">كارت الحماية بتاعك (بيشتغل مرة واحدة)</div><div class="row" style="gap:6px;">${Object.keys(CARD).map(k => `<div style="flex:1;text-align:center;padding:6px;border-radius:10px;border:1px solid var(--border,#2a3352);${c[k] ? '' : 'opacity:.35;'}"><div style="font-size:22px;">${CARD[k][0]}</div><div class="small"><strong>${CARD[k][1]}</strong></div><div class="small muted" style="font-size:11px;">${CARD[k][2]}</div></div>`).join('')}</div></div>`; };
+
+  // شاشة الكروت (فوق كل حاجة): عرض كروتي، أو وضع الادّعاء
+  let ovEl = null, ovMode = null;
+  function closeCards() { ovMode = null; if (ovEl) { ovEl.remove(); ovEl = null; } }
+  function openCards(mode) {
+    if (!state) return; ovMode = mode; selC = mode === 'claim' ? selC : selC;
+    if (!ovEl) { ovEl = document.createElement('div'); ovEl.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(8,12,24,.97);color:#fff;overflow:auto;padding:14px;display:flex;flex-direction:column;align-items:center;'; document.body.appendChild(ovEl); }
+    paintCards(); updateTimer();
+  }
+  function paintCards() {
+    if (!ovEl || !state) return; const mine = (state.dice || {})[myUid] || [], claimMode = ovMode === 'claim';
+    const tot = () => Object.values(selC).reduce((x, y) => x + y, 0);
+    const slots = [1, 2, 3, 4, 5, 6].map(t => { const n = cnt(mine, t), sel = selC['t' + t] || 0;
+      return `<div style="text-align:center;padding:8px 4px;border-radius:12px;border:2px solid ${claimMode && sel ? 'var(--primary,#6366f1)' : '#334155'};${n ? '' : 'opacity:.5;'}">
+        ${card(t)}<div style="margin-top:4px;font-weight:800;">معاك ×${n}</div>
+        ${claimMode ? `<div class="row" style="gap:6px;justify-content:center;align-items:center;margin-top:6px;"><button class="btn btn-secondary lr-mm" data-t="${t}" type="button">−</button><strong class="lr-n" style="min-width:22px;font-size:20px;">${sel}</strong><button class="btn btn-secondary lr-pp" data-t="${t}" type="button">+</button></div>` : ''}</div>`; }).join('');
+    ovEl.innerHTML = `<div style="width:100%;max-width:460px;">
+      <div class="row justify-between" style="align-items:center;margin-bottom:10px;"><strong style="font-size:18px;color:#fff;">${claimMode ? '🎤 اختار ادّعاءك' : '🃏 كروتك (إنت بس اللي شايفها)'}</strong><span id="lr-ov-t" class="small" style="color:#fff;"></span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">${slots}</div>
+      ${claimMode ? `<div class="small center" id="lr-sum" style="color:#cbd5e1;margin:12px 0 6px;min-height:20px;"></div><button class="btn btn-primary btn-block" id="lr-bid" type="button" style="font-size:18px;">ادّعي!</button>` : ''}
+      <button class="btn btn-secondary btn-block" id="lr-ov-x" type="button" style="margin-top:10px;">${claimMode ? 'رجوع (من غير ادّعاء)' : 'إغلاق'}</button></div>`;
+    const sumEl = ovEl.querySelector('#lr-sum'), bidBtn = ovEl.querySelector('#lr-bid');
+    const paint = () => { ovEl.querySelectorAll('.lr-n').forEach((e, i) => { e.textContent = selC['t' + (i + 1)] || 0; });
+      if (sumEl) { sumEl.innerHTML = tot() ? `بتدّعي على ${tot()} ${tot() === 1 ? 'كارت' : 'كروت'}: ${bidTxt(selC)}` : 'اختار كارت واحد على الأقل'; bidBtn.disabled = !tot(); } };
+    ovEl.querySelectorAll('.lr-pp').forEach(b => b.addEventListener('click', () => { if (tot() >= HAND) return; const k = 't' + b.dataset.t; selC[k] = (selC[k] || 0) + 1; paint(); }));
+    ovEl.querySelectorAll('.lr-mm').forEach(b => b.addEventListener('click', () => { const k = 't' + b.dataset.t; if (selC[k]) { selC[k]--; if (!selC[k]) delete selC[k]; } paint(); }));
+    ovEl.querySelector('#lr-ov-x').addEventListener('click', closeCards);
+    if (bidBtn) bidBtn.addEventListener('click', () => { bidBtn.disabled = true; const s0 = state.s; send(`${s0}|B|${encBid(Object.fromEntries(Object.entries(selC).map(([k, v]) => [k.slice(1), v])))}`); closeCards(); });
+    paint(); updateTimer();
+  }
 
   function render() {
     const c = content(); if (!c || !state || !kit) return; const st = state;
@@ -276,19 +307,15 @@ export function createLiar(roomCode, myUid, players, isHost) {
     c.dataset.sig = sig; if (pullTimer) { clearTimeout(pullTimer); pullTimer = null; }
     if (selS !== st.round) { selS = st.round; selC = {}; }
     let panel = '';
-    const claim = bid ? `<div style="font-size:19px;"><strong>${nameOf(bid.uid)}</strong> بيقول إن معاه:</div><div style="font-size:26px;margin:6px 0;">${esc(bidTxt(bid.c))}</div><div class="small muted">(من ${HAND} كروت معاه)</div>` : '';
+    const claim = bid ? `<div style="font-size:19px;"><strong>${nameOf(bid.uid)}</strong> بيقول إن معاه:</div><div style="font-size:26px;margin:6px 0;">${bidTxt(bid.c)}</div><div class="small muted">(من ${HAND} كروت معاه)</div>` : '';
     if (stage === 'intro') {
       panel = `<div class="card center"><h3>🔫 بيحطوا الطلقة في المسدسات...</h3><p class="small muted">كل مسدس فيه ٦ خانات وطلقة واحدة بس، ومحدش يعرف مكانها!</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:8px;">${(st.order || []).filter(u => kit.live[u]).map(u => `<div>${cylSvg(true)}<div class="small">${nameOf(u)}</div></div>`).join('')}</div></div>`;
     } else if (stage === 'bid') {
       if (st.turn === me && myA) {
-        const mine = st.dice[me] || [];
-        panel = `<div class="card" style="border:2px solid var(--primary);"><div style="font-weight:700;">🎤 دورك تدّعي! (إنت شايف كروتك بس)</div>
-          <div class="small muted mt-sm">كروتك: ${handHtml(mine, null)}</div>
-          <div class="small muted mt-sm">قول إيه اللي معاك (ممكن تصدق أو تكدب، واختار أي تشكيلة):</div>
-          <div class="stack" style="gap:6px;margin-top:6px;">${[1, 2, 3, 4, 5, 6].map(t => `<div class="row justify-between" style="align-items:center;"><span>${card(t, { sm: 1 })} <span class="small muted">${TNAME[t]}</span></span><span class="row" style="gap:8px;align-items:center;"><button class="btn btn-secondary lr-mm" data-t="${t}" type="button">−</button><strong class="lr-n" data-t="${t}" style="min-width:26px;text-align:center;font-size:20px;">${selC['t' + t] || 0}</strong><button class="btn btn-secondary lr-pp" data-t="${t}" type="button">+</button></span></div>`).join('')}</div>
-          <div class="small muted center mt-sm" id="lr-sum"></div>
-          <button class="btn btn-primary btn-block mt-md" id="lr-bid" type="button">ادّعي!</button></div>`;
+        panel = `<div class="card center" style="border:2px solid var(--primary);"><div style="font-weight:700;font-size:18px;">🎤 دورك تدّعي!</div>
+          <p class="small muted">كروتك مخفية عن الكل. افتحها واختار تدّعي بإيه براحتك.</p>
+          <button class="btn btn-primary btn-block" id="lr-open-claim" type="button" style="font-size:18px;">🃏 افتح كروتك وادّعي</button></div>`;
       } else panel = `<div class="card center muted">🎤 ${nameOf(st.turn)} بيدّعي...</div>`;
     } else if (stage === 'doubt') {
       if (me === bid.uid) panel = `<div class="card center">${claim}<p class="muted mt-sm">اللاعبين بيقرروا يصدّقوك ولا يشكّوا فيك... 😬</p></div>`;
@@ -313,7 +340,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
         ${mine ? `<p>عندك كارت 🔀 حوّلها! اختار مين ياخدها بدالك (أو سيبها تيجي عليك):</p><div class="stack">${aliveList(st).filter(x => x !== me).map(x => `<button class="btn btn-secondary btn-block lr-r" data-u="${esc(x)}">🎯 ${nameOf(x)}</button>`).join('')}</div>` : '<p class="muted">بيفكر يحوّلها لحد تاني... 😬</p>'}</div>`;
     }
     const dm = st.lastDeath && (now() - st.lastDeath.at) < 9000 && stage !== 'pull' ? `<div class="card center mt-md" style="border:1px solid #dc2626;">💀 ${nameOf(st.lastDeath.u)} خرج من اللعبة${st.lastDeath.by ? ` (${nameOf(st.lastDeath.by)} حوّلها عليه 😈)` : ''}</div>` : '';
-    c.innerHTML = `${CSS}<div class="card center"><div class="row justify-between small muted"><span>الجولة ${st.round}</span><span id="lr-timer"></span></div></div>
+    c.innerHTML = `${CSS}<div class="card center"><div class="row justify-between small muted" style="align-items:center;"><span>الجولة ${st.round}</span>${myA ? '<button class="btn btn-secondary" id="lr-open-view" type="button">🃏 كروتي</button>' : ''}<span id="lr-timer"></span></div></div>
       <div class="mt-md">${panel}</div>${dm}
       <div class="card mt-md"><div class="small muted" style="margin-bottom:6px;">اللاعبين والمسدسات (الأسود = ضغطات عدّت)</div>${ringHtml(st, stage === 'reveal')}</div>${cardsHtml(st)}`;
     updateTimer();
@@ -322,16 +349,10 @@ export function createLiar(roomCode, myUid, players, isHost) {
       const el = c.querySelector('#lr-res'); const wait = Math.max(0, 2300 - (now() - (st.at || now())));
       pullTimer = setTimeout(() => { if (!el) return; if (st.res === 'bang') { el.textContent = '💥 بانج!!'; el.style.color = '#ef4444'; const p = c.querySelector('#lr-pull'); if (p) p.classList.add('lr-bang'); } else { el.textContent = '😮‍💨 كليك.. فاضية'; el.style.color = '#22c55e'; } }, wait);
     }
-    const bidBtn = c.querySelector('#lr-bid');
-    if (bidBtn) {
-      const sumEl = c.querySelector('#lr-sum');
-      const paint = () => { const tot = Object.values(selC).reduce((x, y) => x + y, 0); sumEl.textContent = tot ? `بتدّعي على ${tot} ${tot === 1 ? 'كارت' : 'كروت'}: ${bidTxt(selC)}` : 'اختار كارت واحد على الأقل'; bidBtn.disabled = !tot;
-        c.querySelectorAll('.lr-n').forEach(e => { e.textContent = selC['t' + e.dataset.t] || 0; }); };
-      c.querySelectorAll('.lr-pp').forEach(b => b.addEventListener('click', () => { const tot = Object.values(selC).reduce((x, y) => x + y, 0); if (tot >= HAND) return; selC['t' + b.dataset.t] = (selC['t' + b.dataset.t] || 0) + 1; paint(); }));
-      c.querySelectorAll('.lr-mm').forEach(b => b.addEventListener('click', () => { const k = 't' + b.dataset.t; if (selC[k]) { selC[k]--; if (!selC[k]) delete selC[k]; } paint(); }));
-      paint();
-      bidBtn.addEventListener('click', (e) => { e.target.disabled = true; send(`${s}|B|${encBid(Object.fromEntries(Object.entries(selC).map(([k, v]) => [k.slice(1), v])))}`); });
-    }
+    const ob = c.querySelector('#lr-open-view'); if (ob) ob.addEventListener('click', () => openCards('view'));
+    const oc = c.querySelector('#lr-open-claim'); if (oc) oc.addEventListener('click', () => openCards('claim'));
+    if (ovMode === 'claim' && !(stage === 'bid' && st.turn === me && myA)) closeCards();
+    else if (ovMode) paintCards();
     c.querySelectorAll('.lr-d').forEach(b => b.addEventListener('click', () => { c.querySelectorAll('.lr-d').forEach(x => { x.disabled = true; }); send(`${s}|D|${b.dataset.a}`); }));
     c.querySelectorAll('.lr-c').forEach(b => b.addEventListener('click', () => { c.querySelectorAll('.lr-c').forEach(x => { x.disabled = true; }); send(`${s}|${b.dataset.k === 'N' ? 'N' : 'C|' + b.dataset.k}`); }));
     c.querySelectorAll('.lr-r').forEach(b => b.addEventListener('click', () => { c.querySelectorAll('.lr-r').forEach(x => { x.disabled = true; }); send(`${s}|R|${b.dataset.u}`); }));
@@ -347,6 +368,6 @@ export function createLiar(roomCode, myUid, players, isHost) {
       unsub = onValue(stateRef, (snap) => { const st = snap.val(); if (!st) { if (kit.amHost()) startIfNeeded(stateRef, get, set); return; } state = st; render(); });
       ticker = setInterval(tick, 500);
     },
-    cleanup() { if (unsub) unsub(); clearInterval(ticker); if (pullTimer) clearTimeout(pullTimer); if (kit) kit.dispose(); }
+    cleanup() { if (unsub) unsub(); clearInterval(ticker); closeCards(); if (pullTimer) clearTimeout(pullTimer); if (kit) kit.dispose(); }
   };
 }
