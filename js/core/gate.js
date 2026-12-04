@@ -36,7 +36,10 @@ export async function passGate() {
     <p style="opacity:.8;margin:0 0 16px">الموقع خاص بالشلة. اكتب كلمة السر عشان تدخل (مرة واحدة بس).</p>
     <input id="gate-i" type="password" autocomplete="off" placeholder="كلمة السر" style="width:100%;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid #444a6a;background:#171a26;color:#fff;font:inherit;font-size:18px;text-align:center">
     <button id="gate-b" type="button" style="margin-top:12px;width:100%;padding:14px;border-radius:14px;border:0;background:#6d4aff;color:#fff;font:inherit;font-size:18px;font-weight:700">دخول</button>
-    <div id="gate-m" style="margin-top:12px;min-height:22px;color:#fca5a5"></div></div>`;
+    <div id="gate-m" style="margin-top:12px;min-height:22px;color:#fca5a5"></div>
+    <div style="margin-top:18px;padding-top:14px;border-top:1px solid #2c3048;font-size:13px;opacity:.85">مش عارف كلمة السر؟ ابعت الكود ده لصاحبك يدخلك:
+      <div id="gate-c" dir="ltr" style="margin:8px 0;padding:8px;border-radius:10px;background:#1a1d2b;word-break:break-all;user-select:all;font-family:monospace;font-size:13px">${uid || '(مفيش اتصال)'}</div>
+      <button id="gate-cp" type="button" style="padding:10px 16px;border-radius:12px;border:1px solid #444a6a;background:transparent;color:#fff;font:inherit">📋 انسخ كودي</button></div></div>`;
   const inp = ov.querySelector('#gate-i'), msg = ov.querySelector('#gate-m'), btn = ov.querySelector('#gate-b');
   return new Promise((resolve) => {
     const go = async () => {
@@ -53,6 +56,12 @@ export async function passGate() {
         else msg.textContent = /PERMISSION|permission/.test(String(e && (e.code || e.message))) ? 'الكلمة غلط ❌' : 'حصل خطأ، حاول تاني';
       }
     };
+    const cp = ov.querySelector('#gate-cp');
+    if (cp) cp.addEventListener('click', async () => {
+      const t = uid || ''; let ok = false;
+      try { await navigator.clipboard.writeText(t); ok = true; } catch (e) { try { const r = document.createRange(); r.selectNodeContents(ov.querySelector('#gate-c')); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); ok = document.execCommand('copy'); } catch (e2) { /* خلاص */ } }
+      cp.textContent = ok ? '✅ اتنسخ، ابعته لصاحبك' : 'اضغط على الكود وانسخه بإيدك'; setTimeout(() => { cp.textContent = '📋 انسخ كودي'; }, 3000);
+    });
     btn.addEventListener('click', go); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     setTimeout(() => inp.focus(), 100);
   });
