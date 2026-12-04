@@ -34,33 +34,37 @@ function san(pos, m) {
 }
 // ===== SF-BEGIN: محرك Stockfish (ملفين في js/vendor). لو مش موجودين أو فشلوا، بنرجع للمحرك القديم تلقائي =====
 const SF_URL = new URL('../vendor/stockfish-19-lite-single.js', import.meta.url);
-let sf = null, sfDead = false, sfFin = null;
+let sf = null, sfOk = false, sfFin = null, sfFails = 0, sfNext = 0, sfT0 = 0;
 const fenOf = (pos) => {
   const rows = [];
   for (let r = 0; r < 8; r++) { let t = '', n = 0; for (let f = 0; f < 8; f++) { const c = pos.b[r * 8 + f]; if (c === '.') n++; else { if (n) { t += n; n = 0; } t += c; } } if (n) t += n; rows.push(t); }
   return `${rows.join('/')} ${pos.turn} ${pos.cast || '-'} ${pos.ep >= 0 ? sqn(pos.ep) : '-'} ${pos.half || 0} ${pos.full || 1}`;
 };
-function sfInit() {
-  if (sf || sfDead) return sf;
-  try { sf = new Worker(SF_URL); sf.onerror = () => { sfDead = true; sf = null; if (sfFin) sfFin(null); }; } catch (e) { sfDead = true; sf = null; }
-  return sf;
+// تحميل Stockfish في الخلفية: اللعب بيكمّل بالمحرك العادي لحد ما يجهز، ولو فشل بنفضل نحاول تاني كل شوية (من غير حد أقصى)
+function sfWarm() {
+  if (sf || Date.now() < sfNext) return;
+  try {
+    const w = new Worker(SF_URL); sf = w; sfOk = false; if (!sfT0) sfT0 = Date.now();
+    w.onerror = () => { sf = null; sfOk = false; sfFails++; sfNext = Date.now() + Math.min(60000, 8000 * sfFails); if (sfFin) sfFin(null); };
+    w.onmessage = (e) => { if (String(e.data) === 'uciok') sfOk = true; };
+    w.postMessage('uci');
+  } catch (e) { sf = null; sfFails++; sfNext = Date.now() + Math.min(60000, 8000 * sfFails); }
 }
-// level من 1 لـ 20 → Skill Level من 0 لـ 20. بيرجّع الحركة بصيغة e2e4 أو null لو المحرك مش شغال
+// level من 1 لـ 20 → Skill Level من 0 لـ 20. بيرجّع الحركة بصيغة e2e4 أو null لو المحرك لسه مش جاهز
 function sfAsk(pos, level) {
   return new Promise((resolve) => {
-    const w = sfInit(); if (!w) { resolve(null); return; }
-    let done = false, ready = false;
+    if (!sf || !sfOk) { sfWarm(); resolve(null); return; }
+    const w = sf; let done = false, ready = false;
     const fin = (v) => { if (done) return; done = true; clearTimeout(to); sfFin = null; w.onmessage = null; resolve(v); };
-    const to = setTimeout(() => { sfDead = true; try { w.terminate(); } catch (e) {} sf = null; fin(null); }, 15000);
+    const to = setTimeout(() => { try { w.terminate(); } catch (e) {} sf = null; sfOk = false; sfFails++; sfNext = Date.now() + Math.min(60000, 8000 * sfFails); fin(null); }, 15000);
     sfFin = fin;
     const skill = Math.max(0, Math.min(20, Math.round((level - 1) * 20 / 19))), ms = 250 + level * 70;
     w.onmessage = (e) => {
       const l = String(e.data);
-      if (l === 'uciok') { w.postMessage('setoption name Skill Level value ' + skill); w.postMessage('isready'); }
-      else if (l === 'readyok' && !ready) { ready = true; w.postMessage('position fen ' + fenOf(pos)); w.postMessage('go movetime ' + ms); }
+      if (l === 'readyok' && !ready) { ready = true; w.postMessage('position fen ' + fenOf(pos)); w.postMessage('go movetime ' + ms); }
       else if (l.startsWith('bestmove')) fin(l.split(' ')[1] || null);
     };
-    w.postMessage('uci');
+    w.postMessage('setoption name Skill Level value ' + skill); w.postMessage('isready');
   });
 }
 async function sfPick(pos, level) {
@@ -130,14 +134,14 @@ export function createChess(roomCode, myUid, players, isHost) {
   }
   const finishWin = (st, winner, why) => writeRoom(roomCode, finalFields(st, winner, why));
 
-  async function applyMove(st, m) {
+  async function applyMove(st, m, eng) {
     const pos = posFromState(st), np = makeMove(pos, m);
     const clock = { ...st.clock }; clock[st.turn] = Math.max(0, clock[st.turn] - (now() - st.turnStart));
     const hist = [...(st.hist || []), posKey(np)].slice(-120);
     const capCh = m.fl === 'ep' ? (st.turn === 'w' ? 'p' : 'P') : pos.b[m.t];
     const mvs = (st.mv ? st.mv + ' ' : '') + sqn(m.f) + sqn(m.t) + (m.p || '');
     const out = outcome(np, hist);
-    const up = { ...Object.fromEntries(Object.entries(stateFields(np)).map(([k, v]) => ['gameState/' + k, v])), 'gameState/ply': (st.ply || 0) + 1, 'gameState/last': [m.f, m.t], 'gameState/clock': clock, 'gameState/turnStart': now(), 'gameState/hist': hist, 'gameState/answers': null, 'gameState/check': inCheck(np) ? 1 : null, 'gameState/mv': mvs, 'gameState/cap': (st.cap || '') + (capCh && capCh !== '.' ? capCh : '') };
+    const up = { ...Object.fromEntries(Object.entries(stateFields(np)).map(([k, v]) => ['gameState/' + k, v])), 'gameState/ply': (st.ply || 0) + 1, 'gameState/last': [m.f, m.t], 'gameState/clock': clock, 'gameState/turnStart': now(), 'gameState/hist': hist, 'gameState/answers': null, 'gameState/check': inCheck(np) ? 1 : null, 'gameState/mv': mvs, ...(eng ? { 'gameState/eng': eng } : {}), 'gameState/cap': (st.cap || '') + (capCh && capCh !== '.' ? capCh : '') };
     if (out) Object.assign(up, finalFields({ ...st, clock }, out.kind === 'mate' ? sideUid(st, st.turn) : null, out.kind));
     await writeRoom(roomCode, up);
   }
@@ -147,13 +151,15 @@ export function createChess(roomCode, myUid, players, isHost) {
     const key = `${st.gid}:${st.ply}`; let m = botMem[uid];
     if (!m || m.key !== key) { const { personality } = resolveBot(bot); m = botMem[uid] = { key, at: now() + (700 + Math.random() * 1100) * (personality.speed || 1), done: false }; }
     if (m.done || now() < m.at) return;
+    sfWarm();
+    if (!sfOk && sfFails === 0 && sfT0 && Date.now() - sfT0 < 6000) return;   // أول مرة: نستنى المحرك لحد ٦ ثواني قبل ما نلعب بالعادي
     m.done = true; busy = true;
     setTimeout(async () => {
-      const pos0 = posFromState(st); let mv = null;
+      const pos0 = posFromState(st); let mv = null, eng = 'sf';
       try { mv = await sfPick(pos0, Number(st.sf) || sfLevelLocal()); } catch (e) { console.warn(e); }
-      if (!mv) { try { mv = pickBotMove(pos0, levelOf(bot)); } catch (e) { console.warn(e); } }
+      if (!mv) { eng = 'old'; try { mv = pickBotMove(pos0, levelOf(bot)); } catch (e) { console.warn(e); } }
       if (!mv) { const lm = legalMoves(posFromState(st)); mv = lm[0]; }
-      (mv ? applyMove(st, mv) : Promise.resolve()).finally(() => { busy = false; });
+      (mv ? applyMove(st, mv, eng) : Promise.resolve()).finally(() => { busy = false; });
     }, 30);
   }
 
@@ -240,7 +246,7 @@ export function createChess(roomCode, myUid, players, isHost) {
       c.querySelector('#ch-dots').addEventListener('click', () => {
         if (!menu.hidden) { menu.hidden = true; return; }
         const stN = state, hasBot = stN && [stN.white, stN.black].some(u => kit.live[u] && kit.live[u].isBot);
-        menu.innerHTML = `<div class="row justify-between"><b>⚙️ الإعدادات</b><button type="button" class="ch-x" id="ch-mx">✕</button></div>${lookHtml()}${hasBot && kit.amHost() ? lvHtml(Number(stN.sf) || sfLevelLocal()) + (sfDead ? '<div class="small muted">محرك احتياطي: Stockfish مش متحمّل</div>' : '') : ''}`;
+        menu.innerHTML = `<div class="row justify-between"><b>⚙️ الإعدادات</b><button type="button" class="ch-x" id="ch-mx">✕</button></div>${lookHtml()}${hasBot && kit.amHost() ? lvHtml(Number(stN.sf) || sfLevelLocal()) + (!sfOk ? '<div class="small muted">Stockfish لسه بيتحمّل... بيلعب بالمحرك العادي لحد ما يجهز</div>' : '') : ''}`;
         menu.hidden = false; bindLook(menu, c);
         bindLevel(menu, (v) => writeRoom(roomCode, { 'gameState/sf': v }).catch(() => {}));
         menu.querySelector('#ch-mx').addEventListener('click', () => { menu.hidden = true; });
@@ -280,7 +286,7 @@ export function createChess(roomCode, myUid, players, isHost) {
     });
     if (prevBoard !== null && prevBoard !== b && lastM[0] >= 0 && !skipAnim) glide(lastM[0], lastM[1]);
     prevBoard = b; skipAnim = false;
-    const setStrip = (id, t) => { const e = c.querySelector('#' + id); if (!e) return; const u = sideUid(st, t); e.querySelector('.ch-nm').innerHTML = `${t === 'w' ? '⚪' : '⚫'} ${nameOf(u)}${u === myUid ? ' (إنت)' : ''}${(kit.live[u] || {}).isBot ? ' 🤖' : ''}`; e.classList.toggle('turn', st.phase === 'play' && st.turn === t); };
+    const setStrip = (id, t) => { const e = c.querySelector('#' + id); if (!e) return; const u = sideUid(st, t); e.querySelector('.ch-nm').innerHTML = `${t === 'w' ? '⚪' : '⚫'} ${nameOf(u)}${u === myUid ? ' (إنت)' : ''}${(kit.live[u] || {}).isBot ? ' 🤖' + (st.eng === 'sf' ? ' <span class="ch-eng ok">Stockfish ✓</span>' : st.eng === 'old' ? ' <span class="ch-eng warn">⚠️ المحرك العادي (مؤقتاً)</span>' : '') : ''}`; e.classList.toggle('turn', st.phase === 'play' && st.turn === t); };
     setStrip('ch-top', flip ? 'w' : 'b'); setStrip('ch-bot', flip ? 'b' : 'w');
     const msg = c.querySelector('#ch-msg');
     if (st.phase === 'final') {
@@ -433,6 +439,7 @@ export function createChess(roomCode, myUid, players, isHost) {
       rootEl = root; onEndRef = onEnd;
       const c0 = content(); if (c0) c0.dataset.sig = '';
       kit = await openKit(roomCode, myUid, players, isHost, () => { render(); });
+      if (kit.amHost()) sfWarm();
       const { rtdb } = await initFirebase();
       const { ref, onValue, get, set } = await import(DB);
       const stateRef = ref(rtdb, `rooms/${roomCode}/gameState`);
