@@ -57,3 +57,7 @@
 .ch-x{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:transparent}
 .ch-wrap [hidden]{display:none!important}
 .ch-menu{background:var(--surface,#1c1c2b)}
+
+.ch-eng{font-size:11px;padding:1px 6px;border-radius:8px;margin-inline-start:4px;font-weight:600}
+.ch-eng.ok{background:rgba(40,200,100,.2);color:#3ddc84}
+.ch-eng.warn{background:rgba(255,180,0,.22);color:#ffb400}
