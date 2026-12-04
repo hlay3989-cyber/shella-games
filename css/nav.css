@@ -284,10 +284,10 @@ body.comfort .btn-primary,body.comfort .seg-pill{box-shadow:none!important;filte
 .ch-sq.chk{box-shadow:inset 0 0 0 100px rgba(255,60,60,.55)}
 .ch-sq.mv::after{content:"";width:28%;height:28%;border-radius:50%;background:rgba(40,200,100,.7);position:absolute}
 .ch-sq.cp::after{content:"";position:absolute;inset:4%;border-radius:50%;border:4px solid rgba(40,200,100,.8)}
-.ch-pc{display:block;transition:transform .2s cubic-bezier(.34,1.56,.64,1);animation:bigPop .35s both}
+.ch-pc{display:block;will-change:transform;pointer-events:none}
 .ch-pc.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 3px #000}
 .ch-pc.b{color:#14141c;text-shadow:0 0 2px #fff,0 0 1px #fff}
-.ch-sq.sel .ch-pc{transform:scale(1.18) translateY(-2px)}
+
 .ch-strip{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--border);transition:border-color .3s,background .3s}
 .ch-strip.turn{border-color:var(--primary);background:var(--primary-soft)}
 .ch-nm{flex:1;text-align:start;font-weight:700;font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -387,3 +387,13 @@ body.comfort .btn-primary,body.comfort .seg-pill{box-shadow:none!important;filte
 .sg-pop-in{display:flex;align-items:center;gap:12px;padding:10px 18px 10px 14px;border-radius:99px;background:var(--bg-elevated);border:1px solid var(--border-strong);box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .sg-pop-in .sg-av{width:44px;height:44px;flex:none}
 .sg-win{width:120px;height:120px;margin:10px auto}
+
+/* الشطرنج: سحب وإفلات + نقلة استباقية */
+.ch-board{touch-action:none;-webkit-user-select:none;user-select:none}
+.ch-sq{-webkit-user-select:none;user-select:none;touch-action:none}
+.ch-sq.pre{box-shadow:inset 0 0 0 100px rgba(235,70,70,.5)}
+.ch-sq.pm.mv::after{background:rgba(235,70,70,.65)}
+.ch-sq.pm.cp::after{border-color:rgba(235,70,70,.8)}
+.ch-sq.hov{box-shadow:inset 0 0 0 3px rgba(255,255,255,.85)}
+.ch-sq.drag .ch-pc{opacity:.28}
+.ch-ghost{position:fixed!important;z-index:9999;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 8px rgba(0,0,0,.45));line-height:1}
