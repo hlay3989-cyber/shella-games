@@ -137,7 +137,7 @@ export async function renderRoom(root, params) {
   });
   
   // زرار الرجوع بتاع التليفون: يسأل قبل ما يخرجنا من الغرفة أو اللعبة
-  setBackGuard(() => confirmLeave());
+  setBackGuard(() => backAction());
 
   if (unsubRoom) { unsubRoom(); unsubRoom = null; }
   
@@ -410,7 +410,7 @@ async function joinBack() {
   showToast('رجعت للعبة', 'success');
 }
 // شريط ثابت تحت الشاشة وإنت بتتفرج: انضمام / خروج للغرفة
-function showSpectBar(on) {
+function showSpectBar(on, late) {
   let b = document.getElementById('spect-bar');
   if (!on) { if (b) b.remove(); return; }
   if (b) return;
@@ -418,7 +418,8 @@ function showSpectBar(on) {
   b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9000;background:rgba(15,20,40,.95);border-top:1px solid rgba(255,255,255,.2);color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;direction:rtl;font-size:14px;';
   b.innerHTML = '<span>👀 بتتفرج</span><span style="display:flex;gap:8px;"><button id="spect-join" style="padding:8px 14px;border-radius:10px;border:0;background:#22c55e;color:#fff;font-size:14px;cursor:pointer;">🙋 انضمام</button><button id="spect-back" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-size:14px;cursor:pointer;">🚪 خروج للغرفة</button></span>';
   document.body.appendChild(b);
-  b.querySelector('#spect-join').addEventListener('click', joinBack);
+  if (late) { const j = b.querySelector('#spect-join'); if (j) j.remove(); const sp = b.querySelector('span'); if (sp) sp.textContent = '👀 بتتفرج (هتدخل اللعبة الجاية)'; b.querySelector('#spect-back').textContent = '↩ رجوع'; }
+  else b.querySelector('#spect-join').addEventListener('click', joinBack);
   b.querySelector('#spect-back').addEventListener('click', () => { watchMode = false; showSpectBar(false); rerender(); });
 }
 // شاشة الغرفة وإنت خارج اللعبة: بيلعبوا دلوقتي + مشاهدة / انضمام (مفيش اختيار لعبة تانية)
@@ -429,6 +430,27 @@ function renderOutScreen(content, data, myUid) {
   content.innerHTML = `<div class="card" style="margin-top:16px;"><div style="background:#16a34a;color:#fff;border-radius:12px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;"><b>🎮 بيلعبوا دلوقتي${g ? ': ' + escapeHtml(g.name) : ''}</b><span style="display:flex;gap:6px;"><button class="btn" id="out-watch" style="padding:6px 12px;">👀 مشاهدة</button><button class="btn" id="out-join" style="padding:6px 12px;">🙋 انضمام</button></span></div><div style="margin:14px 0;">${rows}</div><p class="muted small center">مش هتقدر تختار لعبة تانية لحد ما اللعبة دي تخلص.</p></div>`;
   content.querySelector('#out-watch')?.addEventListener('click', () => { watchMode = true; rerender(); });
   content.querySelector('#out-join')?.addEventListener('click', joinBack);
+}
+
+// زرار الرجوع بتاع التليفون، طبقات: بتتفرج ← شاشة "بيلعبوا دلوقتي" ← (بره الغرفة بسؤال)
+// true = اخرج من الغرفة، false = خليك
+const SPECT_OK = new Set(['chess']);   // الألعاب اللي ينفع حد جديد يتفرج عليها (الباقي بيتفرج عليها بس اللي كان لاعب فيها)
+async function backAction() {
+  const d = roomData, me = getUid(), st = d?.meta?.status;
+  if (st === 'playing' && watchMode) { watchMode = false; showSpectBar(false); rerender(); return false; }          // بتتفرج → ارجع للشاشة اللي قبلها
+  const isHost = d?.meta?.hostUid === me;
+  const inGame = st === 'playing' && d?.players?.[me] && inRoster(d.meta, me) && !d.players[me].out;
+  if (inGame) {
+    if (isHost) { await exitGameToWatch(currentCode); return false; }                                              // القائد: عنده سؤاله الخاص
+    const chess = d.meta?.currentGameId === 'chess';
+    const ok = await showModal({ title: 'تخرج من اللعبة؟', message: chess ? 'هتفضل في الغرفة وتتفرج، بس هتتحسب استسلام في الشطرنج.' : 'هتفضل في الغرفة وتتفرج على اللعبة، واللعبة هتكمّل من غيرك.', confirmText: 'اخرج من اللعبة', cancelText: 'خليك', danger: true });
+    if (ok) {
+      if (chess) { try { const { rtdb } = await initFirebase(); const { ref, set } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js'); await set(ref(rtdb, `rooms/${currentCode}/gameState/answers/${me}`), 'resign'); } catch (e) {} }
+      await exitGameToWatch(currentCode);
+    }
+    return false;
+  }
+  return confirmLeave();                                                                                            // أي حالة تانية: اسأل عن الخروج من الغرفة
 }
 
 // نافذة تأكيد الخروج من الغرفة (بتتعرض مع زرار الخروج وزرار الرجوع)
@@ -522,20 +544,24 @@ function renderUI(root, data, myUid) {
   if (status !== 'playing' && pauseCtl) pauseCtl.setActive(false);
   if (status !== 'playing') { activeGameSpectator = false; content.style.pointerEvents = ''; showSpectBar(false); }
   // اللعبة خلصت: المتفرج بيرجع لاعب عادي
+  if (status !== 'playing') watchMode = false;
   if (status !== 'playing' && data.players?.[myUid]?.out) { watchMode = false; clearOut(currentCode); }
 
   // شاشة اللعب
   if (status === 'playing') {
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
     // دخلت في نص لعبة شغالة: مشاهد لحد اللعبة الجاية (نقاطي مش بتتأثر بالعبة دي)
-    if (!inRoster(data.meta, myUid) && !isHost) {
+    const lateWatch = !inRoster(data.meta, myUid) && !isHost && watchMode && SPECT_OK.has(data.meta.currentGameId);
+    if (!inRoster(data.meta, myUid) && !isHost && !lateWatch) {
       if (activeGameObj) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
-      content.innerHTML = `<div class="card center" style="margin-top:40px;"><div style="font-size:40px;">👀</div><h2 class="page-title" style="font-size:20px; margin:12px 0;">في لعبة شغالة دلوقتي</h2><p class="muted small">هتدخل اللعبة الجاية أول ما تخلص.</p><div class="spinner" style="margin:20px auto;"></div></div>`;
+      const canWatch = SPECT_OK.has(data.meta.currentGameId);
+      content.innerHTML = `<div class="card center" style="margin-top:40px;"><div style="font-size:40px;">👀</div><h2 class="page-title" style="font-size:20px; margin:12px 0;">في لعبة شغالة دلوقتي</h2><p class="muted small">هتدخل اللعبة الجاية أول ما تخلص.</p><div class="spinner" style="margin:20px auto;"></div>${canWatch ? '<button class="btn btn-secondary" id="late-watch" type="button" style="margin-top:6px;">👁 شاهد اللعبة</button>' : ''}</div>`;
+      content.querySelector('#late-watch')?.addEventListener('click', () => { watchMode = true; rerender(); });
       return;
     }
 
     // خرجت من اللعبة وبتتفرج (لسه في الغرفة والصوت شغال)
-    const outMe = !!data.players?.[myUid]?.out && !isHost;
+    const outMe = (!!data.players?.[myUid]?.out && !isHost) || lateWatch;
     if (outMe && !watchMode) {
       // خرجت من اللعبة: شاشة الغرفة مع "بيلعبوا دلوقتي" وزراري مشاهدة / انضمام
       if (activeGameObj) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
@@ -551,7 +577,7 @@ function renderUI(root, data, myUid) {
       if (activeGameObj && !activeGameSpectator) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
       activeGameSpectator = true;
       content.style.pointerEvents = 'none';
-      showSpectBar(true);
+      showSpectBar(true, lateWatch);
     } else {
       if (activeGameSpectator && activeGameObj) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
       activeGameSpectator = false;
