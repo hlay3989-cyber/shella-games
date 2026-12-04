@@ -7,6 +7,7 @@ import { initReqBanner } from './reqbanner.js';
 import { initCalls } from './callui.js';
 import { initStatus } from './friendstatus.js';
 import { initRoomChat } from './roomchat.js';
+import { tagMember } from './gate.js';
 import { startFriends, onFriendsChange, unreadCount, incomingCount } from './friends.js';
 
 const ICONS = {
@@ -86,6 +87,7 @@ export function initNav() {
     const av = document.getElementById('nav-avatar');
     if (av) av.innerHTML = (profile && profile.name) ? renderAvatar(profile, 'avatar-md') : '<span class="q">؟</span>';
     setPoints(profile);
+    if (profile && profile.name) tagMember(profile.name);
     if (profile && profile.name && !started) { started = true; startFriends(); }
   });
   paint(getCurrentScreen() || 'home');
