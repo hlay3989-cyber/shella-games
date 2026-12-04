@@ -5,6 +5,7 @@
 import { initFirebase } from '../firebase-config.js';
 import { getToolsRow } from './toolsbar.js';
 import { openMic, rebind, listOutputs, canPickOutput, watchAudio } from './audiodev.js';
+import { openRoute } from './audioroute.js';
 
 const DB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -269,7 +270,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
       '.vc-av .mb{position:absolute;right:-5px;bottom:-5px;width:18px;height:18px;border-radius:50%;background:#dc2626;border:2px solid #0f1220;font-size:10px;display:flex;align-items:center;justify-content:center;transform:scale(0);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}.vc-av.mute .mb{transform:scale(1)}',
       '.vc-av.mpulse{animation:vcMute .55s ease-out}@keyframes vcMute{0%{box-shadow:0 0 0 14px rgba(220,38,38,.6)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}',
       '.vc-av.out{animation:vcOut .25s ease-in both}@keyframes vcOut{to{opacity:0;transform:scale(.3)}}@keyframes vcIn{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}',
-      '.vc-q{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(30,35,60,.92);color:#fff;font-size:16px;cursor:pointer;margin-left:auto;transition:background .28s,transform .18s cubic-bezier(.34,1.56,.64,1)}.vc-q:active{transform:scale(.88)}.vc-q.off{background:#b91c1c;border-color:#f87171}.vc-q .vi{display:inline-block}.vc-q.pop .vi{animation:vcPop .38s cubic-bezier(.34,1.56,.64,1)}@keyframes vcPop{0%{transform:scale(.4) rotate(-25deg)}100%{transform:none}}',
+      '.vc-q{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(30,35,60,.92);color:#fff;font-size:16px;cursor:pointer;margin-left:auto;transition:background .28s,transform .18s cubic-bezier(.34,1.56,.64,1)}.vc-q:active{transform:scale(.88)}.vc-q.off{background:#b91c1c;border-color:#f87171}.vc-q .vi{display:inline-block}.vc-q.pop .vi{animation:vcPop .38s cubic-bezier(.34,1.56,.64,1)}.vc-d{font-size:22px;line-height:1;font-weight:900;padding:0 0 6px;margin-left:auto}.vc-d+.vc-q{margin-left:6px}@keyframes vcPop{0%{transform:scale(.4) rotate(-25deg)}100%{transform:none}}',
       '#vc-menu{position:fixed;z-index:9800;width:262px;background:#12162a;color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:10px;box-shadow:0 12px 40px rgba(0,0,0,.55);direction:rtl;max-height:70vh;overflow:auto;animation:vcMenu .28s cubic-bezier(.34,1.56,.64,1) both}#vc-menu.bye{animation:vcMenuOut .2s ease-in both}',
       '@keyframes vcMenu{from{opacity:0;transform:scale(.15)}to{opacity:1;transform:none}}@keyframes vcMenuOut{to{opacity:0;transform:scale(.15)}}',
       '.vm-h{display:flex;align-items:center;gap:8px;padding:2px 4px 8px;font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:6px}.vm-h .bk{margin-right:auto;background:none;border:0;color:#fff;font-size:18px;cursor:pointer}',
@@ -289,7 +290,9 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     els.wrap = document.createElement('div'); els.wrap.id = 'voice-bar';
     els.join = document.createElement('button'); els.join.className = 'vc-pill'; els.join.innerHTML = '<span>🎧</span><span class="jt">انضم للصوت</span>'; els.join.onclick = join;
     els.q = document.createElement('button'); els.q.className = 'vc-q'; els.q.innerHTML = '<span class="vi">🎤</span>'; els.q.style.display = 'none'; els.q.onclick = () => setMic(!micOn);
-    els.wrap.append(els.join, els.q); getToolsRow().appendChild(els.wrap); avs = {};
+    els.dots = document.createElement('button'); els.dots.className = 'vc-q vc-d'; els.dots.textContent = '⋯'; els.dots.style.display = 'none'; els.dots.setAttribute('aria-label', 'الصوت والسماعة');
+    els.dots.onclick = (e) => { e.stopPropagation(); openRoute({ getSink: () => sinkId, setSink: async (id) => { sinkId = id; await rebind(Object.values(peers).map(p => p.audio), sinkId); }, onRefresh: () => refreshAudio('manual') }); };
+    els.wrap.append(els.join, els.dots, els.q); getToolsRow().appendChild(els.wrap); avs = {};
   }
   function paint() {
     if (!ui || dead) return; build();
@@ -313,7 +316,7 @@ export function startVoice(code, { getUid, getPlayers, getHostUid, toast, ui = t
     Object.keys(avs).forEach(u => { if (!r[u]) { const a = avs[u]; delete avs[u]; a.classList.add('out'); setTimeout(() => a.remove(), 260); } });
     let prev = els.join; ids.forEach(u => { const a = avs[u]; if (a.previousElementSibling !== prev) els.wrap.insertBefore(a, prev.nextSibling); prev = a; });
     els.join.style.display = joined ? 'none' : 'flex'; els.join.querySelector('.jt').textContent = `انضم للصوت${Object.keys(voiceSet).length ? ` (${Object.keys(voiceSet).length})` : ''}`;
-    els.q.style.display = joined ? 'block' : 'none'; els.q.classList.toggle('off', !micOn || !!(vctl[me] || {}).mic);
+    els.q.style.display = joined ? 'block' : 'none'; els.dots.style.display = joined ? 'block' : 'none'; els.q.classList.toggle('off', !micOn || !!(vctl[me] || {}).mic);
     const ic = els.q.querySelector('.vi'), want = (!micOn || (vctl[me] || {}).mic) ? '🔇' : '🎤'; if (ic.textContent !== want) { ic.textContent = want; els.q.classList.remove('pop'); void els.q.offsetWidth; els.q.classList.add('pop'); }
     if (menu && menu.sync) menu.sync();
   }
