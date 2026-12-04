@@ -70,6 +70,27 @@ async function sfPick(pos, level) {
 }
 const sfLevelLocal = () => { try { return Number(localStorage.getItem('sf_lvl')) || 8; } catch (e) { return 8; } };
 // ===== SF-END =====
+// ===== مظهر + مستويات (إعدادات) =====
+const LV = [[2, 'طفل 👶'], [5, 'مبتدئ غلبان 🙂'], [8, 'متوسط 😐'], [11, 'ذكي 🧠'], [14, 'محترف 💪'], [17, 'أستاذ كبير 🎓'], [19, 'عبقري 🔥'], [20, 'وحش 👹']];
+const lvName = (n) => (LV.find(x => n <= x[0]) || LV[LV.length - 1])[1];
+const TMS = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60];
+const THEMES = [['purple', 'بنفسجي', '#f1eef9', '#6b5bb0'], ['green', 'أخضر', '#eeeed2', '#769656'], ['wood', 'خشب', '#f0d9b5', '#b58863'], ['blue', 'أزرق', '#dee3e6', '#8ca2ad'], ['dark', 'غامق', '#9aa0a6', '#4b5057']];
+const PCS = [['classic', 'كلاسيك', '#ffffff', '#14141c'], ['gold', 'ذهبي وأسود', '#ffd54a', '#1b1b1b'], ['ivory', 'عاجي وبني', '#fff3d6', '#5a3a1c'], ['ice', 'أزرق وأحمر', '#bfe3ff', '#b3202a']];
+const lk = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
+const lkSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const applyLook = (c) => { if (c) { c.dataset.th = lk('ch_th', 'purple'); c.dataset.pc = lk('ch_pc', 'classic'); } };
+const lookHtml = () => `<div class="ch-lk"><div class="small muted">شكل الرقعة (ليك إنت بس)</div><div class="ch-chips">${THEMES.map(t => `<button type="button" class="ch-chip ${lk('ch_th', 'purple') === t[0] ? 'on' : ''}" data-lt="${t[0]}"><i style="background:linear-gradient(90deg,${t[2]} 50%,${t[3]} 50%)"></i>${t[1]}</button>`).join('')}</div>
+  <div class="small muted" style="margin-top:6px">لون القطع (ليك إنت بس)</div><div class="ch-chips">${PCS.map(t => `<button type="button" class="ch-chip ${lk('ch_pc', 'classic') === t[0] ? 'on' : ''}" data-lp="${t[0]}"><i style="background:linear-gradient(90deg,${t[2]} 50%,${t[3]} 50%)"></i>${t[1]}</button>`).join('')}</div></div>`;
+function bindLook(root, c) {
+  root.querySelectorAll('[data-lt]').forEach(b => b.addEventListener('click', () => { lkSet('ch_th', b.dataset.lt); applyLook(c); root.querySelectorAll('[data-lt]').forEach(x => x.classList.toggle('on', x === b)); }));
+  root.querySelectorAll('[data-lp]').forEach(b => b.addEventListener('click', () => { lkSet('ch_pc', b.dataset.lp); applyLook(c); root.querySelectorAll('[data-lp]').forEach(x => x.classList.toggle('on', x === b)); }));
+}
+const lvHtml = (v) => `<div class="ch-ai"><span>🤖 قوة الذكاء الاصطناعي: <b class="ch-lvv">${v}</b> / 20 — <b class="ch-lvn">${lvName(v)}</b></span><input type="range" class="ch-lvr" min="1" max="20" step="1" value="${v}"></div>`;
+function bindLevel(root, onChange) {
+  const r = root.querySelector('.ch-lvr'); if (!r) return;
+  r.addEventListener('input', () => { root.querySelector('.ch-lvv').textContent = r.value; root.querySelector('.ch-lvn').textContent = lvName(Number(r.value)); });
+  r.addEventListener('change', () => { const v = Number(r.value); lkSet('sf_lvl', String(v)); onChange(v); });
+}
 const validState = (st) => !!(st && st.gid && st.phase && (st.phase === 'pick' || (st.board && st.white && st.black && st.clock)));
 const levelOf = (bot) => { const a = (resolveBot(bot).level || {}).acc || 0.65; return a < 0.55 ? 'easy' : a < 0.75 ? 'medium' : a < 0.88 ? 'hard' : 'genius'; };
 
@@ -81,16 +102,15 @@ export function createChess(roomCode, myUid, players, isHost) {
   const content = () => rootEl && rootEl.querySelector('#room-content');
   const sideUid = (st, t) => (t === 'w' ? st.white : st.black);
 
-  const startFields = (white, black) => { const pos = newPos(); return { phase: 'play', white, black, startedAt: now(), ...stateFields(pos), ply: 0, last: null, clock: { w: CLOCK_MS, b: CLOCK_MS }, turnStart: now(), hist: [posKey(pos)], check: null, result: null }; };
+  const startFields = (white, black, ms) => { const CLK = ms || CLOCK_MS; const pos = newPos(); return { phase: 'play', white, black, startedAt: now(), ...stateFields(pos), ply: 0, last: null, clock: { w: CLK, b: CLK }, turnStart: now(), hist: [posKey(pos)], check: null, result: null }; };
   async function startIfNeeded(stateRef, get, set) {
     const snap = await get(stateRef);
     if (snap.exists() && validState(snap.val())) return;
     const all = Object.values(players || kit.live).filter(p => p && p.uid);
     if (all.length < 2) return;
-    if (all.length > 2) { await set(stateRef, { gid: Date.now(), phase: 'pick', white: '', black: '' }); return; } // أكتر من اتنين: القائد يختار
     const humans = shuffle(all.filter(p => !p.isBot)), bots = shuffle(all.filter(p => p.isBot));
-    const two = shuffle(humans.concat(bots).slice(0, 2).map(p => p.uid));
-    await set(stateRef, { gid: Date.now(), ...startFields(two[0], two[1]) });
+    const two = all.length === 2 ? shuffle(humans.concat(bots).slice(0, 2).map(p => p.uid)) : ['', ''];
+    await set(stateRef, { gid: Date.now(), phase: 'pick', white: two[0], black: two[1], sf: sfLevelLocal(), tm: 10 });
   }
 
   // نقط الفوز/التعادل
@@ -189,7 +209,7 @@ export function createChess(roomCode, myUid, players, isHost) {
 
   function render() {
     const c = content(); if (!c || !state || !kit) return;
-    const st = state;
+    const st = state; applyLook(c);
     if (st.phase === 'pick') { renderPick(c, st); return; }
     if (pending && !pend(st)) pending = null;
     const myColor = colOf(st), flip = myColor === 'b';
@@ -199,6 +219,8 @@ export function createChess(roomCode, myUid, players, isHost) {
       const top = flip ? 'w' : 'b', bot = flip ? 'b' : 'w';
       const strip = (t, id) => `<div class="ch-strip" id="${id}"><span class="ch-dot"></span><span class="ch-nm"></span><span class="ch-clk" id="ch-clk-${t}">--:--</span></div>`;
       c.innerHTML = `<div class="card center ch-wrap">
+        <div class="ch-bar"><button type="button" class="ch-dots" id="ch-dots" aria-label="إعدادات">⋯</button></div>
+        <div class="ch-menu" id="ch-menu" hidden></div>
         ${strip(top, 'ch-top')}
         <div class="ch-cap" id="ch-cap-top"></div>
         <div class="ch-board" id="ch-board">${Array.from({ length: 64 }, (_, i) => { const sq = flip ? 63 - i : i; return `<button type="button" class="ch-sq ${((sq >> 3) + (sq & 7)) % 2 ? 'dk' : 'lt'}" data-s="${sq}"></button>`; }).join('')}</div>
@@ -206,7 +228,6 @@ export function createChess(roomCode, myUid, players, isHost) {
         <div class="ch-cap" id="ch-cap-bot"></div>
         <div id="ch-promo" class="ch-promo" hidden></div>
         <div id="ch-msg" class="ch-msg"></div>
-        <div class="ch-ai" id="ch-ai" hidden><span>🤖 قوة الذكاء الاصطناعي: <b id="ch-ai-v">8</b> / 20</span><input type="range" id="ch-ai-r" min="1" max="20" step="1"><span class="muted small" id="ch-ai-n"></span></div>
         <button class="btn btn-secondary btn-sm" id="ch-nopm" type="button" style="margin-top:6px" hidden>✖ إلغاء النقلة الاستباقية</button>
         <button class="btn btn-secondary btn-sm" id="ch-pgn" type="button" style="margin-top:6px" hidden>📋 انسخ اللعبة للمراجعة (PGN)</button>
         ${myColor ? '<button class="btn btn-secondary btn-sm" id="ch-resign" type="button" style="margin-top:6px">🏳️ استسلام</button>' : ''}
@@ -215,9 +236,15 @@ export function createChess(roomCode, myUid, players, isHost) {
       c.querySelector('#ch-board').addEventListener('contextmenu', (e) => { e.preventDefault(); premove = null; sel = null; render(); });
       c.querySelector('#ch-nopm').addEventListener('click', () => { premove = null; sel = null; render(); });
       c.querySelector('#ch-pgn').addEventListener('click', copyPgn);
-      const air = c.querySelector('#ch-ai-r');
-      air.addEventListener('input', () => { c.querySelector('#ch-ai-v').textContent = air.value; });
-      air.addEventListener('change', () => { const v = Number(air.value); try { localStorage.setItem('sf_lvl', String(v)); } catch (e) {} writeRoom(roomCode, { 'gameState/sf': v }).catch(() => {}); });
+      const menu = c.querySelector('#ch-menu');
+      c.querySelector('#ch-dots').addEventListener('click', () => {
+        if (!menu.hidden) { menu.hidden = true; return; }
+        const stN = state, hasBot = stN && [stN.white, stN.black].some(u => kit.live[u] && kit.live[u].isBot);
+        menu.innerHTML = `<div class="row justify-between"><b>⚙️ الإعدادات</b><button type="button" class="ch-x" id="ch-mx">✕</button></div>${lookHtml()}${hasBot && kit.amHost() ? lvHtml(Number(stN.sf) || sfLevelLocal()) + (sfDead ? '<div class="small muted">محرك احتياطي: Stockfish مش متحمّل</div>' : '') : ''}`;
+        menu.hidden = false; bindLook(menu, c);
+        bindLevel(menu, (v) => writeRoom(roomCode, { 'gameState/sf': v }).catch(() => {}));
+        menu.querySelector('#ch-mx').addEventListener('click', () => { menu.hidden = true; });
+      });
       const rs = c.querySelector('#ch-resign');
       if (rs) rs.addEventListener('click', async () => {
         if (!state || state.phase !== 'play') return;
@@ -263,14 +290,6 @@ export function createChess(roomCode, myUid, players, isHost) {
     } else msg.innerHTML = myTurn ? (st.check ? '<span style="color:var(--danger,#ef4444)">⚠️ كش! دورك</span>' : '🎯 دورك') : (myColor ? `<span class="muted">${premove ? 'نقلتك الاستباقية جاهزة ⚡' : 'مستني حركة الخصم...'}</span>` : '<span class="muted">👀 بتتفرج</span>');
     updateClocks();
     paintCaps(c, st, flip);
-    const ai = c.querySelector('#ch-ai');
-    if (ai) {
-      const hasBot = [st.white, st.black].some(u => kit.live[u] && kit.live[u].isBot);
-      ai.hidden = !(hasBot && kit.amHost() && st.phase === 'play');
-      const r = c.querySelector('#ch-ai-r');
-      if (r && document.activeElement !== r) { const v = Number(st.sf) || sfLevelLocal(); r.value = v; c.querySelector('#ch-ai-v').textContent = v; }
-      c.querySelector('#ch-ai-n').textContent = sfDead ? '(محرك احتياطي: Stockfish مش متحمّل)' : '';
-    }
     const npb = c.querySelector('#ch-nopm'); if (npb) npb.hidden = !premove;
     const pg = c.querySelector('#ch-pgn'); if (pg) pg.hidden = !st.mv;
   }
@@ -310,11 +329,17 @@ export function createChess(roomCode, myUid, players, isHost) {
   // القائد بيختار مين يلعب أبيض ومين أسود
   function renderPick(c, st) {
     const ppl = Object.values(kit.live).filter(p => p && p.uid), amHost = kit.amHost();
-    const sig = `k:${st.gid}:${st.white}:${st.black}:${ppl.map(p => p.uid).join(',')}:${amHost}`;
+    const sig = `k:${st.gid}:${st.white}:${st.black}:${st.sf}:${st.tm}:${ppl.map(p => p.uid).join(',')}:${amHost}`;
     if (c.dataset.sig === sig) return; c.dataset.sig = sig; builtKey = null;
-    const row = (p) => `<div class="row justify-between ch-pk"><span>${esc(p.name || 'لاعب')}${p.isBot ? ' 🤖' : ''}${p.uid === myUid ? ' (إنت)' : ''}</span>${amHost ? `<span><button type="button" class="ch-cb ${st.white === p.uid ? 'on' : ''}" data-u="${p.uid}" data-c="w">⚪</button><button type="button" class="ch-cb ${st.black === p.uid ? 'on' : ''}" data-u="${p.uid}" data-c="b">⚫</button></span>` : `<span>${st.white === p.uid ? '⚪ أبيض' : st.black === p.uid ? '⚫ أسود' : '👀'}</span>`}</div>`;
-    c.innerHTML = `<div class="card center"><h3 style="margin:0 0 6px">♟️ مين يلعب شطرنج؟</h3>${amHost ? '<p class="small muted">اختار لاعب للأبيض ولاعب للأسود، والباقي هيتفرجوا.</p>' : '<p class="small muted">القائد بيختار اللاعبين...</p>'}${ppl.map(row).join('')}
-      ${amHost ? '<button class="btn btn-secondary btn-sm" id="ch-rnd" type="button" style="margin-top:8px">🎲 اختيار عشوائي</button><button class="btn btn-primary btn-block" id="ch-go" type="button" style="margin-top:8px" ' + (st.white && st.black ? '' : 'disabled') + '>ابدأ اللعب</button>' : ''}</div>`;
+    const tm = Number(st.tm) || 10, sfv = Number(st.sf) || sfLevelLocal(), hasBot = ppl.some(p => p.isBot);
+    const row = (p) => `<div class="row justify-between ch-pk"><span>${esc(p.name || 'لاعب')}${p.isBot ? ' 🤖' : ''}${p.uid === myUid ? ' (إنت)' : ''}</span>${amHost ? `<span><button type="button" class="ch-cb ${st.white === p.uid ? 'on' : ''}" data-u="${p.uid}" data-c="w">⚪</button><button type="button" class="ch-cb ${st.black === p.uid ? 'on' : ''}" data-u="${p.uid}" data-c="b">⚫</button></span>` : `<span class="muted">${st.white === p.uid ? '⚪ أبيض' : st.black === p.uid ? '⚫ أسود' : '👀 متفرج'}</span>`}</div>`;
+    c.innerHTML = `<div class="card center"><h3 style="margin:0 0 6px">♟️ جهّز لعبة الشطرنج</h3>${amHost ? '<p class="small muted">اختار لاعب للأبيض ولاعب للأسود، والباقي هيتفرجوا.</p>' : '<p class="small muted">القائد بيجهز اللعبة...</p>'}${ppl.map(row).join('')}
+      ${amHost ? `<button class="btn btn-secondary btn-sm" id="ch-rnd" type="button" style="margin-top:8px">🎲 اختيار عشوائي</button>
+      ${hasBot ? lvHtml(sfv) : ''}
+      <div class="ch-tm"><span>⏱️ وقت كل لاعب:</span><button type="button" class="ch-st" id="ch-tm-" aria-label="أقل">−</button><b>${tm}</b> دقيقة<button type="button" class="ch-st" id="ch-tm+" aria-label="أكتر">+</button></div>` : ''}
+      <div id="ch-lkw">${lookHtml()}</div>
+      ${amHost ? '<button class="btn btn-primary btn-block" id="ch-go" type="button" style="margin-top:10px" ' + (st.white && st.black ? '' : 'disabled') + '>▶ ابدأ اللعب</button>' : ''}</div>`;
+    bindLook(c.querySelector('#ch-lkw'), c);
     if (!amHost) return;
     const w = (o) => writeRoom(roomCode, Object.fromEntries(Object.entries(o).map(([k, v]) => ['gameState/' + k, v])));
     c.querySelectorAll('.ch-cb').forEach(b => b.addEventListener('click', () => {
@@ -323,7 +348,11 @@ export function createChess(roomCode, myUid, players, isHost) {
       w({ white, black });
     }));
     c.querySelector('#ch-rnd').addEventListener('click', () => { const ids = shuffle(ppl.map(p => p.uid)); w({ white: ids[0], black: ids[1] }); });
-    c.querySelector('#ch-go').addEventListener('click', () => { if (state.white && state.black) w(startFields(state.white, state.black)); });
+    bindLevel(c, (v) => w({ sf: v }));
+    const step = (d) => { const i = Math.max(0, TMS.findIndex(x => x >= tm)); w({ tm: TMS[Math.max(0, Math.min(TMS.length - 1, i + d))] }); };
+    c.querySelector('#ch-tm-').addEventListener('click', () => step(-1));
+    c.querySelector('#ch-tm\\+').addEventListener('click', () => step(1));
+    c.querySelector('#ch-go').addEventListener('click', () => { if (state.white && state.black) w({ ...startFields(state.white, state.black, (Number(state.tm) || 10) * 60000) }); });
   }
 
   async function sendMove(f, t, p) {
