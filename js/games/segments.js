@@ -110,7 +110,8 @@ export function createSegments(roomCode, myUid, players, isHost) {
         <div class="row" style="gap:8px;justify-content:center"><button class="btn btn-secondary btn-sm" id="sg-rev-go" type="button">▶ اعرضها حرف حرف (بطيء)</button><button class="btn btn-secondary btn-sm" id="sg-rev-hide" type="button">🙈 اخفيها</button></div>`
         : `<div style="font-size:44px;margin:12px 0">🎧</div><div style="font-weight:800">اسمعوا القائد وخمّنوا الكلمة!</div><div class="muted small">قولوا إجابتكم بصوتكم</div>`;
     } else if (st.pic) body = `<div style="display:flex;justify-content:center;margin:8px 0">${picHtml(st.pic, { en: st.en, w: 220, h: 220, noName: true })}</div><div style="font-weight:800">${esc(st.show)}</div>`;
-    else if (st.type === 'quiz') body = `<div style="font-size:20px;font-weight:800;margin:10px 0;line-height:1.6">${esc(st.show)}</div>`;
+    else if (st.type === 'quiz') body = isJudge ? `<div class="muted small">اقرا السؤال بصوتك (إنت بس اللي شايفه):</div><div style="font-size:20px;font-weight:800;margin:10px 0;line-height:1.6">${esc(st.show)}</div>`
+      : `<div style="font-size:44px;margin:12px 0">🎧</div><div style="font-weight:800">اسمعوا السؤال من القائد!</div><div class="muted small">اضغطوا الجرس وجاوبوا بصوتكم</div>`;
     else if (st.type === 'artist') body = `<div class="muted">هات لي أغنية لـ</div><div class="sg-big">${esc(st.show)}</div>`;
     else body = `<div style="font-size:44px;margin:12px 0">🎧</div><div style="font-weight:800">اسمعوا كويس!</div>`;
     if (isJudge && st.type !== 'reverse') body += `<div class="sg-ans">🔒 الإجابة (إنت بس اللي شايفها): <b>${esc(st.ans)}</b>${st.extra ? `<div class="small muted">${esc(st.extra)}</div>` : ''}</div>`;
@@ -191,6 +192,9 @@ export function createSegments(roomCode, myUid, players, isHost) {
   return {
     async init(root, onEnd) {
       rootEl = root; onEndRef = onEnd;
+      if (!document.getElementById('sg-css')) { const st = document.createElement('style'); st.id = 'sg-css';
+        // الجرس عند القائد: بيطلع بنعومة، وبيختفي بسرعة لما يدّي نقطة
+        st.textContent = '.sg-pop{opacity:0;transition:transform .16s ease-in,opacity .14s ease-in}.sg-pop.on{opacity:1;transition:transform .45s cubic-bezier(.16,1,.3,1),opacity .2s}'; document.head.appendChild(st); }
       const c0 = content(); if (c0) c0.dataset.sig = '';
       kit = await openKit(roomCode, myUid, players, isHost, () => { render(); });
       const { rtdb } = await initFirebase();
