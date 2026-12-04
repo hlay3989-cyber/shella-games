@@ -247,6 +247,14 @@ export function createLiar(roomCode, myUid, players, isHost) {
     }).join('');
     return rows || '—';
   }
+  // الكشف: بيظهر الكروت اللي اتّدعى عليها بس. باقي الكروت بتفضل ضهر (مخفية)
+  function revealHtml(hand, claim) {
+    let i = 0, shown = 0;
+    const rows = Object.keys(claim || {}).map(k => { const t = Number(k.slice(1)), need = claim[k], n = cnt(hand, t); shown += n; const ok = n >= need, col = ok ? '#22c55e' : '#ef4444';
+      return `<span class="lr-hc" style="border-color:${col};">${card(t, { flip: 1, d: (i++) * 140 })}<span class="lr-n2">معاه ×${n} <span style="color:${col};font-weight:600;">(قال ${need})</span></span></span>`; }).join('');
+    const rest = Math.max(0, (hand.length || HAND) - shown);
+    return `${rows}<div class="small muted" style="margin-top:6px;">${back({ sm: 1 })} باقي كروته (×${rest}) مخفية</div>`;
+  }
   function ringHtml(st, showDice) {
     const ids = [...(st.order || []).filter(u => (st.alive || {})[u]), ...(st.out || []).slice().reverse()].filter(u => kit.live[u]);
     return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;">${ids.map(u => {
@@ -324,7 +332,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
         ${answered ? `<p class="center mt-md">${myAns.a === '1' ? '🤨 شكّيت' : '😏 صدّقت'} — مستني الباقيين...</p>` : `<div class="row mt-md" style="gap:8px;"><button class="btn btn-secondary lr-d" data-a="0" style="flex:1;font-size:17px;">😏 مصدّق</button><button class="btn btn-primary lr-d" data-a="1" style="flex:1;font-size:17px;background:#dc2626;">🤨 شك!</button></div><p class="small muted center mt-sm">لو شكيت وطلع صادق هتضرب نفسك، ولو طلع كدّاب هو اللي هيضرب!</p>`}</div>`;
     } else if (stage === 'reveal') {
       const r = st.reveal || {};
-      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">كروت ${nameOf(bid.uid)} اتكشفت:</h3><div>${handHtml(r.hand || [], bid.c, true)}</div>
+      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">الكروت اللي ${nameOf(bid.uid)} ادّعى عليها:</h3><div>${revealHtml(r.hand || [], bid.c)}</div>
         <p style="font-size:19px;">${r.ok ? `✅ ${nameOf(bid.uid)} كان صادق!` : `❌ ${nameOf(bid.uid)} كدّاب!`}</p>
         <p class="small">${(r.doubters || []).length ? `اللي شكّوا: ${(r.doubters).map(nameOf).join('، ')}<br>${r.ok ? 'كل واحد منهم هيضرب نفسه مرة 🔫' : `${nameOf(bid.uid)} هيضرب نفسه ${(r.doubters).length} مرة 🔫 (والشاكّين +${DOUBT_PTS})`}` : 'محدش شك.. محدش هيضرب 😮‍💨'}</p></div>`;
     } else if (stage === 'pre') {
