@@ -1,19 +1,26 @@
-// "كذّاب" (نسخة المسدس 🔫): كل لاعب معاه ٣ حبات نرد مخفية وشايف نرده بس. بالدور واحد "بيدّعي": "على الترابيزة (كل النرد) فيه ك نرد من رقم ر".
-// كل اللاعبين التانيين بيختاروا: "مصدّق" 😏 ولا "شك" 🤨. بعدين النرد كلها بتتكشف:
-//   • لو المدّعي صادق (العدد فعلاً ك أو أكتر): كل واحد شك فيه بيضغط على الزناد على نفسه مرة.
+// "كذّاب" (نسخة المسدس 🔫 بالكروت): كل لاعب بيتوزّع عليه ٩ كروت (٦ أنواع، والنوع ممكن يتكرر) وشايف كروته هو بس.
+// بالدور واحد "بيدّعي" على كروته هو: "معايا كارتين 👑 وكارت 💎" (أي تشكيلة، وممكن يكدب أو يصدق).
+// كل اللاعبين التانيين بيختاروا: "مصدّق" 😏 ولا "شك" 🤨. بعدين كروت المدّعي بتتكشف:
+//   • لو المدّعي صادق (معاه فعلاً الكروت اللي قالها أو أكتر): كل واحد شك فيه بيضغط على الزناد على نفسه مرة.
 //   • لو المدّعي كدّاب: هو اللي بيضغط على الزناد على نفسه بعدد اللي شكوا فيه (مرة لكل واحد).
 //   • لو محدش شك: محدش بيضرب.
-// كل لاعب معاه مسدس بـ٦ خانات وفيها طلقة واحدة بس في مكان مجهول، وكل ضغطة بتقرّب للطلقة. اللي بتجيله الطلقة بيطلع من اللعبة 💀. آخر واحد عايش يكسب.
+// كل لاعب معاه مسدس بـ٦ خانات وفيها طلقة واحدة بس، ومش هتيجي في أول ضغطتين (يعني محدش بيخرج من أول ضربة)، وكل ضغطة بتقرّب للطلقة.
 // كل لاعب معاه كارت واحد بس: 🛡️ حماية. بيستخدمه مرة واحدة لما يكون عليه الدور يضرب، والضغطة دي ما تتحسبش عليه.
-// النقاط: الشاك الصح (كان المدّعي كدّاب) +٥. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل (الأخير اللي عايش الأول). أقصى مدة حوالي ٤ دقايق ونص.
-// ملحوظة: النرد ومكان الطلقة بيتخزنوا في قاعدة البيانات (مخفيين في الشاشة بس)، فمحدش يفتح أدوات المتصفح عشان يغش 😉.
+// النقاط: الشاك الصح (كان المدّعي كدّاب) +٥. آخر اللعبة: +٣٠/+٢٠/+١٠ للتلاتة الأوائل (الأخير اللي عايش الأول).
+// ملحوظة: الكروت ومكان الطلقة بيتخزنوا في قاعدة البيانات (مخفيين في الشاشة بس)، فمحدش يفتح أدوات المتصفح عشان يغش 😉.
 import { initFirebase } from '../firebase-config.js';
 import { resolveBot } from '../bots/personalities.js';
 import { botsReact } from '../bots/engine.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
-const DICE = 3, INTRO_MS = 5000, BID_MS = 16000, DOUBT_MS = 9000, REVEAL_MS = 6000, PRE_MS = 7000, PULL_MS = 4800, REDIR_MS = 9000, FINAL_MS = 9000, MAX_GAME_MS = 270000, DOUBT_PTS = 5;
-const FACE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+const HAND = 9, INTRO_MS = 5000, BID_MS = 16000, DOUBT_MS = 9000, REVEAL_MS = 6000, PRE_MS = 7000, PULL_MS = 4800, REDIR_MS = 9000, FINAL_MS = 9000, MAX_GAME_MS = 270000, DOUBT_PTS = 5;
+const FACE = ['', '👑', '💎', '🔥', '🌙', '⭐', '🍀'];
+const TNAME = ['', 'الملك', 'الألماس', 'النار', 'القمر', 'النجمة', 'البرسيم'];
+const cnt = (hand, t) => (hand || []).filter(x => x === t).length;
+const encBid = (c) => Object.entries(c).filter(([, v]) => v > 0).map(([k, v]) => `${k}:${v}`).join(',');
+const decBid = (str) => { const c = {}; String(str || '').split(',').forEach(p => { const [k, v] = p.split(':'); const t = Number(k), n = Number(v); if (Number.isInteger(t) && t >= 1 && t <= 6 && Number.isInteger(n) && n >= 1 && n <= HAND) c['t' + t] = n; }); const tot = Object.values(c).reduce((x, y) => x + y, 0); return tot >= 1 && tot <= HAND ? c : null; };
+const bidTxt = (c) => Object.entries(c || {}).map(([k, v]) => `${v} × ${FACE[Number(k.slice(1))]}`).join('  +  ');
+const bidOk = (hand, c) => Object.entries(c || {}).every(([k, v]) => cnt(hand, Number(k.slice(1))) >= v);
 const CARD = { skip: ['🛡️', 'حماية', 'تحميك من ضغطة زناد واحدة (مرة واحدة بس)'] };
 const roll = (n) => Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
 const parse = (raw) => { const p = String(raw || '').split('|'); const s = Number(p[0]); if (!p[0] || isNaN(s)) return null; return { s, type: p[1] || '', a: p[2], b: p[3] }; };
@@ -37,20 +44,19 @@ function cylSvg(animate, pulls) {
 export function createLiar(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
   let busy = false, endedGid = null, procKey = ''; const botMem = {};
-  let selQ = 1, selF = 1, selS = -1, pullTimer = null;
+  let selC = {}, selS = -1, pullTimer = null;
   const content = () => rootEl && rootEl.querySelector('#room-content');
   const G = (o) => { const r = {}; Object.entries(o).forEach(([k, v]) => { r[`gameState/${k}`] = v; }); return r; };
   const nameOf = (u) => esc((kit.live[u] || {}).name || 'لاعب');
   const presentIds = () => new Set(kit.participants().map(p => p.uid));
   const aliveList = (st) => (st.order || []).filter(u => (st.alive || {})[u]);
-  const totalDice = (st) => aliveList(st).length * DICE;
   const cardsOf = (st, u) => ((st.cards || {})[u]) || {};
 
   async function startIfNeeded(stateRef, get, set) {
     const snap = await get(stateRef); if (snap.exists()) return;
     const ids = shuffle([...new Set([...Object.values(players || {}), ...kit.participants()].filter(p => p && p.uid).map(p => p.uid))]);
     const alive = {}, gun = {}, cards = {}, dice = {};
-    ids.forEach(u => { alive[u] = true; gun[u] = { pos: Math.floor(Math.random() * 6), n: 0 }; cards[u] = { skip: 1 }; dice[u] = roll(DICE); });
+    ids.forEach(u => { alive[u] = true; gun[u] = { pos: 2 + Math.floor(Math.random() * 4), n: 0 }; cards[u] = { skip: 1 }; dice[u] = roll(HAND); });
     await set(stateRef, { gid: Date.now(), phase: 'play', stage: 'intro', s: 1, round: 1, startedAt: now(), startCount: ids.length, order: ids, alive, gun, cards, dice, turn: ids[0], at: now(), stageEnds: now() + INTRO_MS, out: null });
   }
 
@@ -76,7 +82,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
       if (st.startCount >= 2) { bonus = {}; ranking.slice(0, 3).forEach((u, i) => { bonus[u] = END_BONUS[i]; if (kit.live[u]) up[`players/${u}/score`] = (Number(up[`players/${u}/score`] !== undefined ? up[`players/${u}/score`] : kit.live[u].score) || 0) + END_BONUS[i]; }); }
       return { ...up, ...G({ alive: al, out: o.length ? o : null, phase: 'final', ranking, bonus, finalEnds: now() + FINAL_MS, s: st.s + 1 }) };
     }
-    const dice = {}; left.forEach(u => { dice[u] = roll(DICE); });
+    const dice = {}; left.forEach(u => { dice[u] = roll(HAND); });
     return { ...up, ...G({ alive: al, out: o.length ? o : null, dice, round: st.round + 1, stage: 'bid', turn: nextAliveAfter(st, st.bid ? st.bid.uid : st.turn, al), bid: null, doubters: null, queue: null, qi: null, shooter: null, res: null, reveal: null, answers: null, at: now(), stageEnds: now() + BID_MS, s: st.s + 1 }) };
   }
 
@@ -90,17 +96,27 @@ export function createLiar(roomCode, myUid, players, isHost) {
     return now() >= m.at ? m.v : null;
   }
   function botBid(st, u) {
-    const mine = st.dice[u] || [], total = totalDice(st), others = total - mine.length;
-    const cnt = [0, 0, 0, 0, 0, 0, 0]; mine.forEach(d => cnt[d]++);
-    let f = 1; for (let i = 1; i <= 6; i++) if (cnt[i] > cnt[f]) f = i;
-    let q = Math.round(cnt[f] + others / 6 + (Math.random() < 0.4 ? 1 : 0) - (Math.random() < 0.2 ? 1 : 0));
-    q = Math.max(1, Math.min(total, q)); return { s: st.s, type: 'B', a: String(q), b: String(f) };
+    const mine = st.dice[u] || [], have = {}; for (let t = 1; t <= 6; t++) if (cnt(mine, t)) have[t] = cnt(mine, t);
+    const types = Object.keys(have).sort((a, b) => have[b] - have[a]);
+    const c = {}; const r = Math.random();
+    const k = r < 0.55 ? 1 : r < 0.9 ? 2 : 3;                        // كام نوع هيدّعي عليه
+    types.slice(0, k).forEach(t => { c['t' + t] = Math.max(1, have[t] - (Math.random() < 0.3 ? 1 : 0)); });
+    if (Math.random() < 0.38) {                                      // كدبة: يزوّد رقم أو يجيب نوع مش معاه
+      const keys = Object.keys(c);
+      if (keys.length && Math.random() < 0.6) c[keys[0]] += 1; else { const miss = [1, 2, 3, 4, 5, 6].filter(t => !have[t]); if (miss.length) c['t' + miss[Math.floor(Math.random() * miss.length)]] = 1; }
+    }
+    if (!Object.keys(c).length) c.t1 = 1;
+    let tot = Object.values(c).reduce((x, y) => x + y, 0); while (tot > HAND) { const kk = Object.keys(c)[0]; c[kk]--; tot--; if (!c[kk]) delete c[kk]; }
+    return { s: st.s, type: 'B', a: encBid(Object.fromEntries(Object.entries(c).map(([kk, v]) => [kk.slice(1), v]))) };
   }
   function botDoubt(st, u) {
-    const mine = st.dice[u] || [], bid = st.bid, others = totalDice(st) - mine.length;
-    const have = mine.filter(d => d === bid.f).length, p = binomGE(others, bid.q - have);
-    const { personality } = resolveBot(kit.live[u]); const thr = 0.38 + (personality.risk || 0) * 0.1;
-    return { s: st.s, type: 'D', a: (p < thr || (p < 0.55 && Math.random() < 0.3)) ? '1' : '0' };
+    // احتمال إن كروت المدّعي (٩ كروت من ٦ أنواع) فيها الكلام ده
+    const c = st.bid.c || {}; let p = 1; Object.values(c).forEach(v => { p *= binomGE(HAND, v); });
+    const tot = Object.values(c).reduce((x, y) => x + y, 0); if (tot > HAND) p = 0;
+    const mine = st.dice[u] || [];   // كروتي أنا مش بتأثر على كروت التاني، بس بنقلّل احتمال التكرار شوية لو عندي كتير من النوع
+    Object.keys(c).forEach(k => { if (cnt(mine, Number(k.slice(1))) >= 4) p *= 0.85; });
+    const { personality } = resolveBot(kit.live[u]); const thr = 0.28 + (personality.risk || 0) * 0.1;
+    return { s: st.s, type: 'D', a: (p < thr || (p < 0.5 && Math.random() < 0.25)) ? '1' : '0' };
   }
 
   // القائد بيطبّق الحركات. كل حركة مربوطة برقم الخطوة s، والمعالجة بتتعمل مرة بس لكل خطوة (procKey).
@@ -112,24 +128,24 @@ export function createLiar(roomCode, myUid, players, isHost) {
 
     if (stage === 'intro') { if (stageDone) up = G({ stage: 'bid', at: t, stageEnds: t + BID_MS, s: s + 1 }); }
     else if (stage === 'bid') {
-      const u = st.turn, total = totalDice(st);
+      const u = st.turn;
       if (!alive[u] || !present.has(u)) { up = roundEnd(st, alive, st.out || [], {}, G({})); up = { ...up, ...G({ s: s + 1 }) }; }
       else {
-        const a = inp(st, u, () => botBid(st, u)); let q = null, f = null;
-        if (a && a.type === 'B') { q = Number(a.a); f = Number(a.b); if (!(Number.isInteger(q) && Number.isInteger(f) && q >= 1 && q <= total && f >= 1 && f <= 6)) { q = null; } }
-        if (q === null && stageDone) { q = Math.max(1, Math.round(total / 6 + Math.random() * 2)); f = 1 + Math.floor(Math.random() * 6); }
-        if (q !== null) up = G({ bid: { uid: u, q, f }, stage: 'doubt', doubters: null, answers: null, at: t, stageEnds: t + DOUBT_MS, s: s + 1 });
+        const a = inp(st, u, () => botBid(st, u)); let c = null;
+        if (a && a.type === 'B') c = decBid(a.a);
+        if (c === null && stageDone) { const h = st.dice[u] || []; const t = h.length ? h[Math.floor(Math.random() * h.length)] : 1; c = { ['t' + t]: 1 }; }
+        if (c !== null) up = G({ bid: { uid: u, c }, stage: 'doubt', doubters: null, answers: null, at: t, stageEnds: t + DOUBT_MS, s: s + 1 });
       }
     } else if (stage === 'doubt') {
       const voters = aliveList(st).filter(u => u !== st.bid.uid && present.has(u));
       const ans = {}; voters.forEach(u => { const a = inp(st, u, () => botDoubt(st, u)); if (a && a.type === 'D') ans[u] = a.a === '1'; });
       if (voters.every(u => ans[u] !== undefined) || stageDone) {
         const doubters = voters.filter(u => ans[u]);
-        const actual = aliveList(st).reduce((n, u) => n + (st.dice[u] || []).filter(d => d === st.bid.f).length, 0);
-        const ok = actual >= st.bid.q;
+        const hand = (st.dice[st.bid.uid] || []).slice();
+        const ok = bidOk(hand, st.bid.c);
         const queue = !doubters.length ? [] : (ok ? doubters : doubters.map(() => st.bid.uid));
         const add = {}; if (!ok) doubters.forEach(u => { add[u] = DOUBT_PTS; });
-        up = G({ stage: 'reveal', reveal: { actual, ok, doubters }, queue, qi: 0, at: t, stageEnds: t + REVEAL_MS, s: s + 1, answers: null });
+        up = G({ stage: 'reveal', reveal: { hand, ok, doubters }, queue, qi: 0, at: t, stageEnds: t + REVEAL_MS, s: s + 1, answers: null });
         Object.entries(add).forEach(([u, p]) => { if (kit.live[u]) up[`players/${u}/score`] = (Number(kit.live[u].score) || 0) + p; });
         const b = kit.live[st.bid.uid]; if (b && b.isBot && Math.random() < 0.6) setTimeout(() => botsReact(roomCode, { [b.uid]: b }, ok ? 'got_right' : 'got_wrong', 1), 1500);
       }
@@ -207,12 +223,22 @@ export function createLiar(roomCode, myUid, players, isHost) {
   function refreshLive() { const r = rootEl && rootEl.querySelector('#lr-rank'); if (r && kit) r.innerHTML = rankingHtml(kit, myUid); }
   async function send(val) { const { rtdb } = await initFirebase(); const { ref, set } = await import(DB); await set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), val); }
 
+  // كروت اللاعب (مجمّعة بالنوع). لو فيه ادّعاء بنلوّن: أخضر = موجود، أحمر = ناقص
+  function handHtml(hand, claim) {
+    const rows = [1, 2, 3, 4, 5, 6].map(t => {
+      const n = cnt(hand, t), need = claim ? (claim['t' + t] || 0) : 0; if (!n && !need) return '';
+      const bad = need && n < need, good = need && n >= need;
+      return `<span style="display:inline-flex;align-items:center;gap:2px;margin:2px;padding:2px 6px;border-radius:8px;border:2px solid ${bad ? '#ef4444' : good ? '#22c55e' : 'var(--border,#2a3352)'};"><span style="font-size:20px;">${FACE[t]}</span><b>×${n}</b>${need ? `<span class="small" style="color:${bad ? '#ef4444' : '#22c55e'}">(قال ${need})</span>` : ''}</span>`;
+    }).join('');
+    return rows || '—';
+  }
   function ringHtml(st, showDice) {
     const ids = [...(st.order || []).filter(u => (st.alive || {})[u]), ...(st.out || []).slice().reverse()].filter(u => kit.live[u]);
     return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;">${ids.map(u => {
       const al = (st.alive || {})[u], me = u === myUid, g = (st.gun || {})[u] || { n: 0 };
       const d = (st.dice || {})[u] || [];
-      const diceTxt = !al ? '💀' : (me || showDice) ? d.map(x => `<span style="font-size:22px;${showDice && st.bid && x === st.bid.f ? 'background:#f59e0b;border-radius:6px;color:#000;' : ''}">${FACE[x]}</span>`).join('') : '🎲🎲🎲';
+      const hideN = d.length || HAND;
+      const diceTxt = !al ? '💀' : me ? handHtml(d, null) : (showDice && st.bid && st.bid.uid === u) ? handHtml(d, st.bid.c) : `<span style="font-size:18px;letter-spacing:-4px;">${'🂠'.repeat(Math.min(hideN, 5))}</span><span class="small muted"> ×${hideN}</span>`;
       return `<div style="text-align:center;padding:6px;border-radius:12px;${u === st.turn && st.stage === 'bid' ? 'border:2px solid var(--primary);' : 'border:1px solid var(--border,#2a3352);'}${al ? '' : 'opacity:.45;'}">
         <div class="small">${esc((kit.live[u] || {}).name || 'لاعب')}${me ? ' (إنت)' : ''}</div>
         <div style="margin:3px 0;min-height:28px;">${diceTxt}</div>
@@ -234,20 +260,21 @@ export function createLiar(roomCode, myUid, players, isHost) {
     const sig = `p:${st.gid}:${s}:${answered ? myAns.type + myAns.a : ''}:${Object.keys(st.alive || {}).filter(u => st.alive[u]).length}`;
     if (c.dataset.sig === sig) return;
     c.dataset.sig = sig; if (pullTimer) { clearTimeout(pullTimer); pullTimer = null; }
-    if (selS !== st.round) { selS = st.round; selQ = 1; selF = 1; }
-    const total = totalDice(st);
+    if (selS !== st.round) { selS = st.round; selC = {}; }
     let panel = '';
-    const claim = bid ? `<div style="font-size:20px;"><strong>${nameOf(bid.uid)}</strong> بيقول: فيه <strong>${bid.q}</strong> × <span style="font-size:30px;">${FACE[bid.f]}</span></div><div class="small muted">(على الترابيزة كلها: ${total} حبة نرد)</div>` : '';
+    const claim = bid ? `<div style="font-size:19px;"><strong>${nameOf(bid.uid)}</strong> بيقول إن معاه:</div><div style="font-size:26px;margin:6px 0;">${esc(bidTxt(bid.c))}</div><div class="small muted">(من ${HAND} كروت معاه)</div>` : '';
     if (stage === 'intro') {
       panel = `<div class="card center"><h3>🔫 بيحطوا الطلقة في المسدسات...</h3><p class="small muted">كل مسدس فيه ٦ خانات وطلقة واحدة بس، ومحدش يعرف مكانها!</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:8px;">${(st.order || []).filter(u => kit.live[u]).map(u => `<div>${cylSvg(true)}<div class="small">${nameOf(u)}</div></div>`).join('')}</div></div>`;
     } else if (stage === 'bid') {
       if (st.turn === me && myA) {
-        panel = `<div class="card" style="border:2px solid var(--primary);"><div style="font-weight:700;">🎤 دورك تدّعي! (إنت شايف نردك بس)</div>
-          <div class="small muted mt-sm">العدد (من ${total} حبة نرد)</div>
-          <div class="row" style="gap:8px;align-items:center;justify-content:center;margin:6px 0;"><button class="btn btn-secondary" id="lr-m">−</button><strong id="lr-q" style="font-size:28px;min-width:40px;text-align:center;">${selQ}</strong><button class="btn btn-secondary" id="lr-p">+</button></div>
-          <div class="small muted">الرقم</div><div class="row" style="gap:6px;justify-content:center;margin-top:6px;flex-wrap:wrap;">${[1, 2, 3, 4, 5, 6].map(f => `<button class="btn btn-secondary lr-f" data-f="${f}" style="font-size:26px;padding:4px 10px;${selF === f ? 'background:var(--primary);color:#fff;' : ''}">${FACE[f]}</button>`).join('')}</div>
-          <button class="btn btn-primary btn-block mt-md" id="lr-bid">ادّعي!</button></div>`;
+        const mine = st.dice[me] || [];
+        panel = `<div class="card" style="border:2px solid var(--primary);"><div style="font-weight:700;">🎤 دورك تدّعي! (إنت شايف كروتك بس)</div>
+          <div class="small muted mt-sm">كروتك: ${handHtml(mine, null)}</div>
+          <div class="small muted mt-sm">قول إيه اللي معاك (ممكن تصدق أو تكدب، واختار أي تشكيلة):</div>
+          <div class="stack" style="gap:6px;margin-top:6px;">${[1, 2, 3, 4, 5, 6].map(t => `<div class="row justify-between" style="align-items:center;"><span style="font-size:24px;">${FACE[t]} <span class="small muted">${TNAME[t]}</span></span><span class="row" style="gap:8px;align-items:center;"><button class="btn btn-secondary lr-mm" data-t="${t}" type="button">−</button><strong class="lr-n" data-t="${t}" style="min-width:26px;text-align:center;font-size:20px;">${selC['t' + t] || 0}</strong><button class="btn btn-secondary lr-pp" data-t="${t}" type="button">+</button></span></div>`).join('')}</div>
+          <div class="small muted center mt-sm" id="lr-sum"></div>
+          <button class="btn btn-primary btn-block mt-md" id="lr-bid" type="button">ادّعي!</button></div>`;
       } else panel = `<div class="card center muted">🎤 ${nameOf(st.turn)} بيدّعي...</div>`;
     } else if (stage === 'doubt') {
       if (me === bid.uid) panel = `<div class="card center">${claim}<p class="muted mt-sm">اللاعبين بيقرروا يصدّقوك ولا يشكّوا فيك... 😬</p></div>`;
@@ -256,7 +283,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
         ${answered ? `<p class="center mt-md">${myAns.a === '1' ? '🤨 شكّيت' : '😏 صدّقت'} — مستني الباقيين...</p>` : `<div class="row mt-md" style="gap:8px;"><button class="btn btn-secondary lr-d" data-a="0" style="flex:1;font-size:17px;">😏 مصدّق</button><button class="btn btn-primary lr-d" data-a="1" style="flex:1;font-size:17px;background:#dc2626;">🤨 شك!</button></div><p class="small muted center mt-sm">لو شكيت وطلع صادق هتضرب نفسك، ولو طلع كدّاب هو اللي هيضرب!</p>`}</div>`;
     } else if (stage === 'reveal') {
       const r = st.reveal || {};
-      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">النرد كلها اتكشفت: فيه <strong>${r.actual}</strong> × ${FACE[bid.f]}</h3>
+      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">كروت ${nameOf(bid.uid)} اتكشفت:</h3><div>${handHtml(r.hand || [], bid.c)}</div>
         <p style="font-size:19px;">${r.ok ? `✅ ${nameOf(bid.uid)} كان صادق!` : `❌ ${nameOf(bid.uid)} كدّاب!`}</p>
         <p class="small">${(r.doubters || []).length ? `اللي شكّوا: ${(r.doubters).map(nameOf).join('، ')}<br>${r.ok ? 'كل واحد منهم هيضرب نفسه مرة 🔫' : `${nameOf(bid.uid)} هيضرب نفسه ${(r.doubters).length} مرة 🔫 (والشاكّين +${DOUBT_PTS})`}` : 'محدش شك.. محدش هيضرب 😮‍💨'}</p></div>`;
     } else if (stage === 'pre') {
@@ -281,12 +308,15 @@ export function createLiar(roomCode, myUid, players, isHost) {
       const el = c.querySelector('#lr-res'); const wait = Math.max(0, 2300 - (now() - (st.at || now())));
       pullTimer = setTimeout(() => { if (!el) return; if (st.res === 'bang') { el.textContent = '💥 بانج!!'; el.style.color = '#ef4444'; const p = c.querySelector('#lr-pull'); if (p) p.classList.add('lr-bang'); } else { el.textContent = '😮‍💨 كليك.. فاضية'; el.style.color = '#22c55e'; } }, wait);
     }
-    const q = c.querySelector('#lr-q');
-    if (q) {
-      c.querySelector('#lr-m').addEventListener('click', () => { selQ = Math.max(1, selQ - 1); q.textContent = selQ; });
-      c.querySelector('#lr-p').addEventListener('click', () => { selQ = Math.min(total, selQ + 1); q.textContent = selQ; });
-      c.querySelectorAll('.lr-f').forEach(b => b.addEventListener('click', () => { selF = Number(b.dataset.f); c.querySelectorAll('.lr-f').forEach(x => { x.style.background = x === b ? 'var(--primary)' : ''; x.style.color = x === b ? '#fff' : ''; }); }));
-      c.querySelector('#lr-bid').addEventListener('click', (e) => { e.target.disabled = true; send(`${s}|B|${selQ}|${selF}`); });
+    const bidBtn = c.querySelector('#lr-bid');
+    if (bidBtn) {
+      const sumEl = c.querySelector('#lr-sum');
+      const paint = () => { const tot = Object.values(selC).reduce((x, y) => x + y, 0); sumEl.textContent = tot ? `بتدّعي على ${tot} ${tot === 1 ? 'كارت' : 'كروت'}: ${bidTxt(selC)}` : 'اختار كارت واحد على الأقل'; bidBtn.disabled = !tot;
+        c.querySelectorAll('.lr-n').forEach(e => { e.textContent = selC['t' + e.dataset.t] || 0; }); };
+      c.querySelectorAll('.lr-pp').forEach(b => b.addEventListener('click', () => { const tot = Object.values(selC).reduce((x, y) => x + y, 0); if (tot >= HAND) return; selC['t' + b.dataset.t] = (selC['t' + b.dataset.t] || 0) + 1; paint(); }));
+      c.querySelectorAll('.lr-mm').forEach(b => b.addEventListener('click', () => { const k = 't' + b.dataset.t; if (selC[k]) { selC[k]--; if (!selC[k]) delete selC[k]; } paint(); }));
+      paint();
+      bidBtn.addEventListener('click', (e) => { e.target.disabled = true; send(`${s}|B|${encBid(Object.fromEntries(Object.entries(selC).map(([k, v]) => [k.slice(1), v])))}`); });
     }
     c.querySelectorAll('.lr-d').forEach(b => b.addEventListener('click', () => { c.querySelectorAll('.lr-d').forEach(x => { x.disabled = true; }); send(`${s}|D|${b.dataset.a}`); }));
     c.querySelectorAll('.lr-c').forEach(b => b.addEventListener('click', () => { c.querySelectorAll('.lr-c').forEach(x => { x.disabled = true; }); send(`${s}|${b.dataset.k === 'N' ? 'N' : 'C|' + b.dataset.k}`); }));

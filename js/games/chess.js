@@ -18,6 +18,7 @@ export function createChess(roomCode, myUid, players, isHost) {
   let kit = null, unsub = null, ticker = null, state = null, rootEl = null, onEndRef = null;
   let busy = false, endedGid = null, botMem = {};
   let sel = null, promo = null, builtKey = null;
+  let pending = null, premove = null, drag = null, prevBoard = null, skipAnim = false;
   const content = () => rootEl && rootEl.querySelector('#room-content');
   const sideUid = (st, t) => (t === 'w' ? st.white : st.black);
 
@@ -98,18 +99,40 @@ export function createChess(roomCode, myUid, players, isHost) {
   function clockOf(st, t) { return (st.clock[t] || 0) - (st.phase === 'play' && st.turn === t ? now() - st.turnStart : 0); }
   function updateClocks() {
     if (!rootEl || !state || !state.clock) return;
+    if (pending && !pend(state)) { pending = null; render(); }
     ['w', 'b'].forEach((t) => { const el = rootEl.querySelector(`#ch-clk-${t}`); if (el) { const v = clockOf(state, t); el.textContent = fmtClock(v); el.classList.toggle('low', v < 30000); } });
   }
   const nameOf = (u) => esc((kit.live[u] || {}).name || 'لاعب');
+
+  const colOf = (st) => (myUid === st.white ? 'w' : myUid === st.black ? 'b' : null);
+  const isMine = (p, col) => p && p !== '.' && ((p === p.toUpperCase()) === (col === 'w'));
+  const pend = (st) => !!(pending && pending.ply === st.ply && Date.now() - pending.at < 3000);
+  const boardOf = (st) => (pend(st) ? pending.board : st.board);
+  // الحركات المتاحة: قانونية لو دوري، أو "نقلة استباقية" (premove) لو لسه مش دوري
+  function movesNow(st, col) {
+    const pos = posFromState(st), wait = pend(st);
+    if (wait) pos.b = pending.board.split('');
+    if (st.turn === col && !wait) return { mv: legalMoves(pos), pre: false };
+    return { mv: legalMoves({ ...pos, turn: col, ep: -1 }), pre: true };
+  }
+  function glide(f, t) {   // تحريك القطعة من مكانها القديم للجديد بنعومة
+    const c = content(); if (!c) return;
+    const a = c.querySelector(`.ch-sq[data-s="${f}"]`), b = c.querySelector(`.ch-sq[data-s="${t}"]`), pc = b && b.querySelector('.ch-pc');
+    if (!a || !pc) return;
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    pc.style.transition = 'none'; pc.style.transform = `translate(${ra.left - rb.left}px,${ra.top - rb.top}px)`;
+    void pc.offsetWidth; pc.style.transition = 'transform .17s ease-out'; pc.style.transform = '';
+  }
 
   function render() {
     const c = content(); if (!c || !state || !kit) return;
     const st = state;
     if (st.phase === 'pick') { renderPick(c, st); return; }
-    const myColor = myUid === st.white ? 'w' : myUid === st.black ? 'b' : null, flip = myColor === 'b';
+    if (pending && !pend(st)) pending = null;
+    const myColor = colOf(st), flip = myColor === 'b';
     const bk = `${st.gid}:${flip}`;
     if (builtKey !== bk || c.dataset.sig !== `c:${st.gid}`) {
-      builtKey = bk; c.dataset.sig = `c:${st.gid}`; sel = null; promo = null;
+      builtKey = bk; c.dataset.sig = `c:${st.gid}`; sel = null; promo = null; premove = null; pending = null; prevBoard = null;
       const top = flip ? 'w' : 'b', bot = flip ? 'b' : 'w';
       const strip = (t, id) => `<div class="ch-strip" id="${id}"><span class="ch-dot"></span><span class="ch-nm"></span><span class="ch-clk" id="ch-clk-${t}">--:--</span></div>`;
       c.innerHTML = `<div class="card center ch-wrap">
@@ -120,7 +143,8 @@ export function createChess(roomCode, myUid, players, isHost) {
         <div id="ch-msg" class="ch-msg"></div>
         ${myColor ? '<button class="btn btn-secondary btn-sm" id="ch-resign" type="button" style="margin-top:6px">🏳️ استسلام</button>' : ''}
       </div>`;
-      c.querySelector('#ch-board').addEventListener('click', onSquare);
+      c.querySelector('#ch-board').addEventListener('pointerdown', onDown);
+      c.querySelector('#ch-board').addEventListener('contextmenu', (e) => { e.preventDefault(); premove = null; sel = null; render(); });
       const rs = c.querySelector('#ch-resign');
       if (rs) rs.addEventListener('click', async () => {
         if (!state || state.phase !== 'play') return;
@@ -129,18 +153,33 @@ export function createChess(roomCode, myUid, players, isHost) {
         set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), 'resign');
       });
     }
-    // تحديث الخانات
-    const b = st.board, lastM = st.last || [-1, -1], myTurn = myColor && st.turn === myColor && st.phase === 'play';
-    const lm = myTurn ? legalMoves(posFromState(st)) : [];
-    const targets = new Map(); if (sel !== null) lm.filter(m => m.f === sel).forEach(m => targets.set(m.t, true));
-    const kSq = st.check ? findKing(b.split(''), st.turn) : -1;
+    // نقلة استباقية جاهزة وجه دوري: نفّذها لو لسه قانونية
+    if (st.phase === 'play' && premove && myColor && st.turn === myColor && !pend(st)) {
+      const pm = premove; premove = null;
+      setTimeout(() => {
+        const s2 = state; if (!s2 || s2.phase !== 'play' || s2.turn !== myColor) return;
+        const m = legalMoves(posFromState(s2)).find(x => x.f === pm.f && x.t === pm.t && (x.p || '') === (pm.p || ''));
+        if (m) commit(pm.f, pm.t, pm.p || '', false, true);
+      }, 30);
+    }
+    if (st.phase !== 'play') premove = null;
+    const b = boardOf(st), waiting = pend(st), lastM = waiting ? pending.last : (st.last || [-1, -1]);
+    const myTurn = !!(myColor && st.turn === myColor && st.phase === 'play' && !waiting);
+    const targets = new Map(); let preMode = false;
+    if (sel !== null && st.phase === 'play' && myColor) { const r = movesNow(st, myColor); preMode = r.pre; r.mv.filter(m => m.f === sel).forEach(m => targets.set(m.t, true)); }
+    const kSq = (st.check && !waiting) ? findKing(b.split(''), st.turn) : -1;
     c.querySelectorAll('.ch-sq').forEach((el) => {
       const s = Number(el.dataset.s), p = b[s];
-      const txt = p === '.' ? '' : glyph(p); const col = p === '.' ? '' : (p === p.toUpperCase() ? 'w' : 'b');
-      if (el.dataset.p !== p) { el.dataset.p = p; el.innerHTML = p === '.' ? '' : `<span class="ch-pc ${col}">${txt}</span>`; }
+      const col = p === '.' ? '' : (p === p.toUpperCase() ? 'w' : 'b');
+      if (el.dataset.p !== p) { el.dataset.p = p; el.innerHTML = p === '.' ? '' : `<span class="ch-pc ${col}">${glyph(p)}</span>`; }
       el.classList.toggle('sel', s === sel); el.classList.toggle('mv', targets.has(s) && p === '.'); el.classList.toggle('cp', targets.has(s) && p !== '.');
+      el.classList.toggle('pm', preMode && targets.has(s));
       el.classList.toggle('last', s === lastM[0] || s === lastM[1]); el.classList.toggle('chk', s === kSq);
+      el.classList.toggle('pre', !!premove && (s === premove.f || s === premove.t));
+      el.classList.toggle('drag', !!(drag && drag.moved && drag.from === s));
     });
+    if (prevBoard !== null && prevBoard !== b && lastM[0] >= 0 && !skipAnim) glide(lastM[0], lastM[1]);
+    prevBoard = b; skipAnim = false;
     const setStrip = (id, t) => { const e = c.querySelector('#' + id); if (!e) return; const u = sideUid(st, t); e.querySelector('.ch-nm').innerHTML = `${t === 'w' ? '⚪' : '⚫'} ${nameOf(u)}${u === myUid ? ' (إنت)' : ''}${(kit.live[u] || {}).isBot ? ' 🤖' : ''}`; e.classList.toggle('turn', st.phase === 'play' && st.turn === t); };
     setStrip('ch-top', flip ? 'w' : 'b'); setStrip('ch-bot', flip ? 'b' : 'w');
     const msg = c.querySelector('#ch-msg');
@@ -148,7 +187,7 @@ export function createChess(roomCode, myUid, players, isHost) {
       const r = st.result || {}; const mine = (r.add || {})[myUid];
       msg.innerHTML = `<strong>${r.winner ? `🏆 الفايز: ${nameOf(r.winner)}` : '🤝 تعادل'}</strong><br><span class="muted small">${WHY[r.why] || ''}</span>${mine ? `<br><span class="success">+${mine} نقطة</span>` : ''}`;
       const rs = c.querySelector('#ch-resign'); if (rs) rs.hidden = true;
-    } else msg.innerHTML = myTurn ? (st.check ? '<span style="color:var(--danger,#ef4444)">⚠️ كش! دورك</span>' : '🎯 دورك') : (myColor ? '<span class="muted">مستني حركة الخصم...</span>' : '<span class="muted">👀 بتتفرج</span>');
+    } else msg.innerHTML = myTurn ? (st.check ? '<span style="color:var(--danger,#ef4444)">⚠️ كش! دورك</span>' : '🎯 دورك') : (myColor ? `<span class="muted">${premove ? 'نقلتك الاستباقية جاهزة ⚡' : 'مستني حركة الخصم...'}</span>` : '<span class="muted">👀 بتتفرج</span>');
     updateClocks();
   }
 
@@ -175,25 +214,71 @@ export function createChess(roomCode, myUid, players, isHost) {
     const { rtdb } = await initFirebase(); const { ref, set } = await import(DB);
     set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), `${state.ply}:${f}:${t}:${p || ''}`);
   }
-  function onSquare(e) {
-    const el = e.target.closest('.ch-sq'); if (!el || !state || state.phase !== 'play') return;
-    const st = state, myColor = myUid === st.white ? 'w' : myUid === st.black ? 'b' : null;
-    if (!myColor || st.turn !== myColor || promo) return;
-    const s = Number(el.dataset.s), p = st.board[s], lm = legalMoves(posFromState(st));
-    if (sel !== null) {
-      const cand = lm.filter(m => m.f === sel && m.t === s);
-      if (cand.length) {
-        if (cand.length > 1) { // ترقية: اختار القطعة
-          promo = { f: sel, t: s }; const pr = rootEl.querySelector('#ch-promo');
-          pr.innerHTML = ['q', 'r', 'b', 'n'].map(x => `<button type="button" class="ch-pcb" data-p="${x}"><span class="ch-pc ${myColor}">${glyph(x)}</span></button>`).join('');
-          pr.hidden = false;
-          pr.onclick = (ev) => { const bb = ev.target.closest('[data-p]'); if (!bb) return; pr.hidden = true; const pm = promo; promo = null; sel = null; sendMove(pm.f, pm.t, bb.dataset.p); render(); };
-          return;
-        }
-        const m = cand[0]; sel = null; sendMove(m.f, m.t, ''); render(); return;
+  // نقل القطعة: لو دوري بتتنفذ فوراً على شاشتي (من غير ما أستنى القائد)، ولو مش دوري بتبقى نقلة استباقية
+  function commit(f, t, p, pre, viaPre) {
+    sel = null; promo = null;
+    if (pre) { premove = { f, t, p }; render(); return; }
+    premove = null;
+    const st = state, pos = posFromState(st), m = legalMoves(pos).find(x => x.f === f && x.t === t && (x.p || '') === (p || ''));
+    if (!m) { render(); return; }
+    const np = makeMove(pos, m);
+    pending = { ply: st.ply, board: np.b.join(''), last: [f, t], at: Date.now() };
+    skipAnim = !viaPre; sendMove(f, t, p); render();
+  }
+  function tryMove(f, t) {
+    const st = state, col = colOf(st); if (!col) return false;
+    const { mv, pre } = movesNow(st, col), cand = mv.filter(m => m.f === f && m.t === t);
+    if (!cand.length) return false;
+    if (cand.length > 1) {
+      if (pre) { commit(f, t, 'q', true); return true; }
+      promo = { f, t }; const pr = rootEl.querySelector('#ch-promo');
+      pr.innerHTML = ['q', 'r', 'b', 'n'].map(x => `<button type="button" class="ch-pcb" data-p="${x}"><span class="ch-pc ${col}">${glyph(x)}</span></button>`).join('');
+      pr.hidden = false;
+      pr.onclick = (ev) => { const bb = ev.target.closest('[data-p]'); if (!bb) return; pr.hidden = true; const pm = promo; promo = null; commit(pm.f, pm.t, bb.dataset.p, false); };
+      return true;
+    }
+    commit(f, t, cand[0].p || '', pre); return true;
+  }
+  const sqAt = (x, y) => { const e = document.elementFromPoint(x, y); const q = e && e.closest && e.closest('.ch-sq'); return q ? Number(q.dataset.s) : null; };
+  function onDown(e) {
+    const st = state; if (!st || st.phase !== 'play' || promo) return;
+    const col = colOf(st); if (!col) return;
+    const s = sqAt(e.clientX, e.clientY); if (s === null) return;
+    e.preventDefault();
+    if (sel !== null && s !== sel && tryMove(sel, s)) return;            // لمسة على الخانة اللي عايز تروحلها
+    if (isMine(boardOf(st)[s], col)) {
+      drag = { from: s, was: sel === s, moved: false, x: e.clientX, y: e.clientY, ghost: null };
+      sel = s; render();
+      window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+    } else { if (sel === null) premove = null; sel = null; render(); }
+  }
+  function onMove(e) {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 7) {
+      const src = rootEl.querySelector(`.ch-sq[data-s="${drag.from}"] .ch-pc`);
+      if (src) {
+        const g = src.cloneNode(true); g.className = src.className + ' ch-ghost'; g.style.fontSize = (parseFloat(getComputedStyle(src).fontSize) * 1.35) + 'px';
+        document.body.appendChild(g); drag.ghost = g; drag.moved = true; render();
       }
     }
-    sel = (p !== '.' && ((p === p.toUpperCase()) === (myColor === 'w')) && lm.some(m => m.f === s)) ? (sel === s ? null : s) : null;
+    if (drag.ghost) {
+      drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = (e.clientY - 26) + 'px';
+      const h = sqAt(e.clientX, e.clientY);
+      rootEl.querySelectorAll('.ch-sq.hov').forEach(x => x.classList.remove('hov'));
+      if (h !== null) { const q = rootEl.querySelector(`.ch-sq[data-s="${h}"]`); if (q) q.classList.add('hov'); }
+    }
+  }
+  function onUp(e) {
+    window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
+    const d = drag; drag = null; if (!d) return;
+    if (d.ghost) d.ghost.remove();
+    rootEl.querySelectorAll('.ch-sq.hov').forEach(x => x.classList.remove('hov'));
+    if (d.moved) {
+      const t = sqAt(e.clientX, e.clientY);
+      if (t !== null && t !== d.from && tryMove(d.from, t)) { skipAnim = true; return; }
+      sel = null; render(); return;
+    }
+    if (d.was) sel = null;
     render();
   }
 
@@ -210,9 +295,10 @@ export function createChess(roomCode, myUid, players, isHost) {
         const st = snap.val();
         if (!validState(st)) { if (kit.amHost()) startIfNeeded(stateRef, get, set); return; }
         state = st; render();
+        if (kit.amHost()) setTimeout(tick, 0);   // القائد يعالج الحركة فوراً
       });
-      ticker = setInterval(tick, 400);
+      ticker = setInterval(tick, 150);
     },
-    cleanup() { if (unsub) unsub(); clearInterval(ticker); if (kit) kit.dispose(); }
+    cleanup() { try { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); } catch (e) { /* خلاص */ } if (drag && drag.ghost) drag.ghost.remove(); if (unsub) unsub(); clearInterval(ticker); if (kit) kit.dispose(); }
   };
 }
