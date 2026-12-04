@@ -300,17 +300,6 @@ body.comfort .btn-primary,body.comfort .seg-pill{box-shadow:none!important;filte
 .ch-cb{width:44px;height:40px;border-radius:12px;border:2px solid var(--border);background:var(--surface);font-size:20px;margin-inline-start:6px}
 .ch-cb.on{border-color:var(--primary);background:var(--primary-soft);transform:scale(1.08)}
 /* فقرات الشلة (القائد هو المقدّم) */
-.sg-big{font-size:38px;font-weight:900;margin:8px 0;color:var(--primary);animation:bigPop .4s cubic-bezier(.22,1.4,.36,1)}
-.sg-list{display:flex;flex-direction:column;gap:6px;margin-top:8px;text-align:start}
-.sg-clue{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 10px;animation:itemIn .35s both}
-.sg-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
-.sg-opt{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px}
-.sg-ans{margin-top:10px;padding:8px 10px;border-radius:12px;background:var(--primary-soft);animation:itemIn .35s both}
-.sg-row{display:flex;align-items:center;gap:8px;padding:5px 4px}.sg-row.me{background:var(--bg-elevated);border-radius:8px}
-.sg-row>span:first-child{width:90px;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sg-bar{flex:1;height:10px;border-radius:99px;background:var(--border);overflow:hidden}.sg-bar i{display:block;height:100%;background:var(--gradient-brand);transition:width .8s cubic-bezier(.16,1,.3,1)}
-.sg-jrow{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)}
-.sg-jrow .btn{margin-inline-start:6px}
 
 /* ضرب الخلد */
 .wm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:340px;margin:12px auto 0;touch-action:manipulation}
@@ -358,3 +347,43 @@ body.comfort .btn-primary,body.comfort .seg-pill{box-shadow:none!important;filte
 .dm-sub.on{color:#2fbf71}
 .fr-vis{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:var(--s-md)}
 .fr-vis-t{font-weight:700}
+
+/* فقرات الشلة */
+.sg-big{font-size:34px;font-weight:900;margin:8px 0;color:var(--primary);animation:bigPop .4s cubic-bezier(.22,1.4,.36,1)}
+.sg-ans{margin-top:10px;padding:8px 10px;border-radius:12px;background:var(--primary-soft);animation:itemIn .35s both}
+.sg-intro{padding:26px 16px}.sg-intro-ico{font-size:58px;animation:bigPop .5s cubic-bezier(.22,1.4,.36,1)}
+.sg-rev{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;min-height:64px;margin:10px 0;direction:rtl}
+.sg-rl{min-width:38px;padding:6px 8px;border-radius:12px;background:var(--bg-elevated);border:1px solid var(--border-strong);font-size:30px;font-weight:900;opacity:0;transform:scale(.4);transition:opacity .25s,transform .35s cubic-bezier(.22,1.4,.36,1)}
+.sg-rl.on{opacity:1;transform:none}
+.sg-pls{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 10px}
+.sg-pl{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;flex:0 0 calc((100% - 10px * (var(--n) - 1)) / var(--n));max-width:130px;min-width:0;border-radius:16px;padding:4px 0;transition:background .3s}
+.sg-pl.me{background:var(--bg-elevated)}
+.sg-pt{direction:ltr;font-size:clamp(18px,6vw,28px);font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
+.sg-ac{position:relative;width:calc(100% - 14px);margin:0 7px;aspect-ratio:1;direction:ltr}
+.sg-av{width:100%;height:100%;border-radius:50%;overflow:hidden;border:2px solid var(--border-strong);background:var(--bg-elevated)}
+.sg-av>*{width:100%!important;height:100%!important;border-radius:50%!important;margin:0!important;display:flex;align-items:center;justify-content:center;font-size:clamp(18px,7vw,34px)!important}
+.sg-av img{object-fit:cover}
+.sg-pm{position:absolute;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;border:0;font-size:18px;font-weight:900;line-height:1;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.4);-webkit-tap-highlight-color:transparent;padding:0}
+.sg-pm:active{transform:scale(.88)}
+.sg-pm.minus{left:-12px;background:#e5484d}.sg-pm.plus{right:-12px;background:#2fbf71}
+.sg-nm{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sg-fx{position:absolute;top:0;left:50%;font-size:30px;font-weight:900;pointer-events:none;animation:sgFloat 1.2s ease-out forwards;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+.sg-fx.up{color:#2fbf71}.sg-fx.dn{color:#e5484d}
+@keyframes sgFloat{0%{transform:translate(-50%,10px) scale(.6);opacity:0}20%{opacity:1;transform:translate(-50%,-6px) scale(1.25)}100%{transform:translate(-50%,-52px) scale(1);opacity:0}}
+.sg-pl.flash-up .sg-av{animation:sgUp .9s ease-out}.sg-pl.flash-dn .sg-av{animation:sgDn .9s ease-out}
+@keyframes sgUp{0%,100%{box-shadow:0 0 0 0 rgba(47,191,113,0)}30%{box-shadow:0 0 0 8px rgba(47,191,113,.55);border-color:#2fbf71}}
+@keyframes sgDn{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}30%{box-shadow:0 0 0 8px rgba(229,72,77,.55);border-color:#e5484d}}
+.sg-bellbox{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:14px}
+.sg-bell{width:132px;height:132px;border-radius:50%;border:0;background:var(--gradient-brand);box-shadow:0 10px 28px rgba(0,0,0,.45),inset 0 -6px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .12s,filter .25s}
+.sg-bell-i{font-size:60px;display:block;transform-origin:50% 10%}
+.sg-bell:active{transform:scale(.92)}
+.sg-bell:not(.locked) .sg-bell-i{animation:sgBell 2.4s ease-in-out infinite}
+@keyframes sgBell{0%,60%,100%{transform:rotate(0)}66%{transform:rotate(16deg)}72%{transform:rotate(-14deg)}78%{transform:rotate(10deg)}84%{transform:rotate(-6deg)}}
+.sg-bell.locked{filter:grayscale(.85) brightness(.7)}
+.sg-bell.mine{filter:none;background:#2fbf71;animation:bigPop .4s}
+.sg-bell-l{font-weight:700;min-height:22px;text-align:center}
+.sg-pop{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translate(-50%,160%);z-index:9000;transition:transform .45s cubic-bezier(.16,1,.3,1);pointer-events:none}
+.sg-pop.on{transform:translate(-50%,0)}
+.sg-pop-in{display:flex;align-items:center;gap:12px;padding:10px 18px 10px 14px;border-radius:99px;background:var(--bg-elevated);border:1px solid var(--border-strong);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.sg-pop-in .sg-av{width:44px;height:44px;flex:none}
+.sg-win{width:120px;height:120px;margin:10px auto}
