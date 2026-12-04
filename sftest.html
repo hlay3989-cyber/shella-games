@@ -1,0 +1,50 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>اختبار Stockfish</title>
+<style>body{margin:0;padding:14px;background:#0f0f17;color:#eee;font-family:system-ui,sans-serif;line-height:1.6}
+h2{margin:0 0 8px}button{width:100%;padding:14px;border:0;border-radius:12px;background:#6b5bb0;color:#fff;font-size:17px;margin:6px 0}
+button.s{background:#2a2a3c}pre{white-space:pre-wrap;word-break:break-word;background:#181826;padding:10px;border-radius:10px;font-size:13px;min-height:120px}
+.ok{color:#5be08a}.bad{color:#ff6b6b}</style></head><body>
+<h2>اختبار Stockfish ♟️</h2>
+<p>الصفحة دي بتحمّل المحرك 5 مرات ورا بعض وتقيس: نجح ولا لأ، وبعد كام ثانية، وهل رد بنقلة.</p>
+<button id="go">▶ ابدأ الاختبار (5 محاولات)</button>
+<button id="cp" class="s">📋 انسخ النتيجة</button>
+<pre id="out">لسه ما بدأش...</pre>
+<script>
+const URL_JS = 'js/vendor/stockfish-19-lite-single.js', URL_WASM = 'js/vendor/stockfish-19-lite-single.wasm', N = 5, TIMEOUT = 25000;
+const out = document.getElementById('out'); let log = [];
+const say = (t, c) => { log.push(t); out.innerHTML = log.map((x) => x.startsWith('✅') ? `<span class="ok">${x}</span>` : x.startsWith('❌') ? `<span class="bad">${x}</span>` : x).join('\n'); };
+const nav = navigator, cn = nav.connection || {};
+function attempt(i) {
+  return new Promise((resolve) => {
+    const t0 = performance.now(); let w, done = false, stage = 'تحميل';
+    const fin = (r) => { if (done) return; done = true; clearTimeout(to); try { w.terminate(); } catch (e) {} resolve(r); };
+    const to = setTimeout(() => fin({ ok: false, why: 'عدّى ' + (TIMEOUT / 1000) + ' ثانية وقت مرحلة: ' + stage }), TIMEOUT);
+    try { w = new Worker(URL_JS); } catch (e) { fin({ ok: false, why: 'مقدرش يعمل Worker: ' + e.message }); return; }
+    w.onerror = (e) => fin({ ok: false, why: 'خطأ تحميل: ' + (e.message || 'الملف مش لاقيه أو بايظ') });
+    let tLoad = 0;
+    w.onmessage = (e) => {
+      const l = String(e.data);
+      if (l === 'uciok') { tLoad = performance.now() - t0; stage = 'تفكير'; w.postMessage('setoption name Skill Level value 10'); w.postMessage('isready'); }
+      else if (l === 'readyok') { w.postMessage('position startpos moves e2e4'); w.postMessage('go movetime 500'); }
+      else if (l.startsWith('bestmove')) fin({ ok: true, load: tLoad, total: performance.now() - t0, mv: l.split(' ')[1] });
+    };
+    w.postMessage('uci');
+  });
+}
+document.getElementById('go').onclick = async () => {
+  log = []; say('الجهاز: ' + nav.userAgent);
+  say('الرامات: ' + (nav.deviceMemory || '؟') + ' جيجا · المعالجات: ' + (nav.hardwareConcurrency || '؟') + ' · النت: ' + (cn.effectiveType || '؟') + (cn.downlink ? ' (' + cn.downlink + ' Mbps)' : ''));
+  say('WebAssembly: ' + (typeof WebAssembly === 'object' ? 'مدعوم' : '❌ مش مدعوم') + ' · Worker: ' + (typeof Worker === 'function' ? 'مدعوم' : '❌ مش مدعوم'));
+  for (const [n, u] of [['js', URL_JS], ['wasm', URL_WASM]]) {
+    try { const r = await fetch(u, { cache: 'no-store' }); const b = await r.arrayBuffer(); say((r.ok ? '' : '❌ ') + 'ملف ' + n + ': حالة ' + r.status + ' · حجم ' + b.byteLength + ' بايت · نوع ' + (r.headers.get('content-type') || '؟')); } catch (e) { say('❌ ملف ' + n + ': ما اتحملش (' + e.message + ')'); }
+  }
+  let okc = 0;
+  for (let i = 1; i <= N; i++) {
+    say('— محاولة ' + i + ' من ' + N + '...');
+    const r = await attempt(i);
+    if (r.ok) { okc++; say('✅ محاولة ' + i + ': اشتغل بعد ' + (r.load / 1000).toFixed(1) + ' ث، ورد بنقلة ' + r.mv + ' (الإجمالي ' + (r.total / 1000).toFixed(1) + ' ث)'); }
+    else say('❌ محاولة ' + i + ': فشل — ' + r.why);
+  }
+  say('\nالخلاصة: نجح ' + okc + ' من ' + N + (okc === N ? ' ✅ ممتاز' : okc === 0 ? ' ❌ مش شغال على الجهاز ده' : ' ⚠️ مش ثابت'));
+};
+document.getElementById('cp').onclick = async () => { const t = log.join('\n'); try { await navigator.clipboard.writeText(t); } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); } document.getElementById('cp').textContent = '✅ اتنسخت'; setTimeout(() => document.getElementById('cp').textContent = '📋 انسخ النتيجة', 2500); };
+</script></body></html>
