@@ -102,3 +102,8 @@
 
 .ch-cap{min-height:0}.ch-cap:empty{display:none}
 .ch-pk{padding:8px 10px}
+
+.ch-ask2{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.ch-ask2 button{padding:8px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface)}
+.ch-ask2 .ch-y{background:rgba(40,200,100,.25);border-color:rgba(40,200,100,.6)}
+.ch-ask2 .ch-n{background:rgba(239,68,68,.2);border-color:rgba(239,68,68,.5)}
