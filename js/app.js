@@ -1,5 +1,6 @@
 import './pwa.js';
 import { login, onProfileChange } from './core/session.js';
+import { healProfile } from './core/heal.js';
 import { initRouter, registerRoute } from './core/router.js';
 import { renderAvatar } from './core/ui.js';
 import { Sound } from './core/sound.js';
@@ -82,6 +83,7 @@ async function main() {
   
   login().then(() => {
     console.log('Firebase اتصل بنجاح');
+    healProfile();
   }).catch(e => { console.warn('Firebase مشكلة:', e); });
 
   try {
