@@ -14,12 +14,15 @@ import { botsReact } from '../bots/engine.js';
 import { DB, now, esc, shuffle, openKit, writeRoom, END_BONUS, rankingHtml } from './kit.js';
 
 const HAND = 9, INTRO_MS = 5000, BID_MS = 16000, DOUBT_MS = 9000, REVEAL_MS = 6000, PRE_MS = 7000, PULL_MS = 4800, REDIR_MS = 9000, FINAL_MS = 9000, MAX_GAME_MS = 270000, DOUBT_PTS = 5;
-const FACE = ['', '👑', '💎', '🔥', '🌙', '⭐', '🍀'];
-const TNAME = ['', 'الملك', 'الألماس', 'النار', 'القمر', 'النجمة', 'البرسيم'];
+const COLS = ['', '#dc2626', '#2563eb', '#16a34a', '#ea580c', '#7c3aed', '#0f172a'];
+const TNAME = ['', 'واحد', 'اتنين', 'تلاتة', 'أربعة', 'خمسة', 'ستة'];
+// كارت أرقام بس (من غير رسومات): sm = صغير جوه السطر، غير كده = كبير
+const card = (t, o) => { o = o || {}; const c = COLS[t]; return `<span class="lr-k${o.sm ? ' lr-sm' : ''}${o.flip ? ' lr-flip' : ''}" style="color:${c};${o.d ? `animation-delay:${o.d}ms;` : ''}"><i class="lr-c1">${t}</i><b>${t}</b><i class="lr-c2">${t}</i></span>`; };
+const back = (o) => `<span class="lr-k lr-bk${o && o.sm ? ' lr-sm' : ''}"></span>`;
 const cnt = (hand, t) => (hand || []).filter(x => x === t).length;
 const encBid = (c) => Object.entries(c).filter(([, v]) => v > 0).map(([k, v]) => `${k}:${v}`).join(',');
 const decBid = (str) => { const c = {}; String(str || '').split(',').forEach(p => { const [k, v] = p.split(':'); const t = Number(k), n = Number(v); if (Number.isInteger(t) && t >= 1 && t <= 6 && Number.isInteger(n) && n >= 1 && n <= HAND) c['t' + t] = n; }); const tot = Object.values(c).reduce((x, y) => x + y, 0); return tot >= 1 && tot <= HAND ? c : null; };
-const bidTxt = (c) => Object.entries(c || {}).map(([k, v]) => `${v} × ${FACE[Number(k.slice(1))]}`).join('  +  ');
+const bidTxt = (c) => Object.entries(c || {}).map(([k, v]) => `${v} × ${card(Number(k.slice(1)), { sm: 1 })}`).join('  +  ');
 const bidOk = (hand, c) => Object.entries(c || {}).every(([k, v]) => cnt(hand, Number(k.slice(1))) >= v);
 const CARD = { skip: ['🛡️', 'حماية', 'تحميك من ضغطة زناد واحدة (مرة واحدة بس)'] };
 const roll = (n) => Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
@@ -31,6 +34,16 @@ const CSS = `<style>
 @keyframes lrDrop{0%{transform:translateY(-46px);opacity:0}40%{opacity:1}100%{transform:translateY(0);opacity:1}}
 @keyframes lrFade{0%,45%{opacity:1}70%,100%{opacity:0}}
 @keyframes lrShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.lr-k{position:relative;display:inline-block;width:46px;height:64px;border-radius:8px;background:#fff;border:1px solid #cbd5e1;box-shadow:0 2px 5px rgba(0,0,0,.35);vertical-align:middle;font-style:normal;animation:lrDeal .45s ease-out both}
+.lr-k b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800}
+.lr-k i{position:absolute;font-size:11px;font-weight:800;font-style:normal;line-height:1}.lr-c1{top:4px;right:5px}.lr-c2{bottom:4px;left:5px}
+.lr-sm{width:26px;height:36px;border-radius:5px;animation:none;box-shadow:0 1px 2px rgba(0,0,0,.4)}.lr-sm b{font-size:18px}.lr-sm i{display:none}
+.lr-bk{background:repeating-linear-gradient(45deg,#1e3a8a 0 4px,#2b4fb5 4px 8px);border:2px solid #fff;animation:none}
+.lr-flip{animation:lrFlip .6s ease-out both}
+.lr-hc{display:inline-flex;flex-direction:column;align-items:center;margin:3px;padding:3px;border-radius:10px;border:2px solid transparent}
+.lr-hc .lr-n2{font-weight:800;font-size:13px;margin-top:2px}
+@keyframes lrDeal{from{transform:translateY(-30px) rotate(-10deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes lrFlip{0%{transform:rotateY(90deg) scale(.8);opacity:0}100%{transform:none;opacity:1}}
 .lr-cyl{width:78px;height:78px}.lr-spin{transform-origin:50px 50px;animation:lrSpin 3.4s cubic-bezier(.2,.7,.2,1) 1.1s both}
 .lr-bullet{animation:lrDrop 1s ease-out both,lrFade 4.4s linear both}.lr-bang{animation:lrShake .5s 2}
 </style>`;
@@ -224,11 +237,12 @@ export function createLiar(roomCode, myUid, players, isHost) {
   async function send(val) { const { rtdb } = await initFirebase(); const { ref, set } = await import(DB); await set(ref(rtdb, `rooms/${roomCode}/gameState/answers/${myUid}`), val); }
 
   // كروت اللاعب (مجمّعة بالنوع). لو فيه ادّعاء بنلوّن: أخضر = موجود، أحمر = ناقص
-  function handHtml(hand, claim) {
+  function handHtml(hand, claim, flip) {
+    let i = 0;
     const rows = [1, 2, 3, 4, 5, 6].map(t => {
       const n = cnt(hand, t), need = claim ? (claim['t' + t] || 0) : 0; if (!n && !need) return '';
-      const bad = need && n < need, good = need && n >= need;
-      return `<span style="display:inline-flex;align-items:center;gap:2px;margin:2px;padding:2px 6px;border-radius:8px;border:2px solid ${bad ? '#ef4444' : good ? '#22c55e' : 'var(--border,#2a3352)'};"><span style="font-size:20px;">${FACE[t]}</span><b>×${n}</b>${need ? `<span class="small" style="color:${bad ? '#ef4444' : '#22c55e'}">(قال ${need})</span>` : ''}</span>`;
+      const bad = need && n < need, good = need && n >= need, col = bad ? '#ef4444' : good ? '#22c55e' : 'transparent';
+      return `<span class="lr-hc" style="border-color:${col};">${card(t, { flip, d: (i++) * 140 })}<span class="lr-n2">×${n}${need ? ` <span style="color:${col};font-weight:600;">(قال ${need})</span>` : ''}</span></span>`;
     }).join('');
     return rows || '—';
   }
@@ -238,7 +252,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
       const al = (st.alive || {})[u], me = u === myUid, g = (st.gun || {})[u] || { n: 0 };
       const d = (st.dice || {})[u] || [];
       const hideN = d.length || HAND;
-      const diceTxt = !al ? '💀' : me ? handHtml(d, null) : (showDice && st.bid && st.bid.uid === u) ? handHtml(d, st.bid.c) : `<span style="font-size:18px;letter-spacing:-4px;">${'🂠'.repeat(Math.min(hideN, 5))}</span><span class="small muted"> ×${hideN}</span>`;
+      const diceTxt = !al ? '💀' : me ? handHtml(d, null) : (showDice && st.bid && st.bid.uid === u) ? handHtml(d, st.bid.c) : `${back({ sm: 1 })}<span class="small muted"> ×${hideN}</span>`;
       return `<div style="text-align:center;padding:6px;border-radius:12px;${u === st.turn && st.stage === 'bid' ? 'border:2px solid var(--primary);' : 'border:1px solid var(--border,#2a3352);'}${al ? '' : 'opacity:.45;'}">
         <div class="small">${esc((kit.live[u] || {}).name || 'لاعب')}${me ? ' (إنت)' : ''}</div>
         <div style="margin:3px 0;min-height:28px;">${diceTxt}</div>
@@ -272,7 +286,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
         panel = `<div class="card" style="border:2px solid var(--primary);"><div style="font-weight:700;">🎤 دورك تدّعي! (إنت شايف كروتك بس)</div>
           <div class="small muted mt-sm">كروتك: ${handHtml(mine, null)}</div>
           <div class="small muted mt-sm">قول إيه اللي معاك (ممكن تصدق أو تكدب، واختار أي تشكيلة):</div>
-          <div class="stack" style="gap:6px;margin-top:6px;">${[1, 2, 3, 4, 5, 6].map(t => `<div class="row justify-between" style="align-items:center;"><span style="font-size:24px;">${FACE[t]} <span class="small muted">${TNAME[t]}</span></span><span class="row" style="gap:8px;align-items:center;"><button class="btn btn-secondary lr-mm" data-t="${t}" type="button">−</button><strong class="lr-n" data-t="${t}" style="min-width:26px;text-align:center;font-size:20px;">${selC['t' + t] || 0}</strong><button class="btn btn-secondary lr-pp" data-t="${t}" type="button">+</button></span></div>`).join('')}</div>
+          <div class="stack" style="gap:6px;margin-top:6px;">${[1, 2, 3, 4, 5, 6].map(t => `<div class="row justify-between" style="align-items:center;"><span>${card(t, { sm: 1 })} <span class="small muted">${TNAME[t]}</span></span><span class="row" style="gap:8px;align-items:center;"><button class="btn btn-secondary lr-mm" data-t="${t}" type="button">−</button><strong class="lr-n" data-t="${t}" style="min-width:26px;text-align:center;font-size:20px;">${selC['t' + t] || 0}</strong><button class="btn btn-secondary lr-pp" data-t="${t}" type="button">+</button></span></div>`).join('')}</div>
           <div class="small muted center mt-sm" id="lr-sum"></div>
           <button class="btn btn-primary btn-block mt-md" id="lr-bid" type="button">ادّعي!</button></div>`;
       } else panel = `<div class="card center muted">🎤 ${nameOf(st.turn)} بيدّعي...</div>`;
@@ -283,7 +297,7 @@ export function createLiar(roomCode, myUid, players, isHost) {
         ${answered ? `<p class="center mt-md">${myAns.a === '1' ? '🤨 شكّيت' : '😏 صدّقت'} — مستني الباقيين...</p>` : `<div class="row mt-md" style="gap:8px;"><button class="btn btn-secondary lr-d" data-a="0" style="flex:1;font-size:17px;">😏 مصدّق</button><button class="btn btn-primary lr-d" data-a="1" style="flex:1;font-size:17px;background:#dc2626;">🤨 شك!</button></div><p class="small muted center mt-sm">لو شكيت وطلع صادق هتضرب نفسك، ولو طلع كدّاب هو اللي هيضرب!</p>`}</div>`;
     } else if (stage === 'reveal') {
       const r = st.reveal || {};
-      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">كروت ${nameOf(bid.uid)} اتكشفت:</h3><div>${handHtml(r.hand || [], bid.c)}</div>
+      panel = `<div class="card center">${claim}<h3 style="margin:8px 0;">كروت ${nameOf(bid.uid)} اتكشفت:</h3><div>${handHtml(r.hand || [], bid.c, true)}</div>
         <p style="font-size:19px;">${r.ok ? `✅ ${nameOf(bid.uid)} كان صادق!` : `❌ ${nameOf(bid.uid)} كدّاب!`}</p>
         <p class="small">${(r.doubters || []).length ? `اللي شكّوا: ${(r.doubters).map(nameOf).join('، ')}<br>${r.ok ? 'كل واحد منهم هيضرب نفسه مرة 🔫' : `${nameOf(bid.uid)} هيضرب نفسه ${(r.doubters).length} مرة 🔫 (والشاكّين +${DOUBT_PTS})`}` : 'محدش شك.. محدش هيضرب 😮‍💨'}</p></div>`;
     } else if (stage === 'pre') {
