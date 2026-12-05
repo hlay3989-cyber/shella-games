@@ -1,8 +1,7 @@
 import './pwa.js';
 import { login, onProfileChange } from './core/session.js';
-import { passGate } from './core/gate.js';
-import { healProfile } from './core/heal.js';
 import { initRouter, registerRoute } from './core/router.js';
+import { initBackLayers } from './core/backlayers.js';
 import { renderAvatar } from './core/ui.js';
 import { Sound } from './core/sound.js';
 
@@ -64,9 +63,6 @@ async function main() {
   initTheme();
   initSound();
   initHeaderLogo();
-  try { await login(); } catch (e) { console.warn('Firebase مشكلة:', e); }
-  await passGate();   // بوابة كلمة السر: من غيرها الموقع مش بيفتح
-  healProfile();
   initNav();
   
   registerRoute('home', renderHome);
@@ -85,8 +81,13 @@ async function main() {
   if (loadingEl) loadingEl.style.display = 'none';
   if (appEl) appEl.removeAttribute('hidden');
   
+  login().then(() => {
+    console.log('Firebase اتصل بنجاح');
+  }).catch(e => { console.warn('Firebase مشكلة:', e); });
+
   try {
     await initRouter();
+    try { initBackLayers(); } catch (e) { console.warn('backlayers', e); }
   } catch (e) {
     alert("المشكلة في ملف: " + e.message);
     document.getElementById('screen').innerHTML = `<div style="color:red; padding:20px;">خطأ في استدعاء ملف: ${e.message}</div>`;
