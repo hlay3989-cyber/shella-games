@@ -1,11 +1,11 @@
 // قانون عام: أي شاشة/نافذة بتتفتح فوق الصفحة (شات، قايمة، نافذة تأكيد، شاشة كروت...) زرار الرجوع بيقفلها الأول
 // بدل ما يخرّجك من اللعبة أو الغرفة. بيراقب الصفحة تلقائياً فمش محتاج تعديل في كل لعبة.
 // لو عايز عنصر معيّن يتجاهله: حط عليه data-no-back. ولو عايز تحدد زرار القفل: حط عليه data-back-close.
-import { pushOverlay } from './router.js';
+import { pushOverlay, isGuardBusy, setGuardDismiss } from './router.js';
 
 const SKIP = '#pause-ov,#spect-bar,#tools-row,#voice-bar,.wc-fab,[data-no-back]';
 const KW = /modal|overlay|sheet|popup|dialog|drawer|panel|menu|lightbox|wc-win/i;
-const CLOSE_TXT = /^\s*(✕|✖|×|x|إغلاق|اغلاق|اقفل|إلغاء|الغاء|رجوع|تراجع|لا|خليك|close|cancel|back)\b/i;
+const CLOSE_TXT = /^\s*(كمل|ابقى|خليك|✕|✖|×|x|إغلاق|اغلاق|اقفل|إلغاء|الغاء|رجوع|تراجع|لا|خليك|close|cancel|back)(?![\p{L}\p{N}])/iu;
 const CLOSE_CLS = /close|cancel|back|dismiss/i;
 const tracked = new Map();
 const pending = new Set();
@@ -38,7 +38,7 @@ function closeBtn(el) {
   const d = el.querySelector('[data-back-close]'); if (d) return d;
   const bs = el.querySelectorAll('button,[role=button],a,.btn,span[onclick]');
   for (const b of bs) { if (X_ONLY.test(b.textContent || '')) return b; }
-  for (const b of bs) { const t = (b.getAttribute('aria-label') || b.textContent || '').trim(); if (t.length <= 24 && CLOSE_TXT.test(t)) return b; }
+  for (const b of bs) { const t = (b.getAttribute('aria-label') || b.textContent || '').replace(/[\u064B-\u0652\u0640]/g, '').trim(); if (t.length <= 24 && CLOSE_TXT.test(t)) return b; }
   for (const b of bs) { if (CLOSE_CLS.test(typeof b.className === 'string' ? b.className : '')) return b; }
   return null;
 }
@@ -48,7 +48,7 @@ function closeEl(el) {
   setTimeout(() => { if ((cand(el) && isLayer(el)) || inlineLayer(el)) track(el); }, 350);   // لو لسه مفتوح (مثلاً سؤال تاني) نمسكه تاني
 }
 function track(el) {
-  if (tracked.has(el)) return;
+  if (tracked.has(el) || isGuardBusy()) return;   // نافذة سؤال الخروج بيتعامل معاها الراوتر
   for (const t of tracked.keys()) if (t.contains(el) || el.contains(t)) return;   // طبقة جوه طبقة: بنمسك الخارجية
   const info = { popped: false, inline: !isLayer(el) };
   info.release = pushOverlay(() => { info.popped = true; tracked.delete(el); closeEl(el); });
@@ -74,6 +74,10 @@ export function initBackLayers() {
       else if (m.target.nodeType === 1) { pending.add(m.target); attrTargets.add(m.target); }
     }
     if (!timer) timer = setTimeout(flush, 60);
+  });
+  setGuardDismiss(() => {   // رجوع وسؤال الخروج مفتوح = كمّل لعب
+    const kids = [...document.body.children].reverse();
+    for (const el of kids) { if (cand(el) && isLayer(el)) { const b = closeBtn(el); if (b) { b.click(); return; } } }
   });
   mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
 }

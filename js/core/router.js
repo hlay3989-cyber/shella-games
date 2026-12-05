@@ -6,6 +6,10 @@ let currentParams = {};
 let currentCleanup = null; // دالة التنظيف اللي هتشتغل لما نسيب الشاشة
 let currentBackGuard = null; // دالة بتسأل المستخدم قبل ما زرار الرجوع يخرجه (true = اخرج، false = خليك)
 let guardBusy = false;
+let guardExtra = 0;
+let guardDismiss = null;   // بتقفل نافذة السؤال لو دوست رجوع وهي مفتوحة
+export function isGuardBusy() { return guardBusy; }
+export function setGuardDismiss(fn) { guardDismiss = fn; }
 // ===== نوافذ فوق الشاشة (صورة مكبّرة، قوائم): زرار الرجوع يقفلها بدل ما يخرّجك =====
 const overlays = [];
 let skipPops = 0;
@@ -104,12 +108,15 @@ export async function initRouter() {
       const restore = () => {
         window.history.pushState({ name: currentScreen, params: currentParams }, '', buildUrl(currentScreen, currentParams));
       };
-      if (guardBusy) { restore(); return; }
+      if (guardBusy) { restore(); guardExtra++; try { if (guardDismiss) guardDismiss(); } catch (err) {} return; }
+      restore();   // نرجّع الصفحة في الـ history فوراً (قبل السؤال)، عشان رجوع تاني وسؤال الخروج مفتوح ميطلّعش بره الموقع
+      guardExtra = 0;
       guardBusy = true;
       let allow = true;
       try { allow = await currentBackGuard(); } catch (err) { allow = true; }
       guardBusy = false;
-      if (!allow) { restore(); return; }
+      if (!allow) return;
+      skipPops++; window.history.go(-(1 + guardExtra)); guardExtra = 0;   // وافق يخرج: نشيل اللي رجّعناه
       currentBackGuard = null;
     }
 

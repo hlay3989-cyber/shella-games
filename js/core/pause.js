@@ -3,6 +3,7 @@
 // الحالة متخزنة في rooms/{الكود}/meta/pause = { by, byName, since, total } وكل اللاعبين بيسمعوها.
 import { initFirebase } from '../firebase-config.js';
 import { serverNow } from './presence.js';
+import { pushOverlay } from './router.js';
 import { gameClock } from '../games/kit.js';
 import { getToolsRow } from './toolsbar.js';
 
@@ -48,6 +49,7 @@ export function startPause(code, { getUid, isHost, getName, onExit, exitLabel })
     ov.id = 'pause-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(5,8,20,.92);color:#fff;display:none;opacity:0;align-items:center;justify-content:center;text-align:center;padding:24px;direction:rtl;';
     document.body.appendChild(ov);
   }
+  let rel = null;   // رجوع بتاع التليفون وهي واقفة: يكمّل اللعبة (لو ينفع)
   const paused = () => !!st.by;
   function apply(v) { st = v || {}; gameClock.total = Number(st.total) || 0; gameClock.since = st.by ? Number(st.since) || 0 : 0; paint(); }
   const canResume = () => paused() && (isHost() || st.by === getUid());
@@ -60,6 +62,7 @@ export function startPause(code, { getUid, isHost, getName, onExit, exitLabel })
     btn.querySelector('.ic').textContent = on ? (can ? '▶' : '⏸') : '⏸';
     btn.querySelector('.tx').textContent = on ? (can ? 'كمّل' : 'واقفة') : '';
     if (active && paused()) {
+      if (!rel) rel = pushOverlay(() => { rel = null; if (canResume()) doResume(); else paint(); });
       ov.style.display = 'flex'; requestAnimationFrame(() => { if (ov) ov.style.opacity = '1'; });
       ov.innerHTML = `<div><div style="font-size:60px;">⏸</div><h2 style="margin:10px 0;">اللعبة واقفة مؤقتًا</h2>
         <p style="opacity:.8;">${esc(st.byName || 'لاعب')} وقّفها</p>
@@ -67,7 +70,7 @@ export function startPause(code, { getUid, isHost, getName, onExit, exitLabel })
         ${onExit ? '<div><button id="pause-exit" style="margin-top:12px;padding:10px 24px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font-size:16px;cursor:pointer;">🚪 ' + esc(exitLabel ? exitLabel() : 'اخرج من اللعبة') + '</button></div>' : ''}</div>`;
       const ex = ov.querySelector('#pause-exit'); if (ex) ex.addEventListener('click', async () => { if (canResume()) { try { await doResume(); } catch (e) {} } onExit(); });
       const r = ov.querySelector('#pause-resume'); if (r) r.addEventListener('click', doResume);
-    } else { ov.style.opacity = '0'; ov.style.display = 'none'; }
+    } else { if (rel) { const r = rel; rel = null; r(); } ov.style.opacity = '0'; ov.style.display = 'none'; }
   }
   async function doPause() {
     if (paused() || !active) return;
@@ -100,7 +103,7 @@ export function startPause(code, { getUid, isHost, getName, onExit, exitLabel })
       if (!active && paused() && isHost()) doResume();   // اللعبة خلصت وهي واقفة: القائد بيفك الإيقاف
     },
     dispose() {
-      dead = true; if (unsub) { try { unsub(); } catch (e) {} } if (bar) bar.remove(); if (ov) ov.remove(); btn = bar = ov = null;
+      dead = true; if (rel) { const r = rel; rel = null; try { r(); } catch (e) {} } if (unsub) { try { unsub(); } catch (e) {} } if (bar) bar.remove(); if (ov) ov.remove(); btn = bar = ov = null;
       gameClock.since = 0; gameClock.total = 0;
     }
   };
