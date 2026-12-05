@@ -154,7 +154,7 @@ export function createChess(roomCode, myUid, players, isHost) {
 
   function botMove(st) {
     const uid = sideUid(st, st.turn), bot = kit.live[uid];
-    const key = `${st.gid}:${st.ply}`; let m = botMem[uid];
+    const key = `${st.gid}:${st.ply}:${epoch}`; let m = botMem[uid];   // epoch: بعد الرجوع خطوة نفس الدور بيتلعب تاني
     if (!m || m.key !== key) { const { personality } = resolveBot(bot); m = botMem[uid] = { key, at: now() + (700 + Math.random() * 1100) * (personality.speed || 1), done: false }; }
     if (m.done || now() < m.at) return;
     sfWarm();
@@ -193,7 +193,7 @@ export function createChess(roomCode, myUid, players, isHost) {
       last = [m.f, m.t]; pos = makeMove(pos, m); hist.push(posKey(pos));
     }
     const clock = { ...st.clock }; clock[st.turn] = Math.max(0, clock[st.turn] - (now() - st.turnStart));
-    epoch++;
+    epoch++; botMem = {};
     await writeRoom(roomCode, { ...Object.fromEntries(Object.entries(stateFields(pos)).map(([k, v]) => ['gameState/' + k, v])), 'gameState/ply': target.length, 'gameState/last': last, 'gameState/hist': hist.slice(-120), 'gameState/cap': cap, 'gameState/mv': target.join(' '), 'gameState/redo': redoNew.length ? redoNew.join(' ') : null, 'gameState/rdn': redoNew.length ? (rdn || Number(st.rdn) || 2) : null, 'gameState/clock': clock, 'gameState/turnStart': now(), 'gameState/check': inCheck(pos) ? 1 : null, 'gameState/answers': null, 'gameState/ask': null });
   }
   async function handleReq(st, t, u, r) {
