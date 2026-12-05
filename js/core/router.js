@@ -14,7 +14,8 @@ export function pushOverlay(closeFn) {
   window.history.pushState({ name: currentScreen, params: currentParams, ov: 1 }, '', window.location.href);
   return () => { // بتتنده لما النافذة تتقفل بإيدك
     const i = overlays.indexOf(closeFn); if (i < 0) return;
-    overlays.splice(i, 1); skipPops++; window.history.back();
+    overlays.splice(i, 1);
+    if (window.history.state && window.history.state.ov) { skipPops++; window.history.back(); }   // لو الشاشة اتغيرت خلاص مفيش حاجة نرجعها
   };
 }
 
@@ -42,6 +43,7 @@ export async function navigate(name, params = {}, { replace = false } = {}) {
     currentCleanup = null;
   }
   currentBackGuard = null;
+  overlays.length = 0;
 
   const url = buildUrl(name, params);
   
