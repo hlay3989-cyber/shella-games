@@ -104,7 +104,8 @@ export async function renderRoom(root, params) {
   // الكمبيوتر بيرد على الدردشة (القائد بس هو اللي بيشغّله فعلياً)
   startBotChat(code, {
     isHost: () => roomData?.meta?.hostUid === myUid,
-    getPlayers: () => roomData?.players || {}
+    getPlayers: () => roomData?.players || {},
+    getGame: () => { const m = roomData?.meta || {}; const g = GAMES.find(x => x.id === m.currentGameId); return { status: m.status, name: g ? g.name : '', desc: g ? g.desc : '' }; }
   }).then(stop => { if (currentCode === code) stopBotChat = stop; else stop(); }).catch(() => {});
 
   sawFirstData = false;
@@ -554,7 +555,6 @@ function renderUI(root, data, myUid) {
     const lateWatch = !inRoster(data.meta, myUid) && !isHost && watchMode && SPECT_OK.has(data.meta.currentGameId);
     if (!inRoster(data.meta, myUid) && !isHost && !lateWatch) {
       if (activeGameObj) { try { activeGameObj.cleanup(); } catch (e) {} activeGameObj = null; gamePlayers = null; }
-      activeGameSpectator = false; content.style.pointerEvents = ''; showSpectBar(false);   // كان بيفضل مقفول للمس بعد الرجوع من المشاهدة
       const canWatch = SPECT_OK.has(data.meta.currentGameId);
       content.innerHTML = `<div class="card center" style="margin-top:40px;"><div style="font-size:40px;">👀</div><h2 class="page-title" style="font-size:20px; margin:12px 0;">في لعبة شغالة دلوقتي</h2><p class="muted small">هتدخل اللعبة الجاية أول ما تخلص.</p><div class="spinner" style="margin:20px auto;"></div>${canWatch ? '<button class="btn btn-secondary" id="late-watch" type="button" style="margin-top:6px;">👁 شاهد اللعبة</button>' : ''}</div>`;
       content.querySelector('#late-watch')?.addEventListener('click', () => { watchMode = true; rerender(); });
