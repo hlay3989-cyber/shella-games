@@ -199,6 +199,28 @@ function kidsNote(ps) {
   const names = kids.map(k => `${k.name} (${k.gender === 'f' ? 'بنت' : k.gender === 'm' ? 'ولد' : 'طفل'} عندها/عنده ${k.age} سنين)`).join('، ');
   return ` تنبيه مهم: فيه طفل في الغرفة دلوقتي: ${names}. طول ما هو موجود، كل ردودك لازم تكون محترمة ومهذبة ومناسبة للأطفال مع أي حد بتكلمه (حتى الكبار): من غير شتيمة ولا ألفاظ وحشة ولا هزار تقيل ولا تريقة ولا أي موضوع مش مناسب. وبطريقتك الطبيعية وضّح السبب لما يلزم، زي "استنوا فيه ${kids[0].name} معانا" أو "خلونا نتكلم كويس علشان ${kids[0].name} موجودة/موجود"، ولو حد من الكبار اتجاوز نبّهه بلطف بنفس الطريقة.`;
 }
+// الكمبيوتر "شايف" اللي بيحصل: اللعبة الشغالة والترتيب والنقاط (معلومات عامة بس، من غير أي أسرار). من غير أي طلب إضافي للذكاء الاصطناعي.
+function gameNote(ps, bot, g) {
+  try {
+    let n = '';
+    const st = g && g.status;
+    if (st === 'playing' && g.name) n += ` دلوقتي إنتو بتلعبوا لعبة "${g.name}"${g.desc ? ` (${g.desc})` : ''} واللعبة شغالة، وإنت بتلعب فيها معاهم.`;
+    else if (st === 'countdown' && g.name) n += ` اللعبة "${g.name}" هتبدأ حالاً.`;
+    else n += ' دلوقتي لسه في اللوبي ومفيش لعبة شغالة.';
+    const rk = ps.filter(p => p && p.uid).slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+    if (rk.length > 1) {
+      const nm = (p) => String(p.name || '').replace('🤖', '').trim();
+      const top = rk.slice(0, 6).map((p, i) => `${i + 1}) ${nm(p)} ${p.score || 0}`).join('، ');
+      const pos = rk.findIndex(p => p.uid === bot.uid);
+      n += ` ترتيب النقاط دلوقتي: ${top}.`;
+      if (pos >= 0) {
+        const me = rk[pos], gap = (rk[0].score || 0) - (me.score || 0);
+        n += pos === 0 ? ` إنت المتصدّر دلوقتي بـ${me.score || 0} نقطة.` : pos === rk.length - 1 ? ` إنت آخر واحد دلوقتي بـ${me.score || 0} نقطة (ورا المتصدّر بـ${gap}).` : ` إنت في المركز ${pos + 1} من ${rk.length} بـ${me.score || 0} نقطة (ورا المتصدّر بـ${gap}).`;
+      }
+    }
+    return n + ' اتفاعل مع اللعبة والنتيجة زي لاعب حقيقي (لو كسبان اتباهى بخفة، لو خسران اتحسّر أو اتريق على نفسك)، ولو حد سألك عن اللعبة أو بتكسب ولا بتخسر جاوب من المعلومات دي. إنت شايف النتيجة العامة بس: متدّعيش إنك شايف أسرار حد (كروت أو أدوار سرية أو إجابات لسه ماتكشفتش).';
+  } catch (e) { return ''; }
+}
 function speakerNote(ps, history) {
   const last = (history || [])[(history || []).length - 1];
   const p = last && ps.find(x => !x.isBot && x.name === last.name);
@@ -469,7 +491,7 @@ export async function startBotChat(roomCode, ctx) {
           const ps = Object.values(ctx.getPlayers() || {});
           const humans = humansLine(ps);
           const mates = ps.filter(p => p.isBot && p.uid !== bot.uid).map(p => String(p.name).replace('🤖', '').trim()).join('، ');
-          const info = `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}.${speakerNote(ps, snapshot)}${kidsNote(ps)}`;
+          const info = `اللاعبين: ${humans}${mates ? '. كمبيوترات معاك: ' + mates : ''}.${gameNote(ps, bot, ctx.getGame ? ctx.getGame() : null)}${speakerNote(ps, snapshot)}${kidsNote(ps)}`;
           text = await aiReply(snapshot, bot.name, personalityId, info);
           if (!text) { await new Promise(r => setTimeout(r, 2500)); if (!stopped) text = await aiReply(snapshot, bot.name, personalityId, info); } // محاولة تانية لو أول مرة فشلت
         }
@@ -513,7 +535,7 @@ export async function startBotChat(roomCode, ctx) {
       const { personalityId } = resolveBot(bot);
       const ps = Object.values(ctx.getPlayers() || {});
       const humans = humansLine(ps);
-      const text = await aiReply(snapshot, bot.name, personalityId, `اللاعبين: ${humans}. ${note}${kidsNote(ps)}`);
+      const text = await aiReply(snapshot, bot.name, personalityId, `اللاعبين: ${humans}.${gameNote(ps, bot, ctx.getGame ? ctx.getGame() : null)} ${note}${kidsNote(ps)}`);
       if (!text || stopped || !ctx.isHost()) return;
       history.push({ name: String(bot.name).replace('🤖', '').trim(), text });
       if (history.length > 30) history.shift();
