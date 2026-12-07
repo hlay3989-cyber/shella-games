@@ -42,6 +42,10 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visibl
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60}
 .snd{position:fixed;top:14px;left:14px;z-index:70;width:52px;height:52px;border-radius:50%;padding:0;cursor:pointer;display:grid;place-items:center;color:var(--ink)}
 .snd svg{width:24px;height:24px}
+.snd{transition:background .3s,color .3s,box-shadow .3s}
+.snd:not(.off){color:var(--mint);box-shadow:0 0 0 1px rgba(126,240,210,.45),0 0 18px rgba(126,240,210,.25)}
+.snd.off{color:#ff9ccf;background:rgba(255,156,207,.14);box-shadow:0 0 0 1px rgba(255,156,207,.5)}
+.snd.off::after{content:"الصوت مقفول";position:absolute;top:50%;left:60px;transform:translateY(-50%);white-space:nowrap;font-size:12px;color:#ffd6ea;background:rgba(20,16,50,.75);padding:3px 10px;border-radius:999px;pointer-events:none}
 </style>
 <div class="sky" aria-hidden="true">
   <div class="stars"></div>
@@ -532,8 +536,8 @@ const SONG=[['G4',.5],['G4',.25],['A4',.75],['G4',.75],['C5',.75],['B4',1.5],['G
 let songT=0;
 function song(){if(!soundOn||!au())return;stopSong();songOn=true;let t=.05;SONG.forEach(([n,d],i)=>{note(N[n],d*.7+.4,t,.11,'song');if(i%3===0)note(N[n]/2,1.4,t,.045,'song');t+=d*.7});songEnd=t;$('#songBtn').textContent='وقّفي الأغنية';clearTimeout(songT);songT=setTimeout(()=>{songOn=false;$('#songBtn').textContent='شغّلي الأغنية'},t*1000+300)}
 function stopSong(){hush('song');songOn=false;clearTimeout(songT);$('#songBtn').textContent='شغّلي الأغنية'}
-$('#songBtn').addEventListener('click',()=>songOn?stopSong():song());
-function setSnd(on){soundOn=on;store.set('jgn-sound',on);$('#sndW').hidden=!on;$('#sndX').hidden=on;$('#snd').setAttribute('aria-label',on?'كتم الصوت':'تشغيل الصوت');if(!on)hush()}
+$('#songBtn').addEventListener('click',()=>{if(songOn)return stopSong();if(!soundOn)setSnd(true);au();song()});
+function setSnd(on){soundOn=on;store.set('jgn-sound',on);$('#sndW').toggleAttribute('hidden',!on);$('#sndX').toggleAttribute('hidden',on);$('#snd').classList.toggle('off',!on);$('#snd').setAttribute('aria-pressed',String(!on));$('#snd').setAttribute('aria-label',on?'كتم الصوت':'تشغيل الصوت');if(!on){try{stopSong()}catch(e){}hush()}}
 setSnd(soundOn);
 $('#snd').addEventListener('click',()=>{setSnd(!soundOn);if(soundOn)SF.tap()});
 
