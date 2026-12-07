@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>أماني جنجونة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi+Fun:wght@700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Osama's private notebook of Jana's wishes, calm and warm.
+   IDEA: a star chart; each wish is a star you can tick once you make it come true.
+   PICTURE: the list itself, newest first, with the date and hour of each wish.
+   COLOUR and TYPE: the birthday site's deep space with mint, lilac and pink; Reem Kufi Fun + Readex Pro.
+   LAYOUT: one centred column, a short status line, then the wishes. */
+:root{color-scheme:dark;--bg:#04060f;--ink:#eef1ff;--mute:#a9b2d8;--mint:#7ef0d2;--lil:#b9a6ff;--pink:#ff9ccf;--sun:#ffe08a;--card:#121838;--edge:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.7 "Readex Pro",system-ui,sans-serif;background:radial-gradient(ellipse at 70% 0%,#17204f,transparent 60%),radial-gradient(ellipse at 10% 90%,#2a1446,transparent 55%),var(--bg)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(1.2px 1.2px at 12% 20%,#fff9,transparent),radial-gradient(1px 1px at 70% 12%,#fff8,transparent),radial-gradient(1.4px 1.4px at 40% 64%,#fff7,transparent),radial-gradient(1px 1px at 86% 74%,#fff8,transparent),radial-gradient(1.2px 1.2px at 24% 88%,#fff6,transparent);background-size:360px 360px}
+main{position:relative;max-width:720px;margin:auto;padding:40px 18px 80px}
+h1{font-family:"Reem Kufi Fun",system-ui;font-size:clamp(34px,7vw,50px);line-height:1.15;margin:0 0 4px;background:linear-gradient(90deg,var(--mint),var(--lil),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mute);margin:0 0 22px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px;color:var(--mute);font-size:14px}
+.pill{background:var(--card);border:1px solid var(--edge);border-radius:999px;padding:6px 14px}
+.pill b{color:var(--ink)}
+.list{display:grid;gap:12px;padding:0;margin:0;list-style:none}
+.w{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:16px 18px}
+.w.done{opacity:.55}
+.w.done .t{text-decoration:line-through;text-decoration-color:var(--mint)}
+.chk{width:44px;height:44px;border-radius:50%;border:2px solid var(--lil);background:transparent;cursor:pointer;display:grid;place-items:center;color:var(--bg);padding:0}
+.w.done .chk{background:var(--mint);border-color:var(--mint)}
+.chk svg{width:22px;height:22px;opacity:0}.w.done .chk svg{opacity:1}
+.chk:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.t{font-size:19px;font-weight:500;overflow-wrap:anywhere}
+.when{color:var(--mute);font-size:14px;margin-top:2px}
+.new{display:inline-block;background:var(--pink);color:var(--bg);font-size:12px;font-weight:700;border-radius:999px;padding:0 9px;margin-inline-start:8px;vertical-align:middle}
+.box{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:20px;line-height:1.9}
+.box h2{font-size:19px;margin:0 0 8px}
+.box ol{margin:8px 0 0;padding-inline-start:22px}
+.uid{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.uid code{direction:ltr;background:#0a0e24;border:1px solid var(--edge);border-radius:10px;padding:6px 10px;font-size:14px;overflow-wrap:anywhere}
+button.copy{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:4px 16px;border-radius:999px;border:0;background:var(--mint);color:var(--bg);cursor:pointer}
+.empty{text-align:center;color:var(--mute);padding:40px 10px}
+</style>
+</head>
+<body>
+<main>
+  <h1>أماني جنجونة</h1>
+  <p class="sub">كل أمنية كتبتها چنى في «سما الأماني». علّم على الأمنية لما تحققها.</p>
+  <div class="bar"><span class="pill" id="count">بيحمّل...</span><span class="pill" id="live">بيتصل...</span></div>
+  <div id="out"></div>
+</main>
+<script type="module">
+const $=s=>document.querySelector(s);
+const out=$('#out'),ar=n=>Number(n).toLocaleString('ar-EG');
+const done=(()=>{try{return JSON.parse(localStorage.getItem('jgn-done')||'{}')}catch(e){return{}}})();
+const saveDone=()=>{try{localStorage.setItem('jgn-done',JSON.stringify(done))}catch(e){}};
+const seen=(()=>{try{return +localStorage.getItem('jgn-seen')||0}catch(e){return 0}})();
+const fmt=new Intl.DateTimeFormat('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'});
+function needAccess(uid,why){out.innerHTML=`<div class="box"><h2>الصفحة دي محتاجة إذن مرة واحدة بس</h2>
+<p>علشان محدش غيرك يقدر يقرا الأماني، Firebase بيسمح بالقراية لحسابات معينة بس. الكود ده هو الحساب بتاع الجهاز اللي إنت فاتح منه دلوقتي:</p>
+<div class="uid"><code id="uidc"></code><button class="copy" id="cp">انسخ</button></div>
+<ol><li>افتح Firebase Console، وبعدين Realtime Database، وبعدين تبويب Data.</li><li>دوس على علامة + جنب أول سطر، واكتب في الاسم <b>janaOwner</b>.</li><li>جواه ضيف مفتاح اسمه الكود ده بالظبط، وقيمته <b>true</b>.</li><li>ارجع هنا واعمل تحديث للصفحة.</li></ol>
+<p style="color:var(--mute);font-size:14px;margin:10px 0 0">${why}</p></div>`;
+$('#uidc').textContent=uid;$('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(uid);$('#cp').textContent='اتنسخ'}catch(e){$('#cp').textContent='انسخه بإيدك'}};
+$('#count').textContent='مستني الإذن';$('#live').textContent='مقفول'}
+function render(list){const n=list.length,open=list.filter(w=>!done[w.id]).length;
+$('#count').innerHTML=`<b>${ar(n)}</b> أمنية، فاضل منهم <b>${ar(open)}</b>`;
+if(!n){out.innerHTML='<p class="empty">لسه چنى ماكتبتش أي أمنية. أول ما تكتب، هتظهر هنا لوحدها.</p>';return}
+const ul=document.createElement('ul');ul.className='list';
+for(const w of list){const li=document.createElement('li');li.className='w'+(done[w.id]?' done':'');
+const b=document.createElement('button');b.className='chk';b.setAttribute('aria-label','حققتها');b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+b.onclick=()=>{done[w.id]=!done[w.id];saveDone();render(list)};
+const d=document.createElement('div'),t=document.createElement('div'),wh=document.createElement('div');t.className='t';wh.className='when';
+t.textContent=w.text;if(w.at>seen){const s=document.createElement('span');s.className='new';s.textContent='جديدة';t.appendChild(s)}
+wh.textContent=w.at?fmt.format(new Date(w.at)):'';d.append(t,wh);li.append(b,d);ul.appendChild(li)}
+out.replaceChildren(ul)}
+try{
+const m=await import('./js/firebase-config.js');const fb=await m.initFirebase();const V='https://www.gstatic.com/firebasejs/10.12.0/';
+const A=await import(V+'firebase-auth.js'),D=await import(V+'firebase-database.js');
+if(fb.auth.authStateReady)await fb.auth.authStateReady();if(!fb.auth.currentUser)await A.signInAnonymously(fb.auth);
+const uid=fb.auth.currentUser.uid;
+D.onValue(D.ref(fb.rtdb,'janaWishes'),snap=>{const v=snap.val()||{};const list=Object.entries(v).map(([id,w])=>({id,text:String(w&&w.text||''),at:Number(w&&w.at)||0})).sort((a,b)=>b.at-a.at);
+$('#live').textContent='متصل، الأماني الجديدة بتظهر لوحدها';render(list);const top=list[0];if(top)setTimeout(()=>{try{localStorage.setItem('jgn-seen',String(top.at))}catch(e){}},4000)},
+err=>needAccess(uid,'(Firebase رفض القراية: '+(err&&err.code||'permission-denied')+')'))
+}catch(e){out.innerHTML='<div class="box"><h2>الصفحة مش قادرة توصل لـ Firebase</h2><p>اتأكد إن الملف ده مرفوع في ريبو shella-games جنب jana.html، وإن النت شغال.</p></div>';$('#live').textContent='مش متصل';$('#count').textContent='—'}
+</script>
+</body>
+</html>
