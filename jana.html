@@ -402,6 +402,10 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visibl
 </section>
 
 <style>
+.ask{display:flex;gap:10px;flex-wrap:wrap}
+.ask input{flex:1 1 220px;font:inherit;font-size:16px;min-height:52px;padding:8px 20px;border-radius:999px;border:1px solid var(--edge);background:rgba(255,255,255,.08);color:var(--ink);outline:none;transition:border-color .3s,background .3s}
+.ask input::placeholder{color:var(--mute)}
+.ask input:focus{border-color:var(--mint);background:rgba(255,255,255,.12)}
 .wsky{position:relative;height:230px;border-radius:22px;overflow:hidden;background:linear-gradient(#0a0f28,#1d2660);margin-top:16px;border:1px solid var(--edge)}
 .wsky::before{content:"";position:absolute;inset:0;background-image:radial-gradient(1.2px 1.2px at 15% 25%,#fff,transparent),radial-gradient(1px 1px at 65% 15%,#fff,transparent),radial-gradient(1.2px 1.2px at 40% 55%,#fffa,transparent),radial-gradient(1px 1px at 85% 45%,#fff,transparent);background-size:180px 180px;opacity:.7}
 .ws{position:absolute;display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink);white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis;animation:glow 5s ease-in-out infinite;animation-delay:var(--dl)}
