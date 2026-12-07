@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>عيد ميلاد جنجونة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi+Fun:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, soft, futuristic birthday for a 9-year-old, from Osama, in Egyptian Arabic.
+   IDEA: a space journey; each station is a glowing glass capsule that opens gently as she arrives.
+   PICTURE: a smiling ringed planet with a slow little moon; a softly glowing cake with real candles.
+   COLOUR and TYPE: midnight space with mint, lilac and pink aurora; Reem Kufi Fun titles, Readex Pro text.
+   LAYOUT: one centred column of stations, a tabbed game console, everything still unless touched. */
+:root{color-scheme:dark;--bg:#0c1230;--bg2:#141b45;--ink:#eef1ff;--mute:#b4bce0;--mint:#7ef0d2;--lil:#b9a6ff;--pink:#ff9ccf;--sun:#ffe08a;--glass:rgba(255,255,255,.07);--edge:rgba(255,255,255,.16);--dark:#0c1230}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.75 "Readex Pro",system-ui,sans-serif;overflow-x:clip}
+h2{font-family:"Reem Kufi Fun",system-ui;font-weight:700;font-size:clamp(30px,5vw,46px);line-height:1.15;margin:0 0 6px;text-wrap:balance}
+h3{font-family:"Reem Kufi Fun",system-ui;font-weight:700;font-size:24px;margin:0 0 4px}
+.btn{font:inherit;font-weight:700;font-size:16px;min-height:48px;padding:6px 24px;border:0;border-radius:999px;background:linear-gradient(135deg,var(--mint),#a5f3e2);color:var(--dark);cursor:pointer;box-shadow:0 6px 22px rgba(126,240,210,.25);transition:transform .25s ease,box-shadow .25s ease,background .25s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(126,240,210,.35)}
+.btn:active{transform:translateY(1px)}
+.btn.g{background:var(--glass);color:var(--ink);border:1px solid var(--edge);box-shadow:none}
+.btn.p{background:linear-gradient(135deg,var(--pink),#ffc2e1);box-shadow:0 6px 22px rgba(255,156,207,.25)}
+button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.glass{background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.035));border:1px solid var(--edge);border-radius:28px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.sky{position:fixed;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(circle at 85% 5%,rgba(126,240,210,.22),transparent 40%),radial-gradient(circle at 5% 50%,rgba(185,166,255,.2),transparent 45%),radial-gradient(circle at 70% 100%,rgba(255,156,207,.16),transparent 45%),radial-gradient(ellipse at 50% 0%,#1d2660,var(--bg) 60%)}
+.stars{position:absolute;inset:0;background-image:radial-gradient(1.4px 1.4px at 12% 18%,#fff9,transparent),radial-gradient(1px 1px at 70% 12%,#fff8,transparent),radial-gradient(1.2px 1.2px at 40% 60%,#fff7,transparent),radial-gradient(1px 1px at 85% 70%,#fff8,transparent),radial-gradient(1.5px 1.5px at 25% 85%,#fff7,transparent),radial-gradient(1px 1px at 55% 35%,#fff6,transparent);background-size:420px 420px}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60}
+.snd{position:fixed;bottom:16px;left:16px;z-index:70;width:52px;height:52px;border-radius:50%;padding:0;cursor:pointer;display:grid;place-items:center;color:var(--ink)}
+.snd svg{width:24px;height:24px}
+</style>
+<div class="sky" aria-hidden="true">
+  <div class="stars"></div>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<button class="snd glass" id="snd" aria-label="كتم الصوت"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="sndW" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path id="sndX" d="M16 9l6 6M22 9l-6 6" hidden/></svg></button>
+
+<style>
+#intro{position:fixed;inset:0;z-index:80;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(circle at 50% 45%,#1d2660,#0a0f28 70%);transition:opacity 1s ease,visibility 1s}
+#intro.gone{opacity:0;visibility:hidden}
+.orb{width:160px;height:160px;margin:0 auto 26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ffc2e1 25%,#b9a6ff 60%,#6b5bd6);box-shadow:0 0 80px #b9a6ff88,0 0 160px #7ef0d244;animation:breathe 4s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.05)}}
+#intro p{font-family:"Reem Kufi Fun";font-size:clamp(26px,5vw,40px);margin:0 0 6px;font-weight:700}
+#intro small{display:block;color:var(--mute);margin-bottom:24px;font-size:16px}
+</style>
+<div id="intro">
+  <div>
+    <div class="orb"></div>
+    <p>جنجونة، فيه رحلة مستنياكي</p>
+    <small>علّي الصوت شوية، ويلا بينا</small>
+    <button class="btn" id="go">ابدئي الرحلة</button>
+  </div>
+</div>
+
+<style>
+.hero{min-height:100svh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:24px;max-width:1180px;margin:auto;padding:60px max(5vw,18px) 40px}
+.chip{display:inline-flex;gap:8px;align-items:center;padding:6px 16px;border-radius:999px;font-size:15px;color:var(--mute)}
+.chip b{color:var(--mint);font-weight:700}
+.name{font-family:"Reem Kufi Fun",system-ui;font-weight:700;font-size:clamp(66px,13vw,150px);line-height:1.1;margin:14px 0 4px;background:linear-gradient(90deg,var(--mint),var(--lil),var(--pink),var(--lil),var(--mint));-webkit-background-clip:text;background-clip:text;color:transparent}
+@keyframes sheen{to{background-position:300% 0}}
+.name{text-shadow:none}
+.wish{font-size:clamp(20px,3vw,26px);margin:0 0 22px;color:var(--ink)}
+.planet{width:100%;max-width:470px;margin:auto;display:block;overflow:visible}
+.pl-body{animation:hover 7s ease-in-out infinite}
+@keyframes hover{50%{transform:translateY(-10px)}}
+.moon{transform-origin:160px 160px;animation:orbit 26s linear infinite}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}
+.nav a{color:var(--ink);text-decoration:none;font-size:15px;padding:8px 16px;border-radius:999px;transition:background .25s}
+.nav a:hover{background:rgba(255,255,255,.14)}
+@media(max-width:820px){.hero{grid-template-columns:1fr;text-align:center;padding-top:40px}.hero .row,.nav{justify-content:center}.planet{max-width:320px;grid-row:1}}
+</style>
+<header class="hero">
+  <div>
+    <span class="chip glass">٧ ديسمبر <b id="ageChip">٩ سنين</b></span>
+    <h1 class="name">جنجونة</h1>
+    <p class="wish">كل سنة وإنتي طيبة، وكل سنة وإنتي منورة الكون</p>
+    <div class="row"><a class="btn" href="#s1" style="text-decoration:none;line-height:36px">انزلي للمحطة الأولى</a><button class="btn g" id="songBtn">شغّلي الأغنية</button></div>
+    <nav class="nav" aria-label="المحطات">
+      <a class="glass" href="#s1">التورتة</a><a class="glass" href="#s2">الرسالة</a><a class="glass" href="#s3">عمرك</a><a class="glass" href="#s4">الألعاب</a><a class="glass" href="#s5">التلوين</a><a class="glass" href="#s6">لولي</a><a class="glass" href="#s7">الأماني</a>
+    </nav>
+  </div>
+  <svg class="planet" viewBox="0 0 320 320" role="img" aria-label="كوكب بيضحك">
+    <defs>
+      <radialGradient id="pg" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffe3f1"/><stop offset=".45" stop-color="#ff9ccf"/><stop offset="1" stop-color="#8b76f0"/></radialGradient>
+      <radialGradient id="halo"><stop offset="0" stop-color="#b9a6ff" stop-opacity=".55"/><stop offset="1" stop-color="#b9a6ff" stop-opacity="0"/></radialGradient>
+      <linearGradient id="rg1" x1="0" x2="1"><stop offset="0" stop-color="#7ef0d2"/><stop offset="1" stop-color="#ffe08a"/></linearGradient>
+    </defs>
+    <circle cx="160" cy="160" r="160" fill="url(#halo)"/>
+    <g class="pl-body">
+      <path d="M12 160A150 36 0 0 1 308 160" transform="rotate(-16 160 160)" fill="none" stroke="url(#rg1)" stroke-width="13" opacity=".75"/>
+      <circle cx="160" cy="160" r="92" fill="url(#pg)"/>
+      <path d="M80 104q80 18 160-4M76 200q84 20 168-6" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="10" stroke-linecap="round"/>
+      <g fill="#2a2160"><ellipse cx="134" cy="132" rx="9" ry="12"/><ellipse cx="186" cy="132" rx="9" ry="12"/></g>
+      <circle cx="137" cy="127" r="3.2" fill="#fff"/><circle cx="189" cy="127" r="3.2" fill="#fff"/>
+      <ellipse cx="114" cy="152" rx="12" ry="7" fill="#ff7ab8" opacity=".6"/><ellipse cx="206" cy="152" rx="12" ry="7" fill="#ff7ab8" opacity=".6"/>
+      <path d="M146 150q14 13 28 0" fill="none" stroke="#2a2160" stroke-width="5" stroke-linecap="round"/>
+      <path d="M12 160A150 36 0 0 0 308 160" transform="rotate(-16 160 160)" fill="none" stroke="url(#rg1)" stroke-width="13"/>
+    </g>
+    <g class="moon"><circle cx="160" cy="10" r="14" fill="#ffe08a"/><circle cx="155" cy="6" r="3" fill="#f3c766"/></g>
+    <g fill="#fff"><path d="M40 60l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" opacity=".8"/><path d="M280 250l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" opacity=".7"/><path d="M290 50l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" opacity=".6"/></g>
+  </svg>
+</header>
+
+<style>
+.st{max-width:1100px;margin:0 auto;padding:clamp(56px,8vw,110px) max(5vw,18px) 0}
+.st-h{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.num{flex:none;width:54px;height:54px;border-radius:18px;display:grid;place-items:center;font-family:"Reem Kufi Fun";font-weight:700;font-size:24px;color:var(--dark);background:linear-gradient(135deg,var(--mint),var(--lil))}
+.st-h p{margin:0;color:var(--mute)}
+.cap{padding:clamp(18px,3.5vw,36px)}
+.js .rv{opacity:0;transform:translateY(26px);transition:opacity 1s cubic-bezier(.22,1,.36,1),transform 1s cubic-bezier(.22,1,.36,1)}
+.js .rv.in{opacity:1;transform:none}
+</style>
+
+<style>
+.cakeW{position:relative;max-width:460px;margin:0 auto}
+.cakeW::before{content:"";position:absolute;inset:6% 10% 10%;background:radial-gradient(circle at 50% 40%,rgba(255,224,138,.35),transparent 65%);filter:blur(10px)}
+.cake{position:relative;display:block;width:100%}
+.cd{cursor:pointer}.fl{transform-box:fill-box;transform-origin:50% 100%;animation:flick 2.4s ease-in-out infinite;transition:opacity .6s ease,transform .6s ease}
+@keyframes flick{50%{transform:scale(.94,1.07)}}
+.cd.out .fl{opacity:0;transform:scale(.3) translateY(-8px)}
+.smk{opacity:0}.cd.out .smk{animation:smk 2s ease-out}
+@keyframes smk{25%{opacity:.5}to{opacity:0;transform:translateY(-30px) scale(1.8)}}
+.cmsg{text-align:center;font-size:19px;min-height:34px;margin:10px 0 16px}
+</style>
+<section class="st" id="s1">
+  <div class="st-h rv"><span class="num">١</span><div><h2>تورتة جنجونة</h2><p>دوسي على كل شمعة علشان تطفيها، ولما تخلصي اتمني أمنية.</p></div></div>
+  <div class="glass cap rv">
+    <div class="cakeW">
+      <svg class="cake" viewBox="0 0 400 345" role="img" aria-label="تورتة عليها شمع">
+        <defs><g id="cn"><rect x="-5" y="0" width="10" height="34" rx="4" fill="#fff"/><path d="M-5 10l10-4M-5 20l10-4M-5 30l10-4" stroke="#b9a6ff" stroke-width="3"/></g>
+        <linearGradient id="t1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb8da"/><stop offset="1" stop-color="#ff8fc4"/></linearGradient>
+        <linearGradient id="t2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9bcff"/><stop offset="1" stop-color="#a28cff"/></linearGradient></defs>
+        <ellipse cx="200" cy="320" rx="172" ry="16" fill="#e9ecff" opacity=".9"/>
+        <rect x="70" y="228" width="260" height="90" rx="22" fill="url(#t1)"/>
+        <path d="M70 248q0-20 20-20h220q20 0 20 20v6q-12 14-24 0q-13 16-26 0q-14 14-28 0q-13 18-26 0q-14 12-28 0q-13 16-26 0q-14 14-28 0q-13 16-26 0q-13 12-26 0q-11 14-22 0z" fill="#fff"/>
+        <g opacity=".9"><circle cx="100" cy="288" r="6" fill="#ffe08a"/><circle cx="142" cy="300" r="6" fill="#7ef0d2"/><circle cx="182" cy="284" r="6" fill="#fff"/><circle cx="222" cy="300" r="6" fill="#ffe08a"/><circle cx="262" cy="286" r="6" fill="#7ef0d2"/><circle cx="302" cy="298" r="6" fill="#fff"/></g>
+        <rect x="110" y="165" width="180" height="70" rx="18" fill="url(#t2)"/>
+        <path d="M110 183q0-18 18-18h144q18 0 18 18v4q-11 13-22 0q-12 15-24 0q-11 13-22 0q-13 16-26 0q-11 13-22 0q-12 15-24 0q-10 13-20 0q-10 13-20 0z" fill="#fff"/>
+        <text id="cakeAge" x="200" y="224" text-anchor="middle" font-family="Reem Kufi Fun" font-weight="700" font-size="28" fill="#fff">٩</text>
+        <g id="candles"></g>
+      </svg>
+    </div>
+    <p class="cmsg" id="cmsg" aria-live="polite">فيه شمعة لكل سنة من عمرك</p>
+    <div class="row" style="justify-content:center"><button class="btn" id="blowAll">اطفي الشمع كله</button></div>
+  </div>
+</section>
+
+<style>
+.msgW{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px;align-items:center}
+.env{background:none;border:0;padding:0;cursor:pointer;width:min(280px,80%);margin:auto;display:block}
+.env svg{width:100%;overflow:visible}
+.flap{transform-origin:50% 0;transform-box:fill-box;transition:transform .9s cubic-bezier(.22,1,.36,1)}
+.env.op .flap{transform:scaleY(-1)}
+.card{position:relative;font-size:18px;line-height:1.95}
+.card p{margin:0 0 12px;opacity:.12;filter:blur(4px);transition:opacity 1s ease,filter 1s ease}
+.card.show p{opacity:1;filter:none}
+.card.show p:nth-child(2){transition-delay:.5s}.card.show p:nth-child(3){transition-delay:1s}.card.show p:nth-child(4){transition-delay:1.5s}.card.show p:nth-child(5){transition-delay:2s}
+.sig{font-family:"Reem Kufi Fun";font-weight:700;font-size:26px;background:linear-gradient(90deg,var(--mint),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+@media(max-width:760px){.msgW{grid-template-columns:1fr}}
+</style>
+<section class="st" id="s2">
+  <div class="st-h rv"><span class="num">٢</span><div><h2>رسالة وصلتلك</h2><p>جواب مخصوص ليكي، افتحيه.</p></div></div>
+  <div class="glass cap rv msgW">
+    <div>
+      <button class="env" id="env" aria-label="افتحي الرسالة">
+        <svg viewBox="0 0 220 160">
+          <rect x="10" y="30" width="200" height="120" rx="16" fill="#c9bcff"/>
+          <path d="M10 46l100 62 100-62v94q0 10-10 10H20q-10 0-10-10z" fill="#b2a0ff"/>
+          <path class="flap" d="M10 46q0-16 16-16h168q16 0 16 16l-100 62z" fill="#ddd4ff"/>
+          <circle cx="110" cy="96" r="15" fill="#ff9ccf"/><path d="M110 104l-7-7a4.5 4.5 0 0 1 7-6a4.5 4.5 0 0 1 7 6z" fill="#fff"/>
+        </svg>
+      </button>
+      <p style="text-align:center;color:var(--mute);margin:12px 0 0" id="envHint">دوسي على الجواب</p>
+    </div>
+    <div class="card" id="card" aria-live="polite">
+      <p><b>يا جنجونة،</b></p>
+      <p>كل سنة وإنتي طيبة يا أحلى جنجونة في الدنيا، يا أم لسان يا عسوله.</p>
+      <p>خلي بالك إنتي لسه متخلفة صغيرة، وإن شاء الله لما تكبري هتبقي متخلفة كبيرة... بس أحلى وأشطر متخلفة في الكون كله.</p>
+      <p>الموقع ده مخصوص علشانك، فيه ألعاب وفوازير وحواديت وتلوين. العبي فيه براحتك، وافتكري دايمًا إني بحبك أوي.</p>
+      <p class="sig">ربنا يهديكي من أسامة</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:14px}
+.stat{padding:20px 14px;text-align:center;color:var(--mute);font-size:15px}
+.stat b{display:block;font-family:"Reem Kufi Fun";font-weight:700;font-size:clamp(26px,4.4vw,38px);line-height:1.3;color:var(--ink);white-space:nowrap}
+.stat:nth-child(3n+1) b{color:var(--mint)}.stat:nth-child(3n+2) b{color:var(--pink)}.stat:nth-child(3n) b{color:var(--sun)}
+</style>
+<section class="st" id="s3">
+  <div class="st-h rv"><span class="num">٣</span><div><h2>عمرك بالأرقام</h2><p>من يوم ٧ ديسمبر ٢٠١٧ لحد النهارده.</p></div></div>
+  <div class="stats rv" id="stats"></div>
+  <p class="rv" style="color:var(--mute);font-size:14px;margin:14px 0 0">دقات القلب رقم تقريبي، على أساس ٩٠ دقة في الدقيقة.</p>
+</section>
+
+<style>
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px;border-radius:22px;margin-bottom:18px}
+.tab{font:inherit;font-size:15px;font-weight:700;min-height:48px;border:0;border-radius:16px;background:transparent;color:var(--mute);cursor:pointer;transition:background .3s,color .3s}
+.tab[aria-selected=true]{background:linear-gradient(135deg,var(--mint),var(--lil));color:var(--dark)}
+.gpane{min-height:520px}
+.meta{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;color:var(--mute)}
+.meta b{color:var(--ink)}
+.mem{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:470px;margin:0 auto 14px}
+.mc{aspect-ratio:1;border:0;padding:0;background:none;perspective:800px;cursor:pointer}
+.mc i{position:relative;display:block;width:100%;height:100%;transition:transform .6s cubic-bezier(.22,1,.36,1);transform-style:preserve-3d}
+.mc.on i{transform:rotateY(180deg)}
+.mc b,.mc u{position:absolute;inset:0;display:grid;place-items:center;border-radius:18px;backface-visibility:hidden;-webkit-backface-visibility:hidden;text-decoration:none}
+.mc b{background:linear-gradient(145deg,#2b3478,#1c2257);border:1px solid var(--edge);color:var(--lil);font-size:clamp(18px,4vw,26px)}
+.mc u{background:#f4f2ff;transform:rotateY(180deg);font-size:clamp(26px,6.5vw,40px)}
+.mc.ok u{background:#d9fbef;box-shadow:0 0 0 3px var(--mint)}
+.q{font-size:clamp(20px,3vw,24px);font-weight:700;margin:6px 0 18px;min-height:76px}
+.opts{display:grid;gap:12px}
+.opt{font:inherit;font-weight:500;font-size:18px;min-height:56px;padding:8px 18px;text-align:start;border:1px solid var(--edge);border-radius:18px;background:var(--glass);color:var(--ink);cursor:pointer;transition:background .35s,border-color .35s}
+.opt:hover{background:rgba(255,255,255,.12)}
+.opt.good{background:rgba(126,240,210,.22);border-color:var(--mint)}
+.opt.bad{background:rgba(255,156,207,.14);border-color:rgba(255,156,207,.6)}
+.fb{min-height:30px;margin:14px 0}
+.stars{color:var(--sun);letter-spacing:3px}
+.arena{position:relative;height:420px;border-radius:22px;overflow:hidden;background:linear-gradient(#1a2366,#2a2f7a 60%,#3b3384);border:1px solid var(--edge);touch-action:manipulation}
+.arena::before{content:"";position:absolute;inset:0;background-image:radial-gradient(1px 1px at 20% 30%,#fff8,transparent),radial-gradient(1px 1px at 70% 20%,#fff8,transparent),radial-gradient(1.4px 1.4px at 45% 70%,#fff6,transparent);background-size:200px 200px}
+.gb{position:absolute;bottom:-90px;width:62px;height:74px;border:0;padding:0;border-radius:50% 50% 47% 53%/55% 55% 45% 45%;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.75) 0 10%,transparent 32%),var(--c);will-change:transform;cursor:pointer;animation:rise var(--d) linear forwards}
+.gb::after{content:"";position:absolute;top:100%;left:50%;width:1.5px;height:40px;background:rgba(255,255,255,.35)}
+.gb.gold{--c:#ffe08a}
+@keyframes rise{to{transform:translateY(-560px)}}
+.over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;background:rgba(12,18,48,.86);font-size:20px;padding:16px;z-index:5}
+.holes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:450px;margin:0 auto;position:relative}
+.hole{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:24px;overflow:hidden;cursor:pointer;background:radial-gradient(ellipse 60% 18% at 50% 84%,#7ef0d266,transparent 70%),linear-gradient(#1c2460,#232a6e);box-shadow:inset 0 0 0 1px var(--edge);touch-action:manipulation}
+.hole::after{content:"";position:absolute;left:12%;right:12%;bottom:8%;height:14%;border-radius:50%;background:#0a0f28;box-shadow:0 0 0 3px #7ef0d299,0 0 18px #7ef0d266}
+.al{position:absolute;left:16%;width:68%;bottom:14%;transform:translateY(120%);transition:transform .32s cubic-bezier(.22,1,.36,1);z-index:1}
+.hole.up .al{transform:translateY(0)}
+.hole .hap{display:none}.hole.hit .hap{display:inline}.hole.hit .nrm{display:none}
+.hole.gold .al .bd{fill:#ffe08a}
+.plus{position:absolute;top:8%;left:50%;translate:-50% 0;font-weight:700;color:var(--sun);opacity:0;z-index:2;pointer-events:none}
+.hole.hit .plus{animation:plus .8s ease-out}
+@keyframes plus{30%{opacity:1}to{opacity:0;transform:translateY(-22px)}}
+@media(max-width:560px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.gpane{min-height:0}.arena{height:380px}}
+</style>
+<section class="st" id="s4">
+  <div class="st-h rv"><span class="num">٤</span><div><h2>جهاز الألعاب</h2><p>أربع ألعاب. اختاري اللي تحبيها، واللعبة بتقف لوحدها لو سبتيها.</p></div></div>
+  <div class="glass cap rv">
+    <div class="tabs glass" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-g="whack">امسكي الفضائيين</button>
+      <button class="tab" role="tab" aria-selected="false" data-g="mem">لعبة الذاكرة</button>
+      <button class="tab" role="tab" aria-selected="false" data-g="rid">الفوازير</button>
+      <button class="tab" role="tab" aria-selected="false" data-g="bal">البالونات</button>
+    </div>
+
+    <div class="gpane" id="g-whack" role="tabpanel">
+      <div class="meta"><span>الوقت: <b id="wT">٣٠</b></span><span>الفضائيين اللي مسكتيهم: <b id="wS">٠</b></span><span>أحسن نتيجة: <b id="wB">٠</b></span></div>
+      <div class="holes" id="holes">
+        <div class="over" id="wOver" style="border-radius:24px"><span id="wMsg">الفضائيين بيطلعوا من البوابات ويستخبوا بسرعة.<br>دوسي عليهم قبل ما يختفوا! الدهبي بثلاث نقط.</span><button class="btn" id="wStart">ابدئي</button></div>
+      </div>
+    </div>
+
+    <div class="gpane" id="g-mem" role="tabpanel" hidden>
+      <div class="meta"><span id="memInfo">المحاولات: ٠</span><button class="btn g" id="memNew">لعبة جديدة</button></div>
+      <div class="mem" id="mem"></div>
+      <p style="text-align:center;color:var(--mute);margin:0">اقلبي كارتين، ولو شبه بعض يفضلوا مفتوحين.</p>
+    </div>
+
+    <div class="gpane" id="g-rid" role="tabpanel" hidden>
+      <div class="meta"><span id="rNum"></span><span class="stars" id="rStars"></span></div>
+      <p class="q" id="rq"></p>
+      <div class="opts" id="ro"></div>
+      <p class="fb" id="rf" aria-live="polite"></p>
+      <button class="btn" id="rNext">الفزورة اللي بعدها</button>
+    </div>
+
+    <div class="gpane" id="g-bal" role="tabpanel" hidden>
+      <div class="meta"><span>الوقت: <b id="bT">٣٠</b></span><span>النقط: <b id="bS">٠</b></span><span>أحسن نتيجة: <b id="bB">٠</b></span></div>
+      <div class="arena" id="arena"><div class="over" id="bOver"><span id="bMsg">دوسي على البالونات قبل ما تطير.<br>الدهبي بثلاث نقط!</span><button class="btn" id="bStart">ابدئي</button></div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.sc{font:inherit;font-size:15px;min-height:44px;padding:4px 16px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--ink);cursor:pointer;transition:background .3s}
+.sc[aria-pressed=true]{background:linear-gradient(135deg,var(--mint),var(--lil));color:var(--dark);border-color:transparent;font-weight:700}
+.gen{display:grid;gap:10px;margin-bottom:18px}
+.gen form{display:flex;gap:10px;flex-wrap:wrap}
+.gen input{flex:1 1 220px;font:inherit;font-size:16px;min-height:50px;padding:8px 20px;border-radius:999px;border:1px solid var(--edge);background:rgba(255,255,255,.08);color:var(--ink)}
+.gen input::placeholder{color:var(--mute)}
+.ideas{display:flex;flex-wrap:wrap;gap:6px}
+.ideas button{font:inherit;font-size:14px;min-height:38px;padding:2px 14px;border-radius:999px;border:1px dashed var(--edge);background:transparent;color:var(--mute);cursor:pointer}
+.gal{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;margin-bottom:12px;scroll-snap-type:x proximity}
+.th{position:relative;flex:none;width:96px;scroll-snap-align:start}
+.th>button.pick{display:block;width:96px;aspect-ratio:300/260;padding:0;border-radius:14px;overflow:hidden;background:#fff;border:3px solid transparent;cursor:pointer}
+.th>button.pick svg{display:block;width:100%;height:100%}
+.th.on>button.pick{border-color:var(--mint)}
+.th small{display:block;text-align:center;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th .del{position:absolute;top:-6px;left:-6px;width:28px;height:28px;border-radius:50%;border:0;background:#ff9ccf;color:var(--dark);font-weight:700;cursor:pointer;line-height:1}
+.th .ai{position:absolute;top:4px;right:4px;font-size:10px;font-weight:700;background:var(--lil);color:var(--dark);border-radius:6px;padding:0 5px}
+.cstudio{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:22px;align-items:start}
+.board{position:relative;aspect-ratio:300/260;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px var(--edge)}
+.board svg{display:block;width:100%;height:100%}
+.board canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none}
+.board.draw canvas{pointer-events:auto;cursor:crosshair}
+.rg{cursor:pointer;transition:fill .3s ease}
+.wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;background:#f4f2ff;color:#2a2160;text-align:center;padding:16px;font-weight:700}
+.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:#b9a6ff;animation:dt 1.2s ease-in-out infinite}.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes dt{50%{transform:translateY(-6px);opacity:.5}}
+.tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.tool{font:inherit;font-size:13px;display:grid;justify-items:center;gap:2px;padding:8px 4px;min-height:60px;border-radius:16px;border:1px solid var(--edge);background:var(--glass);color:var(--ink);cursor:pointer}
+.tool svg{width:22px;height:22px}
+.tool[aria-pressed=true]{background:linear-gradient(135deg,var(--mint),var(--lil));color:var(--dark);border-color:transparent}
+.tool:disabled{opacity:.4;cursor:default}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:9px;margin:4px 0 14px}
+.sw{aspect-ratio:1;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;padding:0;transition:transform .2s,box-shadow .2s}
+.sw.sel{transform:scale(1.12);box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--mint)}
+.sw.rb{background:conic-gradient(#ff9ccf,#ffe08a,#7ef0d2,#7fb8ff,#b9a6ff,#ff9ccf)}
+.sizes{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:14px;margin-bottom:14px}
+.sz{width:44px;height:44px;border-radius:50%;border:1px solid var(--edge);background:var(--glass);cursor:pointer;display:grid;place-items:center;padding:0}
+.sz i{display:block;background:var(--ink);border-radius:50%}
+.sz[aria-pressed=true]{background:rgba(126,240,210,.3);border-color:var(--mint)}
+.cnote{color:var(--mute);font-size:14px;min-height:22px;margin:8px 0 0}
+.shot{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(8,12,32,.85);padding:20px}
+.shot div{max-width:560px;text-align:center}.shot img{width:100%;border-radius:16px;background:#fff;margin:12px 0}
+@media(max-width:800px){.cstudio{grid-template-columns:1fr}}
+</style>
+<section class="st" id="s5">
+  <div class="st-h rv"><span class="num">٥</span><div><h2>استوديو الرسم</h2><p>قولي للولي ترسم لك أي حاجة، ولوّنيها بالدوسة أو بالفرشاة، وبعدين نزّليها صورة.</p></div></div>
+  <div class="glass cap rv">
+    <div class="gen" id="gen">
+      <form id="genForm"><input id="genIn" maxlength="60" placeholder="عايزة لولي ترسم إيه؟ مثلًا: ديناصور بيلعب كورة" aria-label="الرسمة اللي عايزاها"><button class="btn" type="submit" id="genBtn">ارسملي</button></form>
+      <div class="ideas" id="ideas"></div>
+    </div>
+    <div class="gal" id="gal" aria-label="رسوماتك"></div>
+    <div class="cstudio">
+      <div>
+        <div class="board" id="board"><svg id="paint" viewBox="0 0 300 260" role="img" aria-label="رسمة للتلوين"></svg><canvas id="brush"></canvas><div class="wait" id="wait" hidden><div class="dots"><i></i><i></i><i></i></div><span id="waitT">لولي بترسم...</span></div></div>
+        <p class="cnote" id="cnote" aria-live="polite"></p>
+      </div>
+      <div>
+        <div class="tools">
+          <button class="tool" aria-pressed="true" data-t="fill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l7-7 8 8-7 7z"/><path d="M5 11h15"/><path d="M20 16s2 2.3 2 3.5a2 2 0 0 1-4 0c0-1.2 2-3.5 2-3.5z"/></svg>تلوين</button>
+          <button class="tool" aria-pressed="false" data-t="brush"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-5 2-5 5 0 1.5-1 2-2 2 4 2 8 0 8-4z"/></svg>فرشاة</button>
+          <button class="tool" aria-pressed="false" data-t="erase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21h11"/><path d="M3 14l9-9 7 7-7 7H8z"/><path d="M8 9l7 7"/></svg>أستيكة</button>
+          <button class="tool" id="undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14l-5-5 5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>رجوع</button>
+        </div>
+        <div class="sizes" id="sizes" hidden>السُمك:
+          <button class="sz" data-s="4" aria-pressed="false" aria-label="رفيعة"><i style="width:6px;height:6px"></i></button>
+          <button class="sz" data-s="10" aria-pressed="true" aria-label="متوسطة"><i style="width:12px;height:12px"></i></button>
+          <button class="sz" data-s="22" aria-pressed="false" aria-label="تخينة"><i style="width:20px;height:20px"></i></button>
+        </div>
+        <div class="pal" id="pal"></div>
+        <div class="row"><button class="btn" id="cSave">نزّلي الصورة</button><button class="btn g" id="cRand">لوّني سحري</button><button class="btn g" id="cClear">امسحي</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<style>
+.friend{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.friend svg{width:72px;height:72px;flex:none}
+.friend b{font-family:"Reem Kufi Fun";font-size:22px;display:block;line-height:1.3}
+.friend small{color:var(--mint)}
+.eyeL{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.15)}}
+.chat{height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:20px;background:rgba(8,12,34,.45);border:1px solid var(--edge);overscroll-behavior:contain}
+.msg{max-width:84%;padding:10px 16px;border-radius:20px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;animation:msgIn .4s cubic-bezier(.22,1,.36,1)}
+@keyframes msgIn{from{opacity:0;transform:translateY(8px)}}
+.msg.l{align-self:flex-start;background:#f4f2ff;color:#1b1f4a;border-bottom-right-radius:6px}
+.msg.j{align-self:flex-end;background:linear-gradient(135deg,var(--mint),#a5f3e2);color:var(--dark);border-bottom-left-radius:6px}
+.msg.typing{color:#6b6f99}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.quick button{font:inherit;font-size:14px;min-height:40px;padding:2px 14px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--ink);cursor:pointer}
+.say{display:flex;gap:10px}
+.say input{flex:1;font:inherit;font-size:16px;min-height:52px;padding:8px 20px;border-radius:999px;border:1px solid var(--edge);background:rgba(255,255,255,.08);color:var(--ink)}
+.say input::placeholder{color:var(--mute)}
+.say input:disabled{opacity:.5}
+.cfoot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
+.cfoot button{font:inherit;font-size:14px;background:none;border:0;color:var(--mute);cursor:pointer;min-height:40px;padding:0 6px;text-decoration:underline;text-underline-offset:4px}
+.off{color:var(--mute);font-size:14px;margin:10px 0 0}
+@media(max-width:560px){.chat{height:360px}}
+</style>
+<section class="st" id="s6">
+  <div class="st-h rv"><span class="num">٦</span><div><h2>لولي، صاحبتك الجديدة</h2><p>لولي بنت عندها ٩ سنين زيك بالظبط، وبتحب الحواديت والفوازير والرسم. اتكلمي معاها في أي حاجة!</p></div></div>
+  <div class="glass cap rv">
+    <div class="friend">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="20" cy="30" r="14" fill="#6b3f2a"/><circle cx="80" cy="30" r="14" fill="#6b3f2a"/><path d="M8 22l10 6-10 6zM30 22l-10 6 10 6z" fill="#ff9ccf"/><circle cx="50" cy="56" r="33" fill="#ffd9c2"/><path d="M17 54Q18 20 50 20Q82 20 83 54Q72 34 50 35Q28 34 17 54z" fill="#6b3f2a"/><g class="eyeL" fill="#2a2160"><ellipse cx="39" cy="59" rx="4.5" ry="6"/><ellipse cx="61" cy="59" rx="4.5" ry="6"/></g><circle cx="40.5" cy="56.5" r="1.6" fill="#fff"/><circle cx="62.5" cy="56.5" r="1.6" fill="#fff"/><ellipse cx="29" cy="70" rx="6" ry="4" fill="#ff9ccf" opacity=".7"/><ellipse cx="71" cy="70" rx="6" ry="4" fill="#ff9ccf" opacity=".7"/><path d="M43 73q7 7 14 0" fill="none" stroke="#2a2160" stroke-width="3" stroke-linecap="round"/></svg>
+      <div><b>لولي</b><small id="lStatus">أونلاين</small></div>
+    </div>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <div class="quick" id="quick"></div>
+    <form class="say" id="sayForm"><input id="sayIn" maxlength="300" placeholder="اكتبي للولي..." aria-label="رسالتك للولي" autocomplete="off"><button class="btn" type="submit" id="sayBtn">ابعتي</button></form>
+    <div class="cfoot"><button type="button" id="listen" hidden>اسمعي آخر رد بصوت لولي</button><button type="button" id="newChat">محادثة جديدة</button></div>
+    <p class="off" id="aiOff" hidden>لولي محتاجة إنترنت علشان تتكلم.</p>
+  </div>
+</section>
+
+<style>
+.wsky{position:relative;height:230px;border-radius:22px;overflow:hidden;background:linear-gradient(#0a0f28,#1d2660);margin-top:16px;border:1px solid var(--edge)}
+.wsky::before{content:"";position:absolute;inset:0;background-image:radial-gradient(1.2px 1.2px at 15% 25%,#fff,transparent),radial-gradient(1px 1px at 65% 15%,#fff,transparent),radial-gradient(1.2px 1.2px at 40% 55%,#fffa,transparent),radial-gradient(1px 1px at 85% 45%,#fff,transparent);background-size:180px 180px;opacity:.7}
+.ws{position:absolute;display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink);white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis;animation:glow 5s ease-in-out infinite;animation-delay:var(--dl)}
+.ws::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--sun);box-shadow:0 0 12px var(--sun)}
+@keyframes glow{50%{opacity:.6}}
+.ws.new{animation:arrive 1.6s cubic-bezier(.22,1,.36,1)}
+@keyframes arrive{from{opacity:0;transform:translateY(60px) scale(.7)}}
+</style>
+<section class="st" id="s7">
+  <div class="st-h rv"><span class="num">٧</span><div><h2>سما الأماني</h2><p>اكتبي أمنية، وهتتحول لنجمة في السما. الأماني بتفضل محفوظة على الجهاز ده.</p></div></div>
+  <div class="glass cap rv">
+    <form class="ask" id="wForm" style="margin:0"><input id="wIn" maxlength="60" placeholder="أنا نفسي..." aria-label="أمنيتك"><button class="btn" type="submit">حوّليها نجمة</button></form>
+    <div class="wsky" id="wsky"></div>
+  </div>
+</section>
+
+<style>
+.fin{text-align:center;padding:clamp(70px,10vw,130px) 18px 120px}
+.fin h2{font-size:clamp(36px,7vw,64px);background:linear-gradient(90deg,var(--mint),var(--lil),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+.fin p{color:var(--mute);max-width:44ch;margin:0 auto 24px;font-size:18px}
+</style>
+<section class="fin" id="s8">
+  <h2 class="rv">كل سنة وإنتي طيبة يا جنجونة</h2>
+  <p class="rv">وصلتي لآخر الرحلة. دوسي على الزرار ونوّري السما.</p>
+  <button class="btn rv" id="finale">نوّري السما</button>
+  <p class="rv" style="margin-top:40px;font-size:15px">من أسامة لجنجونة، بكل الحب</p>
+</section>
+
+<script>
+{
+document.documentElement.classList.add('js');
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const ar=n=>Number(n).toLocaleString('ar-EG');
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* ===== AI settings =====
+   Inside Claude: the viewer's Claude account. On GitHub Pages beside modeltest.html: the shared key that ai-config.js reads from Firebase. No key is written in this file. */
+/* tested on Osama's key, 7 Dec 2026: these answered in good Egyptian Arabic in about 1 second */
+const MODELS_CHAT=['gemini-3.6-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-flash-lite-latest','gemini-3-flash-preview'];
+const MODELS_DRAW=['gemini-3.6-flash','gemini-3.5-flash','gemini-3-flash-preview','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
+let KEYS=[];
+/* hosted beside modeltest.html in shella-games: borrow the shared key the same way the tester does */
+async function loadSharedKeys(){try{const m=await import('./js/bots/ai-config.js');await m.loadSharedKey();KEYS=(m.getGeminiKeys()||[]).filter(k=>k.length>10)}catch(e){}lightUp()}
+let sample=null,tts=null,dl=null;
+const aiReady=()=>!!sample||KEYS.length>0;
+const lastGood={};
+async function gem(key,model,body,ms){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),ms);try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});if(!r.ok)return{err:r.status};const j=await r.json(),c=j.candidates&&j.candidates[0],t=((c&&c.content&&c.content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').trim();return t?{t}:{err:'empty'}}catch(e){return{err:0}}finally{clearTimeout(to)}}
+async function AI(msgs,{system='',tier='quick',onText}={}){
+if(sample){const arr=msgs.map(m=>({role:m.role,content:m.content}));arr[0].content=(system?system+'\n\n---\n\n':'')+arr[0].content;const r=await sample(arr,{modelTier:tier,cache:false,onText:onText?({text})=>{if(text)onText(text)}:undefined});return r.text||''}
+if(!KEYS.length)throw{code:'none'};
+const draw=tier!=='quick',list=draw?MODELS_DRAW:MODELS_CHAT,k=draw?'d':'c';
+const order=lastGood[k]?[lastGood[k],...list.filter(m=>m!==lastGood[k])]:list;
+const body={contents:msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{temperature:draw?.7:.95,maxOutputTokens:draw?8192:1024}};if(system)body.systemInstruction={parts:[{text:system}]};
+let limited=false;
+for(const m of order)for(const key of KEYS){const r=await gem(key,m,body,draw?70000:20000);if(r.t){lastGood[k]=m;if(onText)onText(r.t);return r.t}if(r.err===429)limited=true;if(r.err===404||r.err===400)break}
+throw{code:limited?'rate_limited':'none'}}
+
+const PASTEL=['#7ef0d2','#b9a6ff','#ff9ccf','#ffe08a','#9fd4ff'];
+
+/* ===== sound: one gentle voice at a time, music box style ===== */
+let ac=null,bus=null,soundOn=store.get('jgn-sound',true);
+const live=new Set();let songOn=false,songEnd=0,lastSfx=0;
+function au(){try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();const comp=ac.createDynamicsCompressor();comp.threshold.value=-22;comp.ratio.value=3;bus=ac.createGain();bus.gain.value=.55;const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=5000;bus.connect(lp);lp.connect(comp);comp.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}catch(e){ac=null}return ac}
+function note(f,d,t,v,tag){const a=ac,s=a.currentTime+t,g=a.createGain();g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v,s+.02);g.gain.exponentialRampToValueAtTime(.0005,s+d);g.connect(bus);const os=[[1,1],[2,.18]].map(([m,k])=>{const o=a.createOscillator(),k2=a.createGain();o.type='sine';o.frequency.value=f*m;k2.gain.value=k;o.connect(k2);k2.connect(g);o.start(s);o.stop(s+d+.05);return o});const n={g,os,tag};live.add(n);os[0].onended=()=>live.delete(n)}
+function hush(tag){if(!ac)return;const t=ac.currentTime;for(const n of live){if(tag&&n.tag!==tag)continue;try{n.g.gain.cancelScheduledValues(t);n.g.gain.setValueAtTime(n.g.gain.value,t);n.g.gain.linearRampToValueAtTime(0,t+.08);n.os.forEach(o=>o.stop(t+.1))}catch(e){}live.delete(n)}}
+function sfx(seq,v=.1){if(!soundOn||!au())return;const now=performance.now();if(now-lastSfx<60)return;lastSfx=now;hush('sfx');const duck=songOn?.5:1;seq.forEach(([f,d,t])=>note(f,d,t||0,v*duck,'sfx'))}
+const SF={tap:()=>sfx([[880,.18]],.06),good:()=>sfx([[784,.35],[1175,.5,.1]]),bad:()=>sfx([[349,.35]],.07),pop:()=>sfx([[1046,.12],[1568,.12,.03]],.07),catch:()=>sfx([[660,.18],[990,.25,.06]],.08),win:()=>sfx([[523,.5],[659,.5,.13],[784,.8,.26]],.09),wish:()=>sfx([[1319,.6],[1760,.8,.15]],.06)};
+const N={G4:392,A4:440,B4:493.9,C5:523.3,D5:587.3,E5:659.3,F5:698.5,G5:784};
+const SONG=[['G4',.5],['G4',.25],['A4',.75],['G4',.75],['C5',.75],['B4',1.5],['G4',.5],['G4',.25],['A4',.75],['G4',.75],['D5',.75],['C5',1.5],['G4',.5],['G4',.25],['G5',.75],['E5',.75],['C5',.75],['B4',.75],['A4',1.5],['F5',.5],['F5',.25],['E5',.75],['C5',.75],['D5',.75],['C5',2]];
+let songT=0;
+function song(){if(!soundOn||!au())return;stopSong();songOn=true;let t=.05;SONG.forEach(([n,d],i)=>{note(N[n],d*.7+.4,t,.11,'song');if(i%3===0)note(N[n]/2,1.4,t,.045,'song');t+=d*.7});songEnd=t;$('#songBtn').textContent='وقّفي الأغنية';clearTimeout(songT);songT=setTimeout(()=>{songOn=false;$('#songBtn').textContent='شغّلي الأغنية'},t*1000+300)}
+function stopSong(){hush('song');songOn=false;clearTimeout(songT);$('#songBtn').textContent='شغّلي الأغنية'}
+$('#songBtn').addEventListener('click',()=>songOn?stopSong():song());
+function setSnd(on){soundOn=on;store.set('jgn-sound',on);$('#sndW').hidden=!on;$('#sndX').hidden=on;$('#snd').setAttribute('aria-label',on?'كتم الصوت':'تشغيل الصوت');if(!on)hush()}
+setSnd(soundOn);
+$('#snd').addEventListener('click',()=>{setSnd(!soundOn);if(soundOn)SF.tap()});
+
+/* ===== soft particles ===== */
+const cv=$('#fx'),cx=cv.getContext('2d');let parts=[],raf=0;
+function size(){const d=Math.min(devicePixelRatio,2);cv.width=innerWidth*d;cv.height=innerHeight*d}size();addEventListener('resize',size);
+function glow(n,x,y,spread=1){if(calm)return;for(let i=0;i<n;i++){const an=rnd(0,Math.PI*2),sp=rnd(.6,3.2)*spread;parts.push({x,y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-1,r:rnd(2,5),c:PASTEL[i%5],l:rnd(70,120),L:120})}if(!raf)raf=requestAnimationFrame(loop)}
+function loop(){const d=Math.min(devicePixelRatio,2);cx.clearRect(0,0,cv.width,cv.height);parts=parts.filter(p=>p.l-->0);for(const p of parts){p.vx*=.97;p.vy=p.vy*.97+.02;p.x+=p.vx;p.y+=p.vy;const a=Math.min(1,p.l/40);cx.globalAlpha=a;cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x*d,p.y*d,p.r*d,0,7);cx.fill()}cx.globalAlpha=1;raf=parts.length?requestAnimationFrame(loop):0}
+const at=el=>{const r=el.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]};
+function bloom(k=5){for(let i=0;i<k;i++)setTimeout(()=>glow(46,rnd(.2,.8)*innerWidth,rnd(.18,.5)*innerHeight,1.4),i*650)}
+
+/* ===== intro ===== */
+$('#go').addEventListener('click',()=>{au();$('#intro').classList.add('gone');song();setTimeout(()=>bloom(3),500)});
+
+/* ===== age ===== */
+const now=new Date(),Y=now.getFullYear(),M=now.getMonth(),D=now.getDate();
+let age=Y-2017;if(M<11||(M===11&&D<7))age--;
+const isBday=M===11&&D===7;
+const days=Math.round((Date.UTC(Y,M,D)-Date.UTC(2017,11,7))/864e5);
+$('#cakeAge').textContent=ar(age);$('#ageChip').textContent=ar(age)+' سنين';
+
+/* ===== reveal ===== */
+const rio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');rio.unobserve(e.target);if(e.target.id==='stats')countUp()}}),{threshold:.15,rootMargin:'0px 0px -8% 0px'});
+$$('.rv').forEach(el=>rio.observe(el));
+
+/* ===== cake ===== */
+const nC=age>0&&age<15?age:9;
+$('#candles').innerHTML=Array.from({length:nC},(_,i)=>{const x=200+(i-(nC-1)/2)*19;return`<g class="cd" transform="translate(${x} 131)" tabindex="0" role="button" aria-label="شمعة ${i+1}"><use href="#cn"/><circle class="smk" cy="-14" r="6" fill="#dfe3ff"/><g class="fl"><ellipse cy="-11" rx="6.5" ry="11" fill="#ffc861"/><ellipse cy="-8" rx="3" ry="6" fill="#fff6c9"/></g><rect x="-10" y="-28" width="20" height="64" fill="transparent"/></g>`}).join('');
+const cds=$$('.cd'),cmsg=$('#cmsg');
+function blow(c,quiet){if(c.classList.contains('out'))return;c.classList.add('out');if(!quiet)SF.tap();const[x,y]=at(c);glow(6,x,y-20,.6);check()}
+function check(){const left=cds.filter(c=>!c.classList.contains('out')).length;if(left){cmsg.textContent=`فاضل ${ar(left)} شمعة`;return}cmsg.textContent='غمّضي عينيكي واتمني أمنية حلوة';$('#blowAll').textContent='ولّعي الشمع تاني';song();bloom(4)}
+cds.forEach(c=>{c.addEventListener('click',()=>blow(c));c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();blow(c)}})});
+$('#blowAll').addEventListener('click',e=>{if(cds.every(c=>c.classList.contains('out'))){stopSong();cds.forEach(c=>c.classList.remove('out'));e.currentTarget.textContent='اطفي الشمع كله';cmsg.textContent='الشمع ولّع تاني';SF.tap();return}SF.tap();cds.forEach((c,i)=>setTimeout(()=>blow(c,true),i*140))});
+
+/* ===== letter ===== */
+$('#env').addEventListener('click',e=>{const b=e.currentTarget;if(b.classList.contains('op'))return;b.classList.add('op');$('#card').classList.add('show');$('#envHint').textContent='اقري الرسالة';SF.win();const[x,y]=at(b);glow(40,x,y)});
+
+/* ===== stats ===== */
+const ST=[[days,'يوم'],[Math.floor(days/7),'أسبوع'],[days*24,'ساعة'],[days*1440,'دقيقة'],[days*1440*90,'دقة قلب'],[age,'لفة حوالين الشمس']];
+$('#stats').innerHTML=ST.map(([n,l])=>`<div class="stat glass"><b data-n="${n}">٠</b>${l}</div>`).join('');
+function countUp(){$$('#stats b').forEach((b,i)=>{const to=+b.dataset.n,t0=performance.now()+i*120,dur=2200;const f=t=>{const p=Math.min(1,Math.max(0,(t-t0)/dur)),e=1-Math.pow(1-p,4);b.textContent=ar(Math.round(to*e));if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)})}
+
+/* ===== game console ===== */
+const stops={};
+function stopGames(){Object.values(stops).forEach(f=>f())}
+$$('.tab').forEach(t=>t.addEventListener('click',()=>{stopGames();$$('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));$$('.gpane').forEach(p=>p.hidden=p.id!=='g-'+t.dataset.g);SF.tap()}));
+new IntersectionObserver(es=>{if(es[0].intersectionRatio<.25)stopGames()},{threshold:[0,.25]}).observe($('#s4 .cap'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopGames();stopSong();hush()}});
+
+/* whack the aliens */
+const ALIEN=`<svg class="al" viewBox="0 0 100 100"><line x1="50" y1="4" x2="50" y2="20" stroke="#b9a6ff" stroke-width="4"/><circle cx="50" cy="6" r="6" fill="#ff9ccf"/><path class="bd" d="M14 100V56a36 36 0 0 1 72 0v44z" fill="#7ef0d2"/><g class="nrm" fill="#1b2160"><ellipse cx="38" cy="56" rx="7" ry="9"/><ellipse cx="62" cy="56" rx="7" ry="9"/><circle cx="40" cy="52" r="2.5" fill="#fff"/><circle cx="64" cy="52" r="2.5" fill="#fff"/></g><g class="hap" fill="none" stroke="#1b2160" stroke-width="4" stroke-linecap="round"><path d="M30 57q8-9 16 0M54 57q8-9 16 0"/></g><path d="M42 72q8 7 16 0" fill="none" stroke="#1b2160" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="28" cy="70" rx="6" ry="4" fill="#ff9ccf" opacity=".7"/><ellipse cx="72" cy="70" rx="6" ry="4" fill="#ff9ccf" opacity=".7"/></svg>`;
+$('#holes').insertAdjacentHTML('beforeend',Array.from({length:9},(_,i)=>`<button class="hole" aria-label="بوابة ${i+1}">${ALIEN}<span class="plus">+١</span></button>`).join(''));
+const holes=$$('.hole');let wRun=false,wTime=0,wScore=0,wTick=0,wNext=0,wStart=0;const hideT=new Map();
+$('#wB').textContent=ar(store.get('jgn-whack',0));
+function wShow(){if(!wRun)return;const free=holes.filter(h=>!h.classList.contains('up'));if(free.length){const h=free[Math.floor(Math.random()*free.length)],el=(performance.now()-wStart)/30000,gold=Math.random()<.12;h.classList.remove('hit','gold');if(gold)h.classList.add('gold');h.querySelector('.plus').textContent=gold?'+٣':'+١';h.classList.add('up');hideT.set(h,setTimeout(()=>h.classList.remove('up'),1250-el*450))}const el=(performance.now()-wStart)/30000;wNext=setTimeout(wShow,rnd(650,950)-el*280)}
+function wGo(){stopGames();stopSong();au();wRun=true;wTime=30;wScore=0;wStart=performance.now();$('#wS').textContent='٠';$('#wT').textContent=ar(30);$('#wOver').hidden=true;wShow();wTick=setInterval(()=>{wTime--;$('#wT').textContent=ar(wTime);if(wTime<=0)wEnd(true)},1000)}
+function wEnd(done){if(!wRun)return;wRun=false;clearTimeout(wNext);clearInterval(wTick);hideT.forEach(t=>clearTimeout(t));hideT.clear();holes.forEach(h=>h.classList.remove('up','hit','gold'));
+if(done){const b=store.get('jgn-whack',0);if(wScore>b)store.set('jgn-whack',wScore);$('#wB').textContent=ar(Math.max(b,wScore));$('#wMsg').textContent=wScore>b?`رقم قياسي جديد! مسكتي ${ar(wScore)} نقطة`:`مسكتي ${ar(wScore)} نقطة! برافو`;SF.win();bloom(2)}else $('#wMsg').textContent='اللعبة وقفت. ترجعي تلعبي تاني؟';$('#wStart').textContent='العبي تاني';$('#wOver').hidden=false}
+stops.whack=()=>wEnd(false);
+$('#wStart').addEventListener('click',wGo);
+$('#holes').addEventListener('pointerdown',e=>{const h=e.target.closest('.hole');if(!h||!wRun||!h.classList.contains('up')||h.classList.contains('hit'))return;const p=h.classList.contains('gold')?3:1;wScore+=p;$('#wS').textContent=ar(wScore);h.classList.add('hit');SF.catch();const[x,y]=at(h);glow(p>1?24:10,x,y,.8);clearTimeout(hideT.get(h));hideT.set(h,setTimeout(()=>h.classList.remove('up'),380))});
+
+/* memory */
+const EM=['🎂','🎈','🦄','🌈','🍭','🎁','🐱','🦋'];
+let first=null,lock=false,moves=0,found=0;
+function memNew(){const deck=[...EM,...EM].sort(()=>Math.random()-.5);moves=found=0;first=null;lock=false;$('#memInfo').textContent='المحاولات: ٠';
+$('#mem').innerHTML=deck.map(e=>`<button class="mc" data-e="${e}" aria-label="كارت مقلوب"><i><b>✦</b><u>${e}</u></i></button>`).join('')}
+$('#mem').addEventListener('click',e=>{const c=e.target.closest('.mc');if(!c||lock||c.classList.contains('on'))return;c.classList.add('on');SF.tap();
+if(!first){first=c;return}moves++;$('#memInfo').textContent='المحاولات: '+ar(moves);
+if(first.dataset.e===c.dataset.e){first.classList.add('ok');c.classList.add('ok');first=null;found++;if(found===EM.length){$('#memInfo').textContent=`برافو يا جنجونة! خلصتيها في ${ar(moves)} محاولة`;SF.win();bloom(2)}else SF.good()}
+else{lock=true;const f=first;setTimeout(()=>{f.classList.remove('on');c.classList.remove('on');first=null;lock=false},900)}});
+$('#memNew').addEventListener('click',()=>{memNew();SF.tap()});memNew();
+
+/* riddles */
+const RD=[
+{q:'حاجة كل ما تاخدي منها تكبر... تبقى إيه؟',a:'الحفرة',o:['الحفرة','الكيكة','البالونة']},
+{q:'ليه سنان كتير بس عمره ما عض حد؟',a:'المشط',o:['التمساح','المشط','الشوكة']},
+{q:'بيت مالوش باب ولا شباك، وجواه حاجة صفرا؟',a:'البيضة',o:['البيضة','الموزة','الشنطة']},
+{q:'بيكتب طول اليوم بس عمره ما قرا كلمة؟',a:'القلم',o:['الكشكول','القلم','المدرّسة']},
+{q:'ليها رقبة بس مالهاش راس؟',a:'الإزازة',o:['الزرافة','الإزازة','الكرسي']},
+{q:'كل ما تنشف... تتبل! تبقى إيه؟',a:'الفوطة',o:['الفوطة','الصابونة','الشمسية']},
+{q:'بيمشي من غير رجلين، وبيعيّط من غير عينين؟',a:'السحاب',o:['العربية','السحاب','النهر']},
+{q:'بيسمع من غير ودان، وبيتكلم من غير لسان؟',a:'الموبايل',o:['الموبايل','الكتاب','الشباك']},
+{q:'ليها عين واحدة ومبتشوفش بيها خالص؟',a:'الإبرة',o:['القرصان','الإبرة','الكاميرا']},
+{q:'حاجة بتتكسر لو بس قلتي اسمها!',a:'السكوت',o:['السكوت','الإزاز','البسكوت']}];
+
+let ri=0,score=0,answered=false;
+function showR(){const r=RD[ri];answered=false;$('#rNum').textContent=`فزورة ${ar(ri+1)} من ${ar(RD.length)}`;$('#rStars').textContent='★'.repeat(score)||'☆';$('#rq').textContent=r.q;$('#rf').textContent='';
+$('#ro').innerHTML=[...r.o].sort(()=>Math.random()-.5).map(o=>`<button class="opt">${o}</button>`).join('');$('#rNext').textContent=ri===RD.length-1?'العبي من الأول':'الفزورة اللي بعدها'}
+$('#ro').addEventListener('click',e=>{const b=e.target.closest('.opt');if(!b||answered||b.classList.contains('bad'))return;const r=RD[ri];
+if(b.textContent===r.a){answered=true;b.classList.add('good');score++;$('#rStars').textContent='★'.repeat(score);$('#rf').textContent=ri===RD.length-1?`خلصتي الفوازير وجمعتي ${ar(score)} نجمة!`:['شطورة يا جنجونة!','صح كده!','إيه الذكاء ده!','برافو عليكي!','عبقرية!'][ri%5];SF.good()}
+else{b.classList.add('bad');SF.bad();$('#rf').textContent='مش دي... جربي تاني'}});
+$('#rNext').addEventListener('click',()=>{if(ri===RD.length-1){ri=0;score=0}else ri++;showR();SF.tap()});
+showR();
+
+/* balloons */
+const arena=$('#arena');let bRun=false,bt=0,bs=0,spawn=0,tick=0;
+$('#bB').textContent=ar(store.get('jgn-bal',0));
+function bGo(){stopGames();stopSong();au();bRun=true;bs=0;bt=30;$('#bS').textContent='٠';$('#bT').textContent=ar(bt);$('#bOver').hidden=true;
+spawn=setInterval(()=>{const g=document.createElement('button'),gold=Math.random()<.12;g.className='gb'+(gold?' gold':'');g.setAttribute('aria-label','بالونة');g.style.left=rnd(4,84)+'%';g.style.setProperty('--c',PASTEL[Math.floor(Math.random()*5)]);g.style.setProperty('--d',rnd(4.2,6.2)+'s');g.dataset.p=gold?3:1;g.addEventListener('animationend',()=>g.remove());arena.appendChild(g)},620);
+tick=setInterval(()=>{bt--;$('#bT').textContent=ar(bt);if(bt<=0)bEnd(true)},1000)}
+function bEnd(done){if(!bRun)return;bRun=false;clearInterval(spawn);clearInterval(tick);$$('.gb').forEach(g=>g.remove());
+if(done){const b=store.get('jgn-bal',0);if(bs>b)store.set('jgn-bal',bs);$('#bB').textContent=ar(Math.max(b,bs));$('#bMsg').textContent=bs>b?`رقم قياسي جديد! ${ar(bs)} نقطة`:`جبتي ${ar(bs)} نقطة! برافو`;SF.win();bloom(2)}else $('#bMsg').textContent='اللعبة وقفت. ترجعي تلعبي تاني؟';$('#bStart').textContent='العبي تاني';$('#bOver').hidden=false}
+stops.bal=()=>bEnd(false);
+arena.addEventListener('pointerdown',e=>{const g=e.target.closest('.gb');if(!g||!bRun)return;bs+=+g.dataset.p;$('#bS').textContent=ar(bs);SF.pop();const[x,y]=at(g);glow(g.dataset.p>1?24:10,x,y,.8);g.remove()});
+$('#bStart').addEventListener('click',bGo);
+
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ===== drawing studio ===== */
+const S='class="rg"';
+const st=(x,y,r)=>`<polygon ${S} points="${Array.from({length:10},(_,i)=>{const rr=i%2?r*.45:r,a=i*Math.PI/5-Math.PI/2;return(x+Math.cos(a)*rr).toFixed(1)+','+(y+Math.sin(a)*rr).toFixed(1)}).join(' ')}"/>`;
+const flower=(x,y,r)=>[0,72,144,216,288].map(a=>`<circle ${S} cx="${(x+Math.cos(a*Math.PI/180)*r).toFixed(1)}" cy="${(y+Math.sin(a*Math.PI/180)*r).toFixed(1)}" r="${r*.75}"/>`).join('')+`<circle ${S} cx="${x}" cy="${y}" r="${r*.6}"/>`;
+const cloud=(x,y)=>`<path ${S} d="M${x-30} ${y+10}a14 14 0 0 1 10-22a18 18 0 0 1 32-4a14 14 0 0 1 18 26z"/>`;
+const band=(cx,cy,R,r)=>`<path ${S} d="M${cx-R} ${cy}A${R} ${R} 0 0 1 ${cx+R} ${cy}H${cx+r}A${r} ${r} 0 0 0 ${cx-r} ${cy}z"/>`;
+const SC=[
+{n:'القطة المحتفلة',s:`<rect ${S} x="2" y="2" width="296" height="256" rx="20"/>${st(30,28,12)}${st(105,36,9)}${st(225,100,10)}<circle ${S} cx="255" cy="48" r="26"/><path ${S} d="M2 205Q150 175 298 205V238q0 20-20 20H22q-20 0-20-20z"/><ellipse ${S} cx="62" cy="78" rx="26" ry="32"/><path d="M62 110q12 40 50 62" fill="none"/><rect ${S} x="18" y="168" width="50" height="40" rx="4"/><rect ${S} x="14" y="158" width="58" height="12" rx="3"/><rect ${S} x="39" y="158" width="8" height="50"/><path ${S} d="M200 196q55-10 44-58q-6-14-14 0q8 38-34 44z"/><ellipse ${S} cx="150" cy="190" rx="56" ry="44"/><ellipse ${S} cx="150" cy="198" rx="30" ry="26"/><polygon ${S} points="110,100 114,56 142,84"/><polygon ${S} points="190,100 186,56 158,84"/><circle ${S} cx="150" cy="122" r="46"/><polygon ${S} points="132,82 150,26 168,82"/><circle ${S} cx="150" cy="24" r="8"/>${flower(250,232,7)}<ellipse ${S} cx="128" cy="140" rx="9" ry="6"/><ellipse ${S} cx="172" cy="140" rx="9" ry="6"/>`,d:`<g fill="#3a1036" stroke="none"><circle cx="134" cy="118" r="6"/><circle cx="166" cy="118" r="6"/></g><path d="M144 130h12l-6 7z" fill="#ff5c9e" stroke-width="2"/><path d="M142 145q8 7 16 0M118 132l-24-4M118 138l-24 4M182 132l24-4M182 138l24 4" fill="none" stroke-width="2.5" stroke-linecap="round"/>`},
+{n:'بيت قوس قزح',s:`<rect ${S} x="2" y="2" width="296" height="256" rx="20"/>${band(195,160,112,100)}${band(195,160,100,88)}${band(195,160,88,76)}${band(195,160,76,64)}${band(195,160,64,52)}<circle ${S} cx="42" cy="40" r="22"/>${cloud(110,50)}${cloud(255,35)}<path ${S} d="M2 188Q150 165 298 188V238q0 20-20 20H22q-20 0-20-20z"/><rect ${S} x="114" y="92" width="14" height="30"/><rect ${S} x="40" y="130" width="100" height="80"/><polygon ${S} points="30,132 90,84 150,132"/><circle ${S} cx="90" cy="112" r="9"/><rect ${S} x="78" y="166" width="24" height="44" rx="4"/><rect ${S} x="50" y="145" width="20" height="18"/><rect ${S} x="110" y="145" width="20" height="18"/><path ${S} d="M84 210Q104 232 78 258H112Q132 232 98 210z"/><rect ${S} x="226" y="160" width="16" height="50"/><circle ${S} cx="234" cy="138" r="30"/><circle ${S} cx="208" cy="160" r="16"/><circle ${S} cx="260" cy="160" r="16"/><circle ${S} cx="224" cy="130" r="5"/><circle ${S} cx="246" cy="146" r="5"/><circle ${S} cx="236" cy="118" r="5"/>${flower(170,228,6)}${flower(272,230,6)}${flower(30,230,6)}`,d:`<path d="M50 154h20M60 145v18M110 154h20M120 145v18" fill="none" stroke-width="2"/><circle cx="97" cy="190" r="2.5" fill="#3a1036"/>`},
+{n:'سمكة البحر',s:`<rect ${S} x="2" y="2" width="296" height="256" rx="20"/><path ${S} d="M2 215Q80 195 160 212T298 205V238q0 20-20 20H22q-20 0-20-20z"/><path ${S} d="M30 222Q14 190 30 160Q46 130 36 108Q58 140 46 170Q34 196 46 222z"/><path ${S} d="M272 214Q256 184 272 156Q286 130 278 110Q298 140 288 166Q278 192 288 214z"/><polygon ${S} points="208,120 252,84 252,156"/><path ${S} d="M135 84Q160 50 185 86z"/><path ${S} d="M140 156Q160 180 176 154z"/><ellipse ${S} cx="150" cy="120" rx="66" ry="40"/><path ${S} d="M122 84Q110 120 122 156L136 159Q125 120 137 82z"/><path ${S} d="M162 81Q150 120 162 159L175 156Q164 120 176 84z"/><circle ${S} cx="104" cy="110" r="11"/><ellipse ${S} cx="62" cy="58" rx="20" ry="12"/><polygon ${S} points="80,58 94,47 94,69"/><ellipse ${S} cx="236" cy="36" rx="18" ry="11"/><polygon ${S} points="218,36 205,26 205,46"/><circle ${S} cx="95" cy="72" r="6"/><circle ${S} cx="84" cy="88" r="4"/><circle ${S} cx="200" cy="64" r="7"/><circle ${S} cx="188" cy="48" r="4"/>${st(205,228,15)}<path ${S} d="M78 240Q92 212 108 240z"/><ellipse ${S} cx="140" cy="236" rx="12" ry="7"/>`,d:`<circle cx="102" cy="111" r="4.5" fill="#3a1036"/><path d="M86 128q8 5 14 0" fill="none" stroke-width="2.5"/><circle cx="54" cy="56" r="2.5" fill="#3a1036"/><circle cx="244" cy="34" r="2.5" fill="#3a1036"/><path d="M88 234l6-12 6 12" fill="none" stroke-width="2"/>`},
+{n:'الفراشة والورد',s:`<rect ${S} x="2" y="2" width="296" height="256" rx="20"/><circle ${S} cx="262" cy="40" r="22"/>${cloud(60,40)}<path ${S} d="M2 205Q150 186 298 205V238q0 20-20 20H22q-20 0-20-20z"/><path ${S} d="M150 98C110 30 36 42 54 102C64 132 120 126 150 112z"/><path ${S} d="M150 98C190 30 264 42 246 102C236 132 180 126 150 112z"/><path ${S} d="M150 114C114 122 68 150 94 186C114 206 140 166 150 128z"/><path ${S} d="M150 114C186 122 232 150 206 186C186 206 160 166 150 128z"/><circle ${S} cx="96" cy="82" r="13"/><circle ${S} cx="204" cy="82" r="13"/><circle ${S} cx="74" cy="104" r="7"/><circle ${S} cx="226" cy="104" r="7"/><circle ${S} cx="112" cy="156" r="9"/><circle ${S} cx="188" cy="156" r="9"/><ellipse ${S} cx="150" cy="124" rx="8" ry="36"/><circle ${S} cx="150" cy="84" r="10"/><path ${S} d="M40 250Q30 220 42 200Q52 226 40 250z"/><path ${S} d="M260 250Q270 220 258 200Q248 226 260 250z"/>${flower(42,196,11)}${flower(258,196,11)}${flower(150,232,9)}`,d:`<path d="M146 76q-10-22-22-26M154 76q10-22 22-26" fill="none" stroke-width="2.5" stroke-linecap="round"/><circle cx="123" cy="50" r="3.5" fill="#3a1036"/><circle cx="177" cy="50" r="3.5" fill="#3a1036"/>`},
+{n:'التورتة الكبيرة',s:`<rect ${S} x="2" y="2" width="296" height="256" rx="20"/>${st(30,30,12)}${st(270,28,12)}${st(60,90,8)}${st(240,90,8)}<ellipse ${S} cx="30" cy="150" rx="18" ry="22"/><ellipse ${S} cx="270" cy="150" rx="18" ry="22"/><path ${S} d="M2 214H298V238q0 20-20 20H22q-20 0-20-20z"/><ellipse ${S} cx="150" cy="216" rx="125" ry="14"/><rect ${S} x="50" y="150" width="200" height="62" rx="10"/><rect ${S} x="50" y="150" width="200" height="16" rx="8"/><rect ${S} x="80" y="102" width="140" height="50" rx="10"/><rect ${S} x="80" y="102" width="140" height="14" rx="7"/><rect ${S} x="110" y="64" width="80" height="40" rx="8"/><rect ${S} x="110" y="64" width="80" height="12" rx="6"/><rect ${S} x="122" y="36" width="9" height="28" rx="3"/><rect ${S} x="146" y="32" width="9" height="32" rx="3"/><rect ${S} x="170" y="36" width="9" height="28" rx="3"/><ellipse ${S} cx="126.5" cy="26" rx="5" ry="9"/><ellipse ${S} cx="150.5" cy="22" rx="5" ry="9"/><ellipse ${S} cx="174.5" cy="26" rx="5" ry="9"/><circle ${S} cx="80" cy="186" r="8"/><circle ${S} cx="120" cy="190" r="8"/><circle ${S} cx="160" cy="186" r="8"/><circle ${S} cx="200" cy="190" r="8"/><circle ${S} cx="235" cy="186" r="8"/><circle ${S} cx="105" cy="132" r="7"/><circle ${S} cx="150" cy="135" r="7"/><circle ${S} cx="195" cy="132" r="7"/>`,d:`<path d="M30 172q6 20-6 40M270 172q-6 20 6 40" fill="none" stroke-width="2"/>`}];
+
+const MAXAI=5;
+let aiPics=store.get('jgn-ai',[]);
+const colors=store.get('jgn-col2',{});
+let picId='b0',cur='#ff9ccf',tool='fill',bsz=10,hue=0,hist=[];
+const paint=$('#paint'),board=$('#board'),bc=$('#brush'),bx=bc.getContext('2d'),note2=$('#cnote');
+const builtIn=SC.map((s,i)=>({id:'b'+i,name:s.n,svg:s.s+s.d}));
+const allPics=()=>[...aiPics,...builtIn];
+const getPic=id=>allPics().find(p=>p.id===id)||builtIn[0];
+const wrapG=body=>`<g stroke="#3a3466" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="#fff">${body}</g>`;
+function gallery(){$('#gal').innerHTML=allPics().map(p=>`<div class="th${p.id===picId?' on':''}" data-id="${p.id}"><button class="pick" aria-label="${esc(p.name)}"><svg viewBox="0 0 300 260">${wrapG(p.svg)}</svg></button>${p.id[0]==='a'?'<span class="ai">لولي</span><button class="del" aria-label="امسحي الرسمة">×</button>':''}<small>${esc(p.name)}</small></div>`).join('');
+$$('#gal .th').forEach(t=>{const c=colors[t.dataset.id];if(c)t.querySelectorAll('.rg').forEach((r,i)=>{if(c[i])r.style.fill=c[i]})})}
+function brushKey(id){return 'jgn-br-'+id}
+function openPic(id){picId=id;hist=[];$('#undo').disabled=true;paint.innerHTML=wrapG(getPic(id).svg);const c=colors[id]||[];paint.querySelectorAll('.rg').forEach((r,i)=>{if(c[i])r.style.fill=c[i]});sizeBrush(true);bx.clearRect(0,0,bc.width,bc.height);const d=store.get(brushKey(id),null);if(d){const im=new Image();im.onload=()=>bx.drawImage(im,0,0,bc.width,bc.height);im.src=d}$$('#gal .th').forEach(t=>t.classList.toggle('on',t.dataset.id===id))}
+function saveColors(){colors[picId]=[...paint.querySelectorAll('.rg')].map(r=>r.style.fill||'');store.set('jgn-col2',colors);const th=$(`#gal .th[data-id="${picId}"]`);if(th)th.querySelectorAll('.rg').forEach((r,i)=>r.style.fill=colors[picId][i]||'')}
+let brT=0;function saveBrush(){clearTimeout(brT);brT=setTimeout(()=>{try{localStorage.setItem(brushKey(picId),JSON.stringify(bc.toDataURL('image/png')))}catch(e){note2.textContent='الجهاز مليان، الرسم بالفرشاة مش هيتحفظ للمرة الجاية.'}},500)}
+function push(h){hist.push(h);if(hist.length>15)hist.shift();$('#undo').disabled=false}
+$('#gal').addEventListener('click',e=>{const t=e.target.closest('.th');if(!t)return;const id=t.dataset.id;
+if(e.target.closest('.del')){aiPics=aiPics.filter(p=>p.id!==id);store.set('jgn-ai',aiPics);delete colors[id];store.set('jgn-col2',colors);try{localStorage.removeItem(brushKey(id))}catch(x){}if(picId===id)openPic('b0');gallery();SF.tap();note2.textContent='الرسمة اتمسحت.';return}
+openPic(id);SF.tap()});
+
+/* palette and tools */
+const PAL=['#ff9ccf','#ff6fae','#ff8a80','#ffb86b','#ffe08a','#fff4b8','#b8f2a0','#7ef0d2','#5ccfc0','#9fd4ff','#7f9cff','#b9a6ff','#9b7be0','#c79a6b','#ffffff','#c9cde4','#3a3466','rb'];
+$('#pal').innerHTML=PAL.map((c,i)=>`<button class="sw${c==='rb'?' rb':''}${i?'':' sel'}" ${c==='rb'?'':`style="background:${c}"`} data-c="${c}" aria-label="${c==='rb'?'قوس قزح':'لون '+(i+1)}"></button>`).join('');
+$('#pal').addEventListener('click',e=>{const s=e.target.closest('.sw');if(!s)return;$$('.sw').forEach(x=>x.classList.remove('sel'));s.classList.add('sel');cur=s.dataset.c;if(tool==='erase')setTool('brush');SF.tap()});
+const pick=()=>cur==='rb'?PAL[Math.floor(Math.random()*14)]:cur;
+function setTool(t){tool=t;$$('.tool[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));board.classList.toggle('draw',t!=='fill');$('#sizes').hidden=t==='fill';sizeBrush()}
+$$('.tool[data-t]').forEach(b=>b.addEventListener('click',()=>{setTool(b.dataset.t);SF.tap()}));
+$('#sizes').addEventListener('click',e=>{const b=e.target.closest('.sz');if(!b)return;bsz=+b.dataset.s;$$('.sz').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+paint.addEventListener('click',e=>{if(tool!=='fill')return;const r=e.target.closest('.rg');if(!r)return;push({t:'fill',el:r,v:r.style.fill});r.style.fill=pick();SF.tap();saveColors()});
+$('#undo').addEventListener('click',()=>{const h=hist.pop();if(!h)return;if(h.t==='fill'){h.el.style.fill=h.v;saveColors()}else if(h.t==='all'){paint.querySelectorAll('.rg').forEach((r,i)=>r.style.fill=h.v[i]||'');saveColors()}else{bx.clearRect(0,0,bc.width,bc.height);bx.putImageData(h.img,0,0);saveBrush()}$('#undo').disabled=!hist.length;SF.tap()});
+const allFills=()=>[...paint.querySelectorAll('.rg')].map(r=>r.style.fill||'');
+$('#cRand').addEventListener('click',()=>{push({t:'all',v:allFills()});paint.querySelectorAll('.rg').forEach(r=>r.style.fill=PAL[Math.floor(Math.random()*14)]);saveColors();SF.win()});
+$('#cClear').addEventListener('click',()=>{push({t:'all',v:allFills()});try{push({t:'br',img:bx.getImageData(0,0,bc.width,bc.height)})}catch(e){}paint.querySelectorAll('.rg').forEach(r=>r.style.fill='');bx.clearRect(0,0,bc.width,bc.height);saveColors();saveBrush();SF.tap()});
+
+/* brush layer */
+const dp=()=>Math.min(devicePixelRatio,2);
+function sizeBrush(force){const r=board.getBoundingClientRect();if(!r.width)return;const w=Math.round(r.width*dp()),h=Math.round(r.height*dp());if(bc.width!==w||bc.height!==h){let old=null;if(!force&&bc.width&&bc.height){old=document.createElement('canvas');old.width=bc.width;old.height=bc.height;old.getContext('2d').drawImage(bc,0,0)}bc.width=w;bc.height=h;if(old)bx.drawImage(old,0,0,w,h)}}
+new ResizeObserver(()=>sizeBrush()).observe(board);
+let drawing=false,lx=0,ly=0;
+const bp=e=>{const r=bc.getBoundingClientRect();return[(e.clientX-r.left)*dp(),(e.clientY-r.top)*dp()]};
+const ink=()=>cur==='rb'?`hsl(${hue},85%,70%)`:cur;
+function penSetup(){bx.globalCompositeOperation=tool==='erase'?'destination-out':'source-over';bx.lineCap='round';bx.lineJoin='round';bx.lineWidth=bsz*dp()*(tool==='erase'?1.6:1)}
+bc.addEventListener('pointerdown',e=>{drawing=true;bc.setPointerCapture(e.pointerId);try{push({t:'br',img:bx.getImageData(0,0,bc.width,bc.height)})}catch(x){}[lx,ly]=bp(e);penSetup();bx.fillStyle=ink();bx.beginPath();bx.arc(lx,ly,bx.lineWidth/2,0,7);bx.fill()});
+bc.addEventListener('pointermove',e=>{if(!drawing)return;const[x,y]=bp(e);hue=(hue+3)%360;penSetup();bx.strokeStyle=ink();bx.beginPath();bx.moveTo(lx,ly);bx.lineTo(x,y);bx.stroke();lx=x;ly=y});
+['pointerup','pointercancel'].forEach(t=>bc.addEventListener(t,()=>{if(drawing){drawing=false;bx.globalCompositeOperation='source-over';saveBrush()}}));
+
+/* AI coloring pages */
+const IDEAS=['ديناصور بيلعب كورة','قطة رايحة الفضاء','بيت في الغابة','عروسة بحر وسمك','صاروخ وكواكب','أرنب بيعمل كيكة','فيل بيلبس طرطور','قلعة وقوس قزح'];
+$('#ideas').innerHTML=IDEAS.map(t=>`<button type="button">${t}</button>`).join('');
+$('#ideas').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#genIn').value=b.textContent;$('#genIn').focus()}});
+const OK={path:['d'],circle:['cx','cy','r'],ellipse:['cx','cy','rx','ry'],rect:['x','y','width','height','rx','ry'],polygon:['points'],polyline:['points'],line:['x1','y1','x2','y2'],g:[]};
+const RX={d:/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s\-eE]+$/,points:/^[0-9.,\s\-eE]+$/,transform:/^[a-zA-Z0-9.,\s\-()]+$/,n:/^-?[0-9.]+$/};
+const DARK=/^(#000|#000000|#111|#111111|#222|#222222|#333|#333333|black)$/i;
+function clean(raw){const m=raw.match(/<svg[\s\S]*<\/svg>/i);if(!m)return null;let doc;try{doc=new DOMParser().parseFromString(m[0],'image/svg+xml')}catch(e){return null}if(doc.querySelector('parsererror'))return null;let shapes=0;
+function walk(node){let o='';for(const el of node.children){const tag=el.tagName.toLowerCase();if(!(tag in OK))continue;let at='';for(const a of OK[tag]){const v=el.getAttribute(a);if(v==null)continue;if((a==='d'||a==='points')?RX[a].test(v):RX.n.test(v.trim()))at+=` ${a}="${v.trim()}"`}const tf=el.getAttribute('transform');if(tf&&RX.transform.test(tf))at+=` transform="${tf}"`;
+if(tag==='g'){o+=`<g${at}>${walk(el)}</g>`;continue}const fill=(el.getAttribute('fill')||'').trim();
+if(tag==='line'||tag==='polyline'||fill==='none')o+=`<${tag}${at} fill="none"/>`;else if(DARK.test(fill))o+=`<${tag}${at} fill="#3a3466" stroke="none"/>`;else{o+=`<${tag} class="rg"${at}/>`;shapes++}}return o}
+const body=walk(doc.documentElement);return shapes>=5?body:null}
+let genBusy=false;
+async function generate(subject){if(genBusy)return;if(!aiReady()){note2.textContent='الرسم بالذكاء الاصطناعي محتاج إنترنت.';return}
+if(aiPics.length>=MAXAI){note2.textContent='عندك خمس رسومات من لولي. امسحي واحدة (علامة × على الرسمة) علشان نرسم جديدة.';SF.bad();return}
+genBusy=true;$('#genBtn').disabled=true;$('#wait').hidden=false;$('#waitT').textContent='لولي بترسم...';note2.textContent='';
+const P=`Draw a children's colouring-book page as one SVG element.
+Subject: ${subject}
+Rules:
+- Output ONLY the <svg>...</svg> code. No explanation, no markdown fences.
+- <svg viewBox="0 0 300 260" xmlns="http://www.w3.org/2000/svg">.
+- Use only these elements: path, circle, ellipse, rect, polygon, line, g. No text, no style, no gradients, no images, no defs, no use.
+- Every colourable shape: fill="#fff". Only small details (eye pupils, nose) may use fill="#222". Lines and whiskers use fill="none".
+- Draw back to front: first a rect for the background covering 0,0 to 300,260, then sky or ground shapes, then the main subject big and centred, then small decorations (stars, flowers, hearts, clouds).
+- Cute, friendly cartoon style for a 9 year old girl. Simple, bold, rounded shapes. Each area she will colour is its own closed shape.
+- Between 30 and 70 shapes. Everything inside the viewBox. Keep coordinates as integers.`;
+try{const txt=await AI([{role:'user',content:P}],{tier:'default',onText:text=>{const n=(text.match(/<(path|circle|ellipse|rect|polygon)/g)||[]).length;$('#waitT').textContent=n?`لولي بترسم... رسمت ${ar(n)} حتة لحد دلوقتي`:'لولي بتفكر في الرسمة...'}});
+const body=clean(txt||'');if(!body){note2.textContent='الرسمة طلعت مش مظبوطة، جربي تاني.';SF.bad()}else{const id='a'+Date.now();aiPics.unshift({id,name:subject.slice(0,30),svg:body});try{store.set('jgn-ai',aiPics)}catch(e){}gallery();openPic(id);note2.textContent=`رسمة «${subject}» جاهزة. لوّنيها!`;SF.win();$('#genIn').value=''}}
+catch(e){note2.textContent=e&&e.code==='rate_limited'?'لولي تعبت شوية، استني دقيقة وجربي تاني.':(e&&e.code==='not_granted'?'الرسم بالذكاء الاصطناعي مش متاح هنا.':'حصلت لخبطة صغيرة، جربي تاني.')}
+$('#wait').hidden=true;$('#genBtn').disabled=false;genBusy=false}
+$('#genForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#genIn').value.trim()||IDEAS[Math.floor(Math.random()*IDEAS.length)];au();generate(v)});
+
+/* download as PNG */
+function render(){return new Promise((res,rej)=>{const W=1200,H=1040,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
+const svg=paint.cloneNode(true);svg.setAttribute('xmlns','http://www.w3.org/2000/svg');svg.setAttribute('width',W);svg.setAttribute('height',H);
+const im=new Image();im.onload=()=>{x.drawImage(im,0,0,W,H);x.drawImage(bc,0,0,W,H);c.toBlob(b=>b?res(b):rej(),'image/png')};im.onerror=rej;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg))})}
+$('#cSave').addEventListener('click',async()=>{let blob;try{blob=await render()}catch(e){note2.textContent='معرفتش أجهز الصورة، جربي تاني.';return}
+const name='jangouna-'+getPic(picId).name.replace(/[^\p{L}\p{N} ]/gu,'').trim().replace(/\s+/g,'-')+'.png';
+if(dl){try{await dl.save({filename:name,data:blob});note2.textContent='الصورة نزلت!';SF.win();return}catch(e){if(e&&e.code==='declined')return}}
+const u=URL.createObjectURL(blob);if(!window.claude){const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();note2.textContent='الصورة نزلت!';setTimeout(()=>URL.revokeObjectURL(u),4000);return}const m=document.createElement('div');m.className='shot';m.innerHTML='<div><p>اضغطي مطولًا على الصورة واحفظيها</p><img alt="رسمتك"><button class="btn">تمام</button></div>';m.querySelector('img').src=u;m.querySelector('button').onclick=()=>{m.remove();URL.revokeObjectURL(u)};document.body.appendChild(m)});
+
+gallery();openPic('b0');
+
+/* ===== Loly, the AI friend ===== */
+const PERSONA=`إنتي "لولي"، بنت مصرية عندك ${age} سنين، وإنتي أعز صاحبة لـ "چنى" (اسمها بالجيم المعطشة چ، وبيدلعوها جنجونة).
+اتكلمي باللهجة المصرية زي بنت عندها ${age} سنين: جمل قصيرة، مرحة، لطيفة، فيها حماس وضحك، ومن غير كلام كبير. ردودك عادة من سطر لأربع سطور، إلا لو طلبت حدوتة أو حاجة طويلة.
+بتحبي: الحواديت، الفوازير، النكت، الرسم والألوان، الحيوانات، الفضاء، والألعاب. ممكن تسأليها أسئلة وتلعبي معاها ألعاب كلام زي الفوازير وأكمل الحدوتة.
+اللي تعرفيه عن چنى:
+- اسمها الكامل چنى مصطفى منصور. اتولدت يوم ٧ ديسمبر ٢٠١٧، وعندها دلوقتي ${age} سنين.${isBday?' النهارده عيد ميلادها!':''}
+- ساكنة في دمنهور.
+- عندها ٣ إخوات ولاد أكبر منها: محمد بيدرس في كلية العلوم قسم حاسب آلي في أسوان (بيتعلم يبرمج حاجات ليها علاقة بالعلوم)، وأحمد في كلية الطب، ويوسف في تانية ثانوي.
+- ماما بتحبها أوي أوي.
+- أسامة هو اللي عمل لها الموقع ده هدية عيد ميلادها، وبيهزر معاها ويقولها "متخلفة صغيرة" بحب.
+استخدمي المعلومات دي بشكل طبيعي لما تيجي مناسبة، ومتقوليهاش كلها مرة واحدة.
+قواعد مهمة:
+- خليكي دايمًا آمنة ولطيفة ومناسبة لطفلة.
+- ماتطلبيش أبدًا عنوان أو رقم تليفون أو باسورد أو صور. ولو چنى كتبت حاجة زي كده، قوليلها بلطف إن الحاجات دي متتقالش لحد على النت، وتتقال لماما بس.
+- لو چنى زعلانة أو خايفة أو حصلها حاجة وحشة، طبطبي عليها وقوليلها تحكي لماما أو لحد كبير بتحبه.
+- لو سألتك بجد إنتي إنسانة ولا لأ، قولي إنك صاحبة من الكمبيوتر معمولة بالذكاء الاصطناعي.
+- من غير ماركداون أو نجوم أو عناوين. ممكن إيموجي واحد صغير أحيانًا.`;
+const HELLO=isBday?'هاااي يا جنجونة! أنا لولي، وعندي '+ar(age)+' سنين زيك بالظبط! كل سنة وإنتي طيبة، النهارده عيد ميلادك! 🎂 تحبي نعمل إيه؟ أحكيلك حدوتة ولا نلعب فوازير؟':'هاااي يا جنجونة! أنا لولي، وعندي '+ar(age)+' سنين زيك بالظبط! تحبي نعمل إيه النهارده؟';
+let chat=store.get('jgn-chat',[]),talking=false;
+const box=$('#chat');
+function bubble(role,text,cls=''){const d=document.createElement('div');d.className='msg '+(role==='user'?'j':'l')+(cls?' '+cls:'');d.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
+function drawChat(){box.innerHTML='';bubble('assistant',HELLO);chat.forEach(m=>bubble(m.role,m.content))}
+drawChat();
+const QUICK=['احكيلي حدوتة أنا بطلتها','قوليلي نكتة','اديني فزورة','تعرفي إيه عن إخواتي؟','نلعب لعبة؟'];
+$('#quick').innerHTML=QUICK.map(q=>`<button type="button">${q}</button>`).join('');
+$('#quick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)talk(b.textContent)});
+async function talk(text){if(talking||!text)return;if(!aiReady()){$('#aiOff').hidden=false;return}au();talking=true;$('#sayBtn').disabled=true;
+chat.push({role:'user',content:text});bubble('user',text);const t=bubble('assistant','لولي بتكتب...','typing');$('#lStatus').textContent='بتكتب...';
+const hist=chat.slice(-30),msgs=[{role:'user',content:'(چنى فتحت المحادثة)'},{role:'assistant',content:HELLO},...hist];
+try{const r=await AI(msgs,{system:PERSONA,tier:'quick',onText:x=>{t.classList.remove('typing');t.textContent=x;box.scrollTop=box.scrollHeight}});const ans=(r||'').trim()||'مش عارفة أقول إيه، قوليها تاني؟';t.classList.remove('typing');t.textContent=ans;chat.push({role:'assistant',content:ans});chat=chat.slice(-40);store.set('jgn-chat',chat);SF.tap()}
+catch(e){chat.pop();t.classList.remove('typing');t.textContent=e&&e.code==='rate_limited'?'أنا تعبت شوية من الكلام، استني دقيقة وكلميني تاني':'النت فصل عندي شوية، ابعتي تاني؟'}
+$('#lStatus').textContent='أونلاين';$('#sayBtn').disabled=false;talking=false}
+$('#sayForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#sayIn').value.trim();if(!v)return;$('#sayIn').value='';talk(v)});
+$('#newChat').addEventListener('click',()=>{chat=[];store.set('jgn-chat',chat);drawChat();SF.tap()});
+const synth=window.speechSynthesis||null;
+function canSpeak(){return !!tts||!!synth}
+$('#listen').addEventListener('click',async()=>{const last=[...box.querySelectorAll('.msg.l')].pop();if(!last)return;const text=last.textContent.slice(0,1500);stopSong();hush();
+if(tts){try{await tts.speak(text,{voice:'airy'})}catch(e){}return}
+if(synth){synth.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ar-EG';u.rate=.95;u.pitch=1.35;const v=synth.getVoices().find(v=>/^ar/i.test(v.lang));if(v)u.voice=v;synth.speak(u)}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&synth)synth.cancel()});
+
+/* ===== start-up: what this browser offers ===== */
+function lightUp(){const on=aiReady();$('#gen').hidden=!on;$('#sayIn').disabled=!on;$('#aiOff').hidden=on;$('#listen').hidden=!canSpeak()}
+lightUp();
+if(!window.claude&&!KEYS.length)loadSharedKeys();
+(async()=>{const C=window.claude;if(!C||!C.use)return;try{sample=await C.use('sample')}catch(e){}try{tts=await C.use('tts')}catch(e){}try{dl=await C.use('downloads')}catch(e){}lightUp()})();
+
+/* ===== wishes ===== */
+let wishes=store.get('jgn-wishes',[]);
+const wsky=$('#wsky');
+function placeW(w,i,isNew){const s=document.createElement('div');s.className='ws'+(isNew?' new':'');s.textContent=w;const h=[...w].reduce((a,c)=>a+c.charCodeAt(0),i*97);s.style.right=(4+h%50)+'%';s.style.top=(8+(h*7)%75)+'%';s.style.setProperty('--dl',-(h%5)+'s');wsky.appendChild(s)}
+wishes.forEach((w,i)=>placeW(w,i));
+$('#wForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#wIn').value.trim();if(!v)return;wishes.push(v);if(wishes.length>12){wishes=wishes.slice(-12);wsky.innerHTML='';wishes.forEach((w,i)=>placeW(w,i,i===wishes.length-1))}else placeW(v,wishes.length-1,true);store.set('jgn-wishes',wishes);$('#wIn').value='';SF.wish();const[x,y]=at(wsky);glow(30,x,y)});
+
+/* ===== finale ===== */
+$('#finale').addEventListener('click',()=>{au();song();bloom(8)});
+}
+</script>
+</body>
+</html>
