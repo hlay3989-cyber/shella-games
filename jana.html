@@ -40,7 +40,7 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visibl
 .stars{position:absolute;inset:0;background-image:radial-gradient(1.4px 1.4px at 12% 18%,#fff9,transparent),radial-gradient(1px 1px at 70% 12%,#fff8,transparent),radial-gradient(1.2px 1.2px at 40% 60%,#fff7,transparent),radial-gradient(1px 1px at 85% 70%,#fff8,transparent),radial-gradient(1.5px 1.5px at 25% 85%,#fff7,transparent),radial-gradient(1px 1px at 55% 35%,#fff6,transparent);background-size:420px 420px}
 #three{position:fixed;left:0;top:0;width:100vw;height:100lvh;z-index:-1;pointer-events:none}
 .three-on .planet,.t3w .planet{display:none}
-#three{opacity:0;transition:opacity 1.2s ease}.three-on #three{opacity:1}
+#three{opacity:0;transition:opacity 2.6s cubic-bezier(.4,0,.2,1)}.three-on #three{opacity:1}
 #fx{position:fixed;left:0;top:0;width:100vw;height:100lvh;pointer-events:none;z-index:60}
 .snd{position:fixed;top:14px;left:14px;z-index:70;width:52px;height:52px;border-radius:50%;padding:0;cursor:pointer;display:grid;place-items:center;color:var(--ink)}
 .snd svg{width:24px;height:24px}
@@ -52,6 +52,7 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visibl
 <div class="sky" aria-hidden="true">
   <div class="stars"></div>
 </div>
+<div id="ld" aria-hidden="true"><i></i></div>
 <canvas id="three" aria-hidden="true"></canvas>
 <canvas id="fx" aria-hidden="true"></canvas>
 <style>
@@ -60,7 +61,13 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visibl
 .hero.stn .row{justify-content:center}
 .fin.stn{padding-top:50vh}
 .stn{transition:none}
-.three-on .sky,.t3w .sky{background:#020309}.three-on .sky .stars{display:none}
+.three-on .sky,.t3w .sky{background:#020309}
+#ld{position:fixed;inset:0;z-index:-1;pointer-events:none;display:grid;place-items:center;opacity:0;transition:opacity 1.6s ease}
+.t3w #ld{opacity:1}
+.three-on #ld{opacity:0}
+#ld i{width:min(58vw,300px);aspect-ratio:1;border-radius:50%;margin-top:-28vh;background:radial-gradient(circle at 35% 32%,rgba(255,190,225,.35),rgba(185,166,255,.16) 45%,rgba(126,240,210,.05) 68%,transparent 72%);filter:blur(2px);animation:ldP 3.2s ease-in-out infinite}
+@keyframes ldP{50%{transform:scale(1.06);opacity:.7}}
+@media (prefers-reduced-motion:reduce){#ld i{animation:none}}.three-on .sky .stars{display:none}
 .stn .st-h{background:linear-gradient(180deg,rgba(12,18,48,.25),rgba(12,18,48,.78));border-radius:26px;padding:16px 20px}
 .stn .st-h h2{text-shadow:0 2px 12px rgba(12,18,48,.8)}
 .stn .st-h p{color:#d4daf5}
@@ -1235,7 +1242,7 @@ let lastW=0,lastH=0;function size(){const w=cv.clientWidth||innerWidth,h=cv.clie
 try{R.compile(scene,cam)}catch(e){}await yld();document.body.classList.add('three-on');has3D=true;let rise=0;
 const ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
 let sCur=0,litTo=0,litGlow=0;{const w=where();sCur=w.i+ease(w.t)}
-const f0=camFrame(Math.floor(sCur)),camPos=f0.pos.clone(),camLook=f0.look.clone();RK.position.copy(park(0));
+const f0=camFrame(Math.floor(sCur)),camPos=f0.pos.clone().add(V(0,6,46)),camLook=f0.look.clone().add(V(0,2,0));RK.position.copy(park(0));
 const clock0=performance.now();let lastT=clock0;
 let fc=0,lite=false,probe=[],probeT=0;
 function judge(now){if(lite||probe===null)return;if(!probeT)probeT=now+1500;if(now<probeT)return;probe.push(now);if(probe.length<90)return;const d=[];for(let i=1;i<probe.length;i++)d.push(probe[i]-probe[i-1]);d.sort((a,b)=>a-b);const med=d[d.length>>1];probe=null;
@@ -1259,7 +1266,7 @@ if(litGlow>0){litGlow=Math.max(0,litGlow-.01);drawLit(tOf(Math.max(0,i-1)),tOf(i
 /* camera: glides between the two framings, backs off a little mid-trip so she sees the road, never spins */
 const a=camFrame(i0),b=camFrame(Math.min(P.length-1,i0+1)),e=sm(0,1,f),arc=Math.sin(Math.PI*f);
 const wF=sm(0,.35,f)*(1-sm(.65,1,f)),target=a.pos.clone().lerp(b.pos,e).lerp(RK.position.clone().add(V(1.4,2.2,14)),wF*.8),look=a.look.clone().lerp(b.look,e).lerp(RK.position.clone().add(V(0,0,-6)),wF*.6);target.y=a.pos.y+(b.pos.y-a.pos.y)*e;look.y=a.look.y+(b.look.y-a.look.y)*e;
-target.y+=rise;look.y+=rise*1.05;camPos.lerp(target,calm?1:.05);camLook.lerp(look,calm?1:.05);
+target.y+=rise;look.y+=rise*1.05;if(!window.__t3d)window.__t3d=now;const gk=calm?1:.05*Math.min(1,.18+Math.pow(Math.min(1,(now-window.__t3d)/4000),2)*.82);camPos.lerp(target,gk);camLook.lerp(look,gk);
 for(let j=Math.max(0,i0-2);j<=Math.min(P.length-1,i0+3);j++){const keep=Math.max(RAD[j]*5.2+3,RAD[j]*2/(half()*Math.min(1,cam.aspect))),dv=camPos.clone().sub(P[j]),dd=dv.length();if(dd<keep)camPos.copy(P[j]).addScaledVector(dv.normalize(),keep)}cam.position.copy(camPos);cam.lookAt(camLook);
 cam.setViewOffset(lastW,lastH,0,lastH*.13,lastW,lastH);
 NEB.position.copy(cam.position);R.render(scene,cam);}
